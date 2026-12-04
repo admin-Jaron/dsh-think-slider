@@ -1,0 +1,63 @@
+{
+  "name": "dsh-think-slider",
+  "version": "0.2.1",
+  "description": "ZCode-style reasoning-level UI for DeepSeek Harness: menu slider, Think entry, composer ambience, with adjustable theme styles",
+  "author": "tryhub",
+  "homepage": "https://gitee.com/tryhub/dsh-think-slider",
+  "repository": {
+    "type": "git",
+    "url": "https://gitee.com/tryhub/dsh-think-slider.git"
+  },
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/client.js",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node test/bundle.test.mjs && node test/render.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "reasoning-effort",
+    "think",
+    "ui"
+  ],
+  "dsh": {
+    "displayName": "dsh-think-slider",
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale"
+      ],
+      "immediately": true
+    }
+  },
+  "devDependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-test-renderer": "18.3.1"
+  }
+}

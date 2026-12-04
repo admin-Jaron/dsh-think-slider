@@ -1,0 +1,784 @@
+/**
+ * dsh-think-slider — 离线断言套件
+ *
+ * 两层：
+ *   1. **包形状**：bundle 标记、package.json / cordis.patch.yml / locale / icon 齐全；
+ *   2. **真求值抽取**：从 lib/client.js 里把 CSS / 词典 / schema / 纯函数**原样求值**
+ *      后断言 ZCode 移植的硬不变量 —— 测试跑的就是发布产物本身，不是复制品。
+ *
+ * 桥与组件的完整 DOM 行为以「装进真宿主 + 真机验证」为准；这里守纯数学、
+ * 共存让位、桩件冒烟（挂载 → 加高 → 还原 → 席能量条）。
+ */
+import { readFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { check, section, finish } from "./helpers.mjs";
+
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const BUNDLE = readFileSync(join(ROOT, "lib", "client.js"), "utf8");
+
+/* ───────────────────────── 1. 包形状 ───────────────────────── */
+
+section("包形状");
+{
+  const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+  check("package.json: name = dsh-think-slider", pkg.name === "dsh-think-slider");
+  check("package.json: version 0.2.1", pkg.version === "0.2.1");
+  check("package.json: 声明了 dsh.bundle.patch", pkg.dsh?.bundle?.patch === "./cordis.patch.yml");
+  check("package.json: 声明了 web 客户端", pkg.dsh?.client?.platform === "web");
+  check("package.json: inject 声明 locale 服务（官方 i18n 规范）",
+    Array.isArray(pkg.dsh?.client?.inject) && pkg.dsh.client.inject.includes("@deepseek-ai/dsh-client-locale"));
+  check("package.json: exports 含 ./client", typeof pkg.exports?.["./client"] === "string");
+  for (const rel of ["lib/index.js", "lib/client.js", "cordis.patch.yml", "locale/zh.json", "locale/en.json", "icon.svg", "LICENSE", "README.md"]) {
+    check(`文件存在: ${rel}`, existsSync(join(ROOT, rel)));
+  }
+  const patch = readFileSync(join(ROOT, "cordis.patch.yml"), "utf8");
+  check("cordis.patch.yml: insert 了 dsh-think-slider", /insert/.test(patch) && /dsh-think-slider/.test(patch));
+  check("locale meta 与官方语种对齐（8 个 JSON 全部有效）",
+    ["zh", "en", "ja", "es", "fr", "de", "ru", "pt"].every((lang) => {
+      try {
+        const locale = JSON.parse(readFileSync(join(ROOT, "locale", lang + ".json"), "utf8"));
+        return typeof locale.meta?.title === "string" && locale.meta.title.length > 0 &&
+          typeof locale.meta?.description === "string" && locale.meta.description.length > 0;
+      } catch (error) { return false; }
+    }));
+  const icon = readFileSync(join(ROOT, "icon.svg"), "utf8");
+  check("icon.svg: 是 svg 且非空", icon.trim().startsWith("<svg") && icon.length > 100);
+  check("icon.svg: 渐变 id 用本插件 dts 命名空间", !icon.includes("zshs"));
+
+  // 处女原则：发布面（files 清单 + 双语 README）零社区插件出处痕迹；共存类名不算出处
+  {
+    const published = [
+      join(ROOT, "lib", "index.js"), join(ROOT, "lib", "client.js"),
+      join(ROOT, "cordis.patch.yml"), join(ROOT, "icon.svg"),
+      join(ROOT, "README.md"), join(ROOT, "README.en.md"),
+      ...["zh", "en", "ja", "es", "fr", "de", "ru", "pt"].map((l) => join(ROOT, "locale", l + ".json")),
+    ];
+    const traces = [];
+    for (const file of published) {
+      const hit = readFileSync(file, "utf8").match(/dsh-slider-effort|dsh-codex-effort-slider|zsh-high-speed|Microqian/);
+      if (hit) traces.push(file.split("/").pop() + "：" + hit[0]);
+    }
+    check("发布面零社区插件出处痕迹（处女原则）", traces.length === 0, traces.join("；"));
+  }
+
+  // 宿主半边的静态审计标志（与 lib/index.js 的 auditClientBundle 对齐）
+  check("bundle: id 标记", BUNDLE.includes('id: "dsh-think-slider"'));
+  check("bundle: 是模块加载器 bundle", BUNDLE.includes("__ModuleLoader__.load"));
+  check("bundle: 工厂交出 exports", BUNDLE.includes("return module.exports"));
+  check("bundle: 声明目标插槽", BUNDLE.includes("conversation.input.right"));
+  check("bundle: 导出 apply", /exports\.apply\s*=/.test(BUNDLE));
+  check("bundle: 导出 inject（六服务：slots/sessions/modelDirectories/remote/remote.session/locale）",
+    /exports\.inject\s*=/.test(BUNDLE) && BUNDLE.includes('"slots", "sessions", "modelDirectories", "remote", "remote.session", "locale"'));
+  check("bundle: 词典注册进 DSH locale 服务（register + bind）",
+    BUNDLE.includes("ctx.locale.register(LOCALE_NS, DICTS)") && BUNDLE.includes("ctx.locale.bind(LOCALE_NS)"));
+  check("bundle: 语种与官方对齐（zh/en/ja/es/fr/de/ru/pt）",
+    BUNDLE.includes('zh: identityDict(null, "zh-CN")') && BUNDLE.includes("en: DICT_EN") &&
+    ["ja", "es", "fr", "de", "ru", "pt"]
+      .every((c) => BUNDLE.includes(`identityDict(DICT_${c.toUpperCase()}, "${c}")`)));
+  check("bundle: 中文即源键（en 词典有翻译、zh 恒等映射构造器在场）",
+    BUNDLE.includes('"菜单滑杆": "Menu slider"') &&
+    BUNDLE.includes('"恢复默认": "Reset to defaults"') &&
+    BUNDLE.includes("function identityDict"));
+  check("快捷设置面板已移除（右键/长按不再劫持，配置统一走详情页卡片）",
+    !BUNDLE.includes("contextmenu") && !BUNDLE.includes("installSettingsUi") &&
+    !BUNDLE.includes("dts-set") && !BUNDLE.includes("长按"));
+  check("bundle: 插件详情页设置卡片（plugins.bundle.config 插槽）",
+    BUNDLE.includes('"plugins.bundle.config"') && BUNDLE.includes("PluginSettingsCard"));
+  check("bundle: 详情页卡片含实时预览（假档位 + 同一渲染函数；档位 ± 步进器 1~6）",
+    BUNDLE.includes("function SliderPreview") && BUNDLE.includes("makePreviewLevels") &&
+    BUNDLE.includes("sliderVisualNodes") && BUNDLE.includes("setShape"));
+  check("bundle: 自己的样式命名空间 .dts-slider / .dts-seat",
+    BUNDLE.includes("dts-slider") && BUNDLE.includes("dts-seat"));
+  check("bundle: 不含 effort 滑块插件的注入类名（避免同场误认）",
+    !BUNDLE.includes('className: "sse-inline"') && !BUNDLE.includes('className: "ces-inline"') &&
+    !BUNDLE.includes('id: "dsh-codex-effort-slider"') && !BUNDLE.includes('id: "dsh-slider-effort"'));
+  check("bundle: 共存守卫在场（.ces-inline / .sse-inline 都查）",
+    BUNDLE.includes("foreignSliderIn") && BUNDLE.includes(".ces-inline") && BUNDLE.includes(".sse-inline"));
+  // 结构性守卫：客户端半边绝不挂宿主事件监听（ctx.on）——消息注入整条路不存在
+  check("bundle: 不挂宿主事件（无 ctx.on）", !BUNDLE.includes("ctx.on("));
+  check("bundle: 拖拽自接管指针（preventDefault + setPointerCapture；原生 range 在官方菜单行里拖不动）",
+    BUNDLE.includes("setPointerCapture") && BUNDLE.includes("interpolateParticleChannel"));
+  check("bundle: 拖拽中本地草稿跟手、松手才提交（dragIndex + draggingRef + commitIndex）",
+    BUNDLE.includes("draggingRef.current = true") && BUNDLE.includes("draggingRef.current = false") &&
+    /var shownIndex = draggingRef\.current === true && dragIndex !== null \? dragIndex : effectiveIndex;/.test(BUNDLE));
+}
+
+/* ───────────────── 真求值抽取（测试的就是产物）───────────────── */
+
+function extractConstants(text, names) {
+  const declarations = names.map((name) => {
+    const match = new RegExp(`var ${name} = ([^;]+);`).exec(text);
+    if (!match) throw new Error(`产物里找不到常量 ${name}`);
+    return `var ${name} = ${match[1]};`;
+  });
+  const source = declarations.join("\n");
+  const body = `${source}\nreturn { ${names.join(", ")} };`;
+  return Function(`"use strict";\n${body}`)();
+}
+
+function extractFunction(text, name) {
+  const head = `function ${name}(`;
+  const start = text.indexOf(head);
+  if (start < 0) throw new Error(`产物里找不到函数 ${name}`);
+  let depth = 0;
+  const i = text.indexOf("{", start);
+  for (let j = i; j < text.length; j += 1) {
+    const ch = text[j];
+    const next = text[j + 1];
+    if (ch === "/" && next === "/") { j = text.indexOf("\n", j); continue; }
+    if (ch === "/" && next === "*") { j = text.indexOf("*/", j) + 1; continue; }
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      j += 1;
+      while (j < text.length && text[j] !== quote) {
+        if (text[j] === "\\") j += 1;
+        j += 1;
+      }
+      continue;
+    }
+    if (ch === "{") depth += 1;
+    else if (ch === "}") { depth -= 1; if (depth === 0) return text.slice(start, j + 1); }
+  }
+  throw new Error(`${name} 的函数体没有闭合`);
+}
+
+const constantNames = [
+  "NO_THOUGHT_LEVEL_VALUES", "EFFORT_BUBBLES",
+  "INLINE_CLASS",
+  "PARTICLE_COUNT", "PARTICLE_SPRITE_SIZE", "PARTICLE_RADIUS",
+  "HIGHLIGHT_PARTICLE_RADIUS", "HIGHLIGHT_PARTICLE_BLUR",
+  "HIGHLIGHT_PARTICLE_INDICES", "PARTICLE_CHANNEL_TIMES",
+];
+const C = extractConstants(BUNDLE, constantNames);
+const fns = [
+  "normalizeThoughtText", "isNoThoughtLevel", "thoughtDisplay",
+  "sliderFraction", "fillWidthCss", "thumbLeftCss", "bubblesFor",
+  "modelOf", "levelsOf", "resolveLevels", "effectiveEffortId", "indexOfLevel",
+  "seededUnit", "lerpNumber", "interpolateParticleChannel",
+].map((name) => extractFunction(BUNDLE, name)).join("\n\n");
+
+// 粒子表整块原样求值（96 颗的构建逻辑与产物零差异）
+const particlesBlock = /var PARTICLES = Array\.from\(\{ length: PARTICLE_COUNT \}[\s\S]*?\n    \}\);/.exec(BUNDLE)?.[0]
+  ?? (() => { throw new Error("产物里找不到 PARTICLES 表"); })();
+
+// 抽出的函数引用的大写常量必须都声明过（漏一个整包 ReferenceError）
+{
+  const declared = new Set(constantNames);
+  const BUILTINS = new Set(["Math", "JSON", "Object", "String", "Array", "Number", "Boolean", "Date", "RegExp", "Error", "Infinity", "NaN", "Function", "Promise", "EPSILON"]);
+  const referenced = new Set();
+  for (const match of fns.matchAll(/\b([A-Z][A-Z0-9_]{2,})\b/g)) referenced.add(match[1]);
+  const missing = [...referenced].filter((name) => !declared.has(name) && !BUILTINS.has(name));
+  check("抽出的函数引用的常量全部声明", missing.length === 0, missing.join("、"));
+}
+
+const evalConsts = constantNames.map((n) => `var ${n} = ${JSON.stringify(C[n])};`).join("\n");
+const lib = Function(`"use strict";\n${evalConsts}\n${particlesBlock}\n${fns}\nreturn { isNoThoughtLevel, thoughtDisplay, sliderFraction, fillWidthCss, thumbLeftCss, bubblesFor, modelOf, levelsOf, resolveLevels, effectiveEffortId, indexOfLevel, seededUnit, lerpNumber, interpolateParticleChannel, PARTICLES, EFFORT_BUBBLES, HIGHLIGHT_PARTICLE_INDICES, PARTICLE_CHANNEL_TIMES, NO_THOUGHT_LEVEL_VALUES };`)();
+
+/* ───────────────── 3. 关闭档语义 + Think 能量条 ───────────────── */
+
+section("关闭档语义 + Think 能量条");
+const LEVELS_5 = [
+  { id: "off", name: "Off" }, { id: "low", name: "Low" }, { id: "medium", name: "Medium" },
+  { id: "high", name: "High" }, { id: "max", name: "Max" },
+];
+check("ZCode 关闭档词表（off/disabled/false/no/none/nothink/no-think/no_think）",
+  JSON.stringify(lib.NO_THOUGHT_LEVEL_VALUES) === JSON.stringify(["disabled", "false", "no", "none", "nothink", "no-think", "no_think", "off"]));
+check("off / disabled / no-think 都是关闭档（大小写不敏感）",
+  lib.isNoThoughtLevel({ id: "off" }) && lib.isNoThoughtLevel({ id: "Disabled" }) && lib.isNoThoughtLevel({ id: "NO-THINK" }));
+check("low/max 不是关闭档", !lib.isNoThoughtLevel({ id: "low" }) && !lib.isNoThoughtLevel({ id: "max" }));
+{
+  const d = lib.thoughtDisplay(LEVELS_5, "high");
+  check("能量条只数思考档：high = 3/4", Math.abs(d.meterPct - 75) < 1e-9 && d.filled === true);
+  check("fraction = 思考档线性分数（竖条/文字/胶囊采样共用的一把尺；off/未填充 = 0、单思考档 = 1）",
+    Math.abs(d.fraction - 2 / 3) < 1e-12 &&
+    lib.thoughtDisplay(LEVELS_5, "off").fraction === 0 &&
+    lib.thoughtDisplay(LEVELS_5, "low").fraction === 0 &&
+    lib.thoughtDisplay(LEVELS_5, "max").fraction === 1 &&
+    lib.thoughtDisplay(LEVELS_5.slice(1, 2), "low").fraction === 1);
+  check("max = 100%", Math.abs(lib.thoughtDisplay(LEVELS_5, "max").meterPct - 100) < 1e-9);
+  check("off = 0%（且不 filled）", lib.thoughtDisplay(LEVELS_5, "off").meterPct === 0 && lib.thoughtDisplay(LEVELS_5, "off").filled === false);
+  check("未知档位 label = —", lib.thoughtDisplay(LEVELS_5, "nope").label === "—");
+  check("3 档全思考 low = 1/3", Math.abs(lib.thoughtDisplay(LEVELS_5.slice(1, 4), "low").meterPct - 100 / 3) < 1e-6);
+}
+
+/* ───────────────── 4. 滑杆几何（ZCode 公式）───────────────── */
+
+section("滑杆几何");
+check("fraction = index/(n-1)；单档拉满；零档 0",
+  Math.abs(lib.sliderFraction(2, 4) - 2 / 3) < 1e-12 && lib.sliderFraction(0, 1) === 1 && lib.sliderFraction(3, 0) === 0);
+check("fill 宽从圆心起算：calc(14px + (100% - 28px) * f)",
+  lib.fillWidthCss(0.5) === "calc(14px + (100% - 28px) * 0.5)");
+check("thumb left：calc((100% - 28px) * f)",
+  lib.thumbLeftCss(0) === "calc((100% - 28px) * 0)" && lib.thumbLeftCss(1) === "calc((100% - 28px) * 1)");
+
+/* ───────────────── 5. 气泡动效（原表移植）───────────────── */
+
+section("气泡动效");
+check("原表 12 颗（缺省数量 = 原表条数）", lib.EFFORT_BUBBLES.length === 12 && lib.bubblesFor().length === 12);
+check("原表时长 2.6–3.6s（区间）", lib.EFFORT_BUBBLES.every((b) => b.duration >= 2.6 && b.duration <= 3.6));
+{
+  const normal = lib.bubblesFor();
+  const count5 = lib.bubblesFor({ count: 5, speed: 1 });
+  const count20 = lib.bubblesFor({ count: 20, speed: 1 });
+  const fast = lib.bubblesFor({ count: 12, speed: 2 });
+  check("配置生效：数量覆盖（1~48 钳制）、模板循环、速度倍率缩放时长",
+    count5.length === 5 &&
+    count20.length === 20 &&
+    lib.bubblesFor({ count: 99 }).length === 48 &&
+    count20[15].top === normal[3].top &&
+    fast[0].duration === normal[0].duration / 2 &&
+    JSON.stringify(lib.bubblesFor()) === JSON.stringify(normal));
+  check("阈值门：气泡出现时机由 bubbleThreshold 控制（顶格渐变阈值语义同款）",
+    BUNDLE.includes("vc.sliderBubbles && fraction * 100 >= sliderBubbleThreshold") &&
+    BUNDLE.includes("bubblesFor({ speed: vc.sliderBubbleSpeed, count: vc.sliderBubbleCount })"));
+  check("气泡流速按轨道宽归一（px/s 恒定）：预览比会话菜单行宽 → 同时长视觉更快，实测宽缩放时长",
+    BUNDLE.includes("useBubbleSpeedNorm") &&
+    BUNDLE.includes('animationDuration: "calc(" + spec.duration + "s * var(--dts-bubble-norm, 1))"') &&
+    BUNDLE.includes("--dts-bubble-norm") &&
+    BUNDLE.includes("w / BUBBLE_NORM_REF_WIDTH"));
+}
+
+/* ───────────────── 6. 档位解析（官方目录面）───────────────── */
+
+section("档位解析");
+{
+  const snapshot = {
+    current: { provider: "p1", model: "m1", reasoningEffort: "high" },
+    groups: [{ id: "p1", models: [{ id: "m1", name: "GLM-5.3", reasoning: { efforts: LEVELS_5, defaultEffort: "medium" } }] }],
+  };
+  const levels = lib.levelsOf(snapshot);
+  check("从快照解析档位（官方 id + 显示名）", levels.length === 5 && levels[1].name === "Low");
+  check("modelOf 命中且拿到显示名", lib.modelOf(snapshot)?.name === "GLM-5.3");
+  check("生效档位 id：显式设置优先", lib.effectiveEffortId(snapshot) === "high");
+  check("无显式设置时回退默认档",
+    lib.effectiveEffortId({ current: { provider: "p1", model: "m1" }, groups: snapshot.groups }) === "medium");
+  check("抗瞬时为空：同模型空列表用缓存兜底",
+    lib.resolveLevels([], "p1\u0000m1", { key: "p1\u0000m1", levels }) === levels);
+  check("模型真换了不复用旧缓存", lib.resolveLevels([], "p9\u0000m9", { key: "p1\u0000m1", levels }).length === 0);
+}
+
+/* ───────────────── 7. 扩散波数学（ZCode 原样）───────────────── */
+
+/* ───────────────── 8. 漂浮粒子（固定种子）───────────────── */
+
+section("漂浮粒子（ZCode floating-particles 原表）");
+{
+  check("96 颗（ZCode PARTICLE_COUNT）", lib.PARTICLES.length === 96 && C.PARTICLE_COUNT === 96);
+  check("半径 1px、高亮 1.5px、辉光 7、sprite 24（原表常量）",
+    C.PARTICLE_RADIUS === 1 && C.HIGHLIGHT_PARTICLE_RADIUS === 1.5 &&
+    C.HIGHLIGHT_PARTICLE_BLUR === 7 && C.PARTICLE_SPRITE_SIZE === 24);
+  check("高亮下标是 ZCode 原表（1,22,42,56,57,74,90）",
+    JSON.stringify(lib.HIGHLIGHT_PARTICLE_INDICES) === JSON.stringify([1, 22, 42, 56, 57, 74, 90]) &&
+    lib.PARTICLES.filter((p) => p.highlight).length === 7);
+  check("seededUnit 同参恒定且落在 [0,1)",
+    lib.seededUnit(5, 2) === lib.seededUnit(5, 2) && lib.seededUnit(0, 1) >= 0 && lib.seededUnit(0, 1) < 1);
+  check("每颗参数都在原表区间（周期 6.4–11.2s、起点 94–100%、升浮 72–136px、漂移 ±18、摆动 ±8、相位 ≤2.6s）",
+    lib.PARTICLES.every((p) =>
+      p.cycleDuration >= 6.4 && p.cycleDuration <= 11.2 &&
+      p.startTop >= 94 && p.startTop <= 100 &&
+      p.riseDistance >= 72 && p.riseDistance <= 136 &&
+      p.horizontalDrift >= -18 && p.horizontalDrift <= 18 &&
+      p.swayDistance >= -8 && p.swayDistance <= 8 &&
+      p.phaseOffset >= 0 && p.phaseOffset <= 2.6));
+  check("不透明度区间：高亮 0.82–0.98、普通 0.4–0.72",
+    lib.PARTICLES.every((p) => p.highlight
+      ? p.opacity >= 0.82 && p.opacity <= 0.98
+      : p.opacity >= 0.4 && p.opacity <= 0.72));
+  check("通道插值：关键点精确命中（t=0 → 首、t=0.12 → 第二、t=0.25 → 中点 1.5；t=1 不在定义域内，实际进度恒 <1）",
+    lib.interpolateParticleChannel(0, [0, 1, 2, 3, 4]) === 0 &&
+    lib.interpolateParticleChannel(0.12, [0, 1, 2, 3, 4]) === 1 &&
+    Math.abs(lib.interpolateParticleChannel(0.25, [0, 1, 2, 3, 4]) - 1.5) < 1e-9);
+}
+
+/* ───────────────── 9. 设置 schema ───────────────── */
+
+section("设置 schema（主题模型 v3）");
+{
+  const start = BUNDLE.indexOf("var SETTINGS_KEY =");
+  const end = BUNDLE.search(/\/\* ═+ 纯函数/);   // banner 的 ═ 数量不恒定，用正则定位下一模块
+  const settingsSrc = BUNDLE.slice(start, end);
+  check("设置模块可整段抽取（schema + 预设 + 主题纯函数 + 生效视觉 + 存取）",
+    settingsSrc.includes("var SETTINGS_SCHEMA") && settingsSrc.includes("var PRESET_THEMES") &&
+    settingsSrc.includes("function normalizeSettings") && settingsSrc.includes("function effectiveVisual") &&
+    settingsSrc.includes("function writeSettings"));
+  const schemaSrc = /var SETTINGS_SCHEMA = \[[\s\S]*?\n    \];/.exec(settingsSrc)?.[0] ?? "";
+  const keys = [...schemaSrc.matchAll(/key: "([a-zA-Z]+)"/g)].map((m) => m[1]);
+  const wanted = ["seatThink", "seatTextColor", "sliderOn", "sliderStops", "sliderStopsHoverGrow", "sliderBubbles"];
+  check("6 个开关都在 schema（纯结构开关；统一组件前缀命名；旧 HS/渐变/粒子/描边开关退役）",
+    wanted.every((k) => keys.includes(k)) &&
+    !keys.includes("highSpeed") && !keys.includes("maxGradient") &&
+    !keys.includes("menuSlider") && !keys.includes("stops") && !keys.includes("bubbles") &&
+    !keys.includes("hsSeatGlow") && !keys.includes("hsComposerGlow") && !keys.includes("hsParticles"));
+  check("seatThink 排第一（结构开关的显性位置）", keys[0] === "seatThink");
+  const env = Function(`"use strict";
+var isValidHex = function (v) { return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v); };
+${settingsSrc}
+return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, visualDefaults, PRESET_THEMES, presetTheme, normalizeTheme, flatToTheme, themeToFlat, effectiveVisual, SETTINGS_VERSION, DEFAULT_THEME_ID, PRESET_ZCODE_ID, PRESET_HS_ID, resetSettings };`)();
+  const out = env.normalizeSettings({ sliderOn: "yes", sliderStops: false, unknown: 1 });
+  check("布尔开关只收布尔、非法值回默认", out.sliderOn === true && out.sliderStops === false);
+  const full = env.normalizeSettings(null);
+  check("无设置 → 全默认（结构开关全开 + HighSpeed 预设主题）",
+    full.seatThink === true && full.seatTextColor === true && full.sliderOn === true &&
+    full.sliderStops === true && full.sliderStopsHoverGrow === true && full.sliderBubbles === true &&
+    full.activeThemeId === env.PRESET_HS_ID &&
+    full.theme.effort.from === "#4d93f8" && full.theme.effort.to === "#a855f7" && full.theme.effort.space === "oklab" &&
+    full.theme.maxGradient.threshold === 100 && full.theme.maxGradient.follow === true &&
+    full.theme.bubbles.count === 32 && full.theme.bubbles.speed === 1 && full.theme.bubbles.threshold === 100 &&
+    full.theme.meter.mode === "follow" && full.theme.seat.borderOn === true && full.theme.seat.glowOn === true &&
+    full.theme.composer.borderOn === true && full.theme.composer.glowOn === true && full.theme.composer.particlesOn === true &&
+    full.theme.composer.borderLight === "#6041ff" && full.theme.composer.particlesLight === "#7453b0");
+  check("主题是唯一事实源：themeToFlat(HighSpeed 预设) 与 visualDefaults 逐值相等（渲染投影零偏差）",
+    (() => {
+      const flat = env.themeToFlat(env.presetTheme(env.PRESET_HS_ID));
+      const vd = env.visualDefaults();
+      const flatKeys = Object.keys(flat);
+      return flatKeys.length === Object.keys(vd).length &&
+        Object.keys(vd).every((k) => flat[k] === vd[k]) && flatKeys.every((k) => typeof flat[k] !== "object");
+    })());
+  const zc = env.PRESET_THEMES[env.PRESET_ZCODE_ID];
+  check("ZCode 预设 = 普通观感（绿→蓝 oklch、无氛围装饰、12 颗气泡）",
+    zc.effort.from === "#22c55e" && zc.effort.to === "#4d93f8" && zc.effort.space === "oklch" &&
+    zc.bubbles.count === 12 && zc.seat.borderOn === false && zc.seat.glowOn === false &&
+    zc.composer.borderOn === false && zc.composer.glowOn === false && zc.composer.particlesOn === false);
+  check("v2 扁平视觉键 → 主题字段迁移（v1 旧键名同样收口）",
+    (() => {
+      const m = env.normalizeSettings({ effortFrom: "#112233", borderOn: false, meterMode: "solid", maxThreshold: 50, bubbleCount: 12, stops: false });
+      return m.theme.effort.from === "#112233" && m.theme.composer.borderOn === false &&
+        m.theme.meter.mode === "solid" && m.theme.maxGradient.threshold === 50 &&
+        m.theme.bubbles.count === 12 && m.sliderStops === false &&
+        env.normalizeSettings({ borderOn: true, composerBorderOn: false }).theme.composer.borderOn === false;
+    })());
+  check("主题坏值收口：非法 hex 回落默认、数量/速度/阈值钳制",
+    (() => {
+      const bad = env.normalizeSettings({ theme: { effort: { from: "nope", to: "#aabbcc" }, bubbles: { count: 999, speed: 9 }, maxGradient: { threshold: -5 } } });
+      return bad.theme.effort.from === "#4d93f8" && bad.theme.effort.to === "#aabbcc" &&
+        bad.theme.bubbles.count === 48 && bad.theme.bubbles.speed === 2 && bad.theme.maxGradient.threshold === 0;
+    })());
+  check("竖条配色三态：follow / solid / custom；非法值回跟随",
+    env.normalizeSettings({ theme: { meter: { mode: "solid" } } }).theme.meter.mode === "solid" &&
+    env.normalizeSettings({ theme: { meter: { mode: "custom" } } }).theme.meter.mode === "custom" &&
+    env.normalizeSettings({ theme: { meter: { mode: "nope" } } }).theme.meter.mode === "follow");
+  check("无既有主题数据 → 主题跟预设选择器（选 ZCode 即 ZCode 观感起步）",
+    env.normalizeSettings({ activeThemeId: "preset:zcode" }).theme.effort.from === "#22c55e");
+  const s = env.normalizeSettings({ theme: { effort: { from: "#22c55e", to: "#4d93f8", space: "oklch" } } });
+  const norm = env.effectiveVisual(s);
+  check("生效视觉（纯配置插件）：恒为用户主题的扁平投影（无模型判定、无触发参数）",
+    norm.effortFrom === "#22c55e" && norm.effortTo === "#4d93f8" && norm.effortSpace === "oklch");
+  check("结构开关透传进扁平投影（渲染层管线不改）",
+    env.effectiveVisual(env.normalizeSettings({ sliderStops: false })).sliderStops === false);
+  check("memo：同一设置返回同一对象引用（vc 作为 effect 依赖不抖动）",
+    env.effectiveVisual(s) === norm);
+  check("恢复默认：整份设置立即重置为插件默认（复用 writeSettings 写路径；与「放弃」只丢草稿不同）",
+    (() => {
+      const r = env.resetSettings();
+      return r.theme.effort.from === "#4d93f8" && r.theme.bubbles.count === 32 &&
+        r.activeThemeId === env.PRESET_HS_ID && r.sliderStops === true &&
+        r.v === env.SETTINGS_VERSION;
+    })());
+  check("分组齐：模型选框 / 菜单滑杆（纯结构开关两组）",
+    ["模型选框", "菜单滑杆"].every((g) => env.SETTINGS_SCHEMA.some((item) => item.group === g)));
+}
+
+/* ───────────────── 10. CSS（真求值）──────────────────────── */
+
+section("CSS");
+{
+  const start = BUNDLE.indexOf("var CSS = [");
+  const end = BUNDLE.indexOf('].join("\\n");', start);
+  const css = Function(`"use strict";\nreturn ${BUNDLE.slice(start + "var CSS = ".length, end + '].join("\\n")'.length)};`)();
+  check("CSS 求值成功且无拼接残留", typeof css === "string" && css.length > 3000 && !css.includes('" +'));
+  // ZCode composer-thought-slider 一比一的几何与时序
+  check("轨道：top 4px / 高 24px；thumb 28px top 2px",
+    css.includes("top:4px;height:24px") && css.includes("top:2px;width:28px;height:28px"));
+  check("fill/thumb 120ms ease-out（拖拽也是离散切换，禁用过渡会跳）",
+    css.includes("transition:width 120ms ease-out") && css.includes("transition:left 120ms ease-out"));
+  check("MAX 渐变走配置变量（渐变色对 + 色彩空间整串进 --dts-max-grad，::before 只消费变量；HS 专用变量已随自动切换移除）",
+    css.includes("background:var(--dts-max-grad,") &&
+    !css.includes("max-grad-hs") &&
+    !css.includes("var(--dts-purple)"));
+  check("档位圆点：filled 白 0.3、hover 放大 1.75（由 sliderStopsHoverGrow 开关在数据侧门控）",
+    css.includes("[data-filled='true']{background:#fff;opacity:0.3}") && css.includes("transform:scale(1.75)") &&
+    BUNDLE.includes("vc.sliderStopsHoverGrow !== false && options.hoveredIndex === s"));
+  check("气泡流 keyframes（translateX 104% → -4%，15%/80% 平台）",
+    css.includes("@keyframes dts-bubble-flow") && css.includes("translateX(104%)") && css.includes("translateX(-4%)"));
+  check("disabled 半透明 + focus 环", css.includes("[data-disabled='true']{opacity:0.5}") && css.includes(":has(input:focus-visible)"));
+  // 拖拽：插件自接管指针，range 上有 touch-action:none
+  check("能量竖条弹性回填（300ms 过冲曲线）",
+    css.includes("transition:height 300ms cubic-bezier(0.34,1.56,0.64,1)"));
+
+  check("模型选框描边/辉光分体（组合选择器枚举三态，box-shadow 不互相盖）",
+    css.includes("button[data-dts-seat='1']:not([data-dts-seat-glow='1']){box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff)") &&
+    css.includes("button[data-dts-seat-glow='1']:not([data-dts-seat='1']){box-shadow:0 0 3px var(--dts-seat-glow-01)") &&
+    css.includes("button[data-dts-seat='1'][data-dts-seat-glow='1']{box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff),0 0 3px var(--dts-seat-glow-01)") &&
+    css.includes("0 0 6.8px var(--dts-seat-glow-15)") && css.includes("0 0 12px var(--dts-seat-glow-26)") &&
+    css.includes("transition:box-shadow 1040ms ease"));
+  check("亮/暗两套描边 token（#6041ff / #b392ff）；死变量 --dts-z-border / --dts-accent 已清除",
+    css.includes("--dts-composer-border:#6041ff") && css.includes("--dts-seat-border:#b392ff") &&
+    !css.includes("--dts-z-border") && !css.includes("--dts-accent"));
+  check("席按钮迷你能量条在场", css.includes(".dts-seat__meter") && css.includes(".dts-seat__meterFill"));
+  check("能量竖条 = 镜像滑杆填充（MAX 整条渐变 / 非 MAX 采样纯色；经内联背景下发）",
+    css.includes(".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success)") &&
+    !css.includes(".dts-seat__meterFill[data-max") &&
+    BUNDLE.includes("meterBackgroundFor(vc, display.meterPct >= gradientThreshold, seatFraction, meterPair)") &&
+    BUNDLE.includes('fill.style.background = typeof data.color === "string" ? data.color : ""'));
+  check("胶囊填充色同步颜色区间（用户设计）：非(MAX+渐变) = 采样纯色，思考档线性尺（与文字同源）",
+    BUNDLE.includes("background: filled ? mixRgb(colorT, effortPair.from, effortPair.to) : undefined") &&
+    BUNDLE.includes("var colorT = thought.fraction;") &&
+    css.includes("transition:width 120ms ease-out,background-color 200ms ease-out") &&
+    (css.match(/background-color 200ms ease-out/g) ?? []).length >= 2);   // 滑杆 fill + 竖条 fill
+  check("档位名文字换色：textColor 采样实色单独下发（独立开关 seatTextColor；渐变串绝不进 color）",
+    BUNDLE.includes("textColor: vc.seatTextColor === true && display.filled === true") &&
+    BUNDLE.includes("mixRgb(seatFraction, vc.effortFrom, vc.effortTo)") &&
+    BUNDLE.includes('var wantTextColor = typeof data.textColor === "string" ? data.textColor : ""') &&
+    !BUNDLE.includes("tStyle.color = data.color"));
+  check("会话切换（DSH 原地换 sessionId 不重挂组件）：目录按 sid 重建、三条视效与兜底档位都跟 sid/主实例走",
+    BUNDLE.includes("if (accessHolderRef.current.sid !== sessionId || accessHolderRef.current.access === null)") &&
+    BUNDLE.includes("}, [vc, levelCount, meterPct, host, display.filled, effectiveIndex, sessionId, isPrimary]);") &&
+    BUNDLE.includes("[vc.composerBorderOn, vc.composerGlowOn, sessionId, isPrimary]") &&
+    BUNDLE.includes("[vc.composerParticlesOn, vc.composerParticlesLight, vc.composerParticlesDark, sessionId, isPrimary]") &&
+    BUNDLE.includes("[levelCount, vc.sliderOn, isPrimary]") &&
+    BUNDLE.includes("if (lastSidRef.current !== sessionId) {"));
+  check("辉光/底色配置已退役：不再读 glowOn/glowLight/glowDark/surfaceLight/surfaceDark（辉光=描边派生，底色跟宿主）",
+    !BUNDLE.includes("vc.glowOn") && !BUNDLE.includes("vc.glowLight") && !BUNDLE.includes("vc.glowDark") &&
+    !BUNDLE.includes("vc.surfaceLight") && !BUNDLE.includes("vc.surfaceDark") &&
+    !BUNDLE.includes("--dts-composer-surface"));
+  check("主实例选举在 effect 期（render 期 ++ 计数会被「新 render 先于旧 cleanup」错杀新面板 → 切会话锚点永不渲染）",
+    BUNDLE.includes("var __dtsLivePanels = [];") &&
+    BUNDLE.includes("__dtsLivePanels.length === 1 && __dtsLivePanels[0].token === token") &&
+    !BUNDLE.includes("__dtsInstanceSeq"));
+  check("锚点恒渲染 + 非主实例在桥的 anchor 访问器被拦（return null 在 hooks 后会弄乱 hook 顺序）",
+    BUNDLE.includes("return isPrimaryRef.current === true ? anchorRef.current : null;") &&
+    !BUNDLE.includes("if (!isPrimary) return null;"));
+  check("粒子画布：固定回退定位 + 壳内层级（-1/-2，波已删，粒子在内容之下）",
+    css.includes(".dts-canvas{position:fixed;z-index:60;pointer-events:none}") &&
+    css.includes(".dts-canvas--layer{position:absolute;left:0;top:0;z-index:-1;border-radius:inherit}") &&
+    css.includes(".dts-canvas--layer--deep{z-index:-2}") &&
+    css.includes(".dts-canvas--particles{opacity:0;transition:opacity 444ms"));
+  check("主题变量单一事实源：themeVarDecls 同时供给会话（applyThemeVars）与预览（previewVarsCss），预览观感不漂移",
+    BUNDLE.includes("function themeVarDecls") &&
+    BUNDLE.includes('":root{" + decls.light + "}"') &&
+    BUNDLE.includes('".dts-preview__stage{" + previewDecl.light + "}"'));
+  check("range 拖拽自接管（touch-action:none + 防选中）", css.includes("touch-action:none;user-select:none;-webkit-user-select:none"));
+  check("减少动态效果：气泡/扫光/弹性全静止",
+    css.includes("prefers-reduced-motion: reduce") && css.includes(".dts-slider__bubbles{display:none}"));
+  check("设置面板 + 详情页卡片 + 预览样式在",
+    css.includes(".dts-card") && css.includes(".dts-preview__stage") && css.includes(".dts-preview__seat"));
+}
+
+/* ───────────────── 11. i18n 词典（真求值：8 语种全覆盖）───────────────── */
+
+section("i18n 词典");
+{
+  const dictEnd = BUNDLE.indexOf("function t(key, params)");
+  const start = BUNDLE.indexOf("var LOCALE_NS = ");
+  const { LOCALE_NS, DICTS } = Function(`"use strict";\n${BUNDLE.slice(start, dictEnd)}\nreturn { LOCALE_NS, DICTS };`)();
+  check("命名空间常量化", LOCALE_NS === "dsh-think-slider");
+  const codes = Object.keys(DICTS);
+  check("8 语种齐全且与官方对齐", codes.length === 8 && ["zh", "en", "ja", "es", "fr", "de", "ru", "pt"].every((c) => codes.includes(c)));
+  const sources = Object.keys(DICTS.en).filter((k) => k !== "locale.code");
+  check(`全部词条被所有语种覆盖（${sources.length} 键 × 8 语种，无 undefined/空串）`,
+    codes.every((c) => sources.every((k) => typeof DICTS[c][k] === "string" && DICTS[c][k].length > 0)));
+  check("locale.code 各归各位",
+    DICTS.zh["locale.code"] === "zh-CN" && DICTS.en["locale.code"] === "en" && DICTS.ja["locale.code"] === "ja");
+  check("zh 恒等映射（中文即源键，零维护）", DICTS.zh["思考档位"] === "思考档位" && DICTS.zh["档位切换失败"] === "档位切换失败");
+  check("非英语种翻译生效（与源键不同）",
+    ["ja", "es", "fr", "de", "ru", "pt"].every((c) => DICTS[c]["菜单滑杆"] !== "菜单滑杆" && DICTS[c]["思考档位"] !== "思考档位"));
+  check("词典无死键（每个键都在词典之外的源码里被引用；退役功能的翻译不残留）",
+    (() => {
+      const dictStart = BUNDLE.indexOf("var LOCALE_NS = ");
+      const dictEndIdx = BUNDLE.indexOf("function t(key, params)");
+      const outside = BUNDLE.slice(0, dictStart) + BUNDLE.slice(dictEndIdx);
+      const unused = Object.keys(DICTS.en)
+        .filter((k) => k !== "locale.code" && !outside.includes('"' + k + '"'));
+      return unused.length === 0 || (console.error("  死键:", unused.join("、")), false);
+    })());
+  check("schema 里每个 label 都是词典键（i18n 无死角）",
+    (() => {
+      const schemaSrc = /var SETTINGS_SCHEMA = \[[\s\S]*?\n    \];/.exec(BUNDLE)?.[0] ?? "";
+      const labels = [...schemaSrc.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
+      return labels.length > 0 && labels.every((l) => Object.prototype.hasOwnProperty.call(DICTS.en, l));
+    })());
+}
+
+/* ───────────────── 12. 共存守卫 + DOM 桥（桩件冒烟）───────────────── */
+section("共存守卫 + DOM 桥");
+{
+  const bridgeFns = [
+    "firstSpanText", "findSeatEffort", "findEffortRow", "warnRowAnchorLost", "foreignSliderIn", "createMenuBridge",
+  ].map((name) => extractFunction(BUNDLE, name)).join("\n\n");
+  const labels = new RegExp(`var EFFORT_ROW_LABELS = \\[[^\\]]+\\];`).exec(BUNDLE)?.[0]
+    ?? (() => { throw new Error("产物里找不到 EFFORT_ROW_LABELS"); })();
+  const paddingDecl = /var ROW_PADDING_BLOCK = ([^;]+);/.exec(BUNDLE)?.[1]
+    ?? (() => { throw new Error("产物里找不到 ROW_PADDING_BLOCK"); })();
+  const inlineDecl = /var INLINE_CLASS = ([^;]+);/.exec(BUNDLE)?.[1] ?? '"dts-inline"';
+  const warnedDecl = /var warnedRowMenus = [^;]+;/.exec(BUNDLE)?.[0]
+    ?? (() => { throw new Error("产物里找不到 warnedRowMenus（失联告警去重）"); })();
+  const makeSpan = (text, className) => ({
+    textContent: text, className: className ?? "", style: {}, closest: () => null,
+    attributes: new Map(),
+    getAttribute(name) { return make_span_attr(this).has(name) ? make_span_attr(this).get(name) : null; },
+    setAttribute(name, value) { make_span_attr(this).set(name, String(value)); },
+    removeAttribute(name) { make_span_attr(this).delete(name); },
+  });
+  function make_span_attr(span) { return span.attributes; }
+
+  /** 够用的假元素：属性、样式、子件、按选择器给罐头答案。 */
+  function makeEl(tag, selectors = {}) {
+    const node = {
+      tagName: String(tag).toUpperCase(),
+      nodeType: 1,
+      style: {},
+      children: [],
+      parentNode: null,
+      attributes: new Map(),
+      selectors,
+      getAttribute(name) { return node.attributes.has(name) ? node.attributes.get(name) : null; },
+      setAttribute(name, value) { node.attributes.set(name, String(value)); },
+      removeAttribute(name) { node.attributes.delete(name); },
+      appendChild(child) { node.children.push(child); child.parentNode = node; },
+      /** 桥用 innerHTML 建竖条容器；桩件解析这段已知标记，验证真实 DOM 里的子件结构 */
+      get innerHTML() { return this.__html ?? ""; },
+      set innerHTML(html) {
+        this.__html = String(html);
+        if (String(html).includes("dts-seat__meter")) {
+          const meter = makeEl("span", {});
+          meter.className = "dts-seat__meter";
+          meter.setAttribute("aria-hidden", "true");
+          const fill = makeEl("span", {});
+          fill.className = "dts-seat__meterFill";
+          meter.appendChild(fill);
+          this.appendChild(meter);
+        }
+      },
+      insertBefore(child, ref) {
+        const at = ref ? node.children.indexOf(ref) : -1;
+        if (at < 0) node.children.push(child);
+        else node.children.splice(at, 0, child);
+        child.parentNode = node;
+      },
+      removeChild(child) {
+        const at = node.children.indexOf(child);
+        if (at >= 0) node.children.splice(at, 1);
+        child.parentNode = null;
+      },
+      contains(x) {
+        for (let cur = x; cur; cur = cur.parentNode) if (cur === node) return true;
+        return false;
+      },
+      get firstChild() { return node.children[0] ?? null; },
+      get lastChild() { return node.children[node.children.length - 1] ?? null; },
+      querySelector(sel) { return node.selectors[sel]?.[0] ?? null; },
+      querySelectorAll(sel) { return node.selectors[sel] ?? []; },
+    };
+    return node;
+  }
+
+  function makeWorld(opts = {}) {
+    const composer = makeEl("div", {});
+    composer.setAttribute("data-composer-card", "card");
+    const anchorNode = makeEl("span", {});
+    anchorNode.parentNode = composer;
+
+    const seatEffortSpan = makeSpan(opts.seatEffortText ?? "High");
+    const seatNameSpan = makeSpan("GLM-5.3-Flash");
+    const seat = makeEl("button", {
+      "span": [seatNameSpan, seatEffortSpan],
+    });
+    seat.setAttribute("aria-haspopup", "menu");
+    seat.setAttribute("aria-controls", "menu-1");
+    seat.parentNode = composer;
+    // 桥把席的查询收窄到 composer 子树：罐头答案挂在 composer 上（不再是全文档 doc）
+    composer.selectors["button[aria-haspopup=\"menu\"]"] = [seat];
+    composer.selectors["button[aria-haspopup=\"menu\"][aria-expanded=\"true\"]"] = [seat];
+    // 桥会把 Think 容器 insertBefore 到档位名之前：spans 必须真实是 seat 的子件
+    seat.appendChild(seatNameSpan);
+    seat.appendChild(seatEffortSpan);
+    seatEffortSpan.closest = () => seat;   // 描边宿主 = 模型按钮
+
+    const spanLabel = makeSpan("推理等级");
+    const row = makeEl("button", {
+      "span": [spanLabel],
+      ".ces-inline": opts.foreignCes ? [opts.foreignCes] : [],
+      ".sse-inline": opts.foreignSse ? [opts.foreignSse] : [],
+      '[role="slider"]': opts.foreignSlider ? [opts.foreignSlider] : [],
+    });
+    if (opts.foreignCes) row.appendChild(opts.foreignCes);
+    if (opts.foreignSse) row.appendChild(opts.foreignSse);
+    row.selectors["span"] = [spanLabel];
+
+    const menu = makeEl("div", { 'button[role="menuitem"]': [makeEl("button"), row] });
+
+    const changed = [];
+    const doc = {
+      documentElement: { contains: () => true },
+      body: makeEl("body", {}),
+      createElement: (tag) => makeEl(tag, {}),
+      getElementById: (id) => (id === "menu-1" ? menu : null),
+    };
+    const win = { setInterval: () => 1, clearInterval: () => {} };
+
+    const bridgeNs = Function(`"use strict";\n${labels}\nvar ROW_PADDING_BLOCK = ${paddingDecl};\nvar INLINE_CLASS = ${inlineDecl};\n${warnedDecl}\n${bridgeFns}\nreturn { createMenuBridge, foreignSliderIn, findEffortRow };`)();
+    const bridge = bridgeNs.createMenuBridge({
+      doc, win,
+      anchor: () => anchorNode,
+      active: () => (opts.active ? opts.active() : true),
+      onChange: (next) => { changed.push(next); },
+      seatLabels: () => ["High", "Max", "Off", "Low", "Medium"],
+    });
+    return { bridge, bridgeNs, row, seatEffortSpan, seatNameSpan, seat, composer, doc, changed, anchorNode };
+  }
+
+  // ── 共存守卫（直接跑产物函数）──
+  {
+    const w0 = makeWorld();
+    const foreignSlider = { closest: () => null };
+    const ownSlider = { closest: () => ({ className: "dts-inline" }) };
+    check(".ces-inline 在场 → 让位", w0.bridgeNs.foreignSliderIn({ querySelector: (s) => (s === ".ces-inline" ? {} : null), querySelectorAll: () => [] }));
+    check(".sse-inline（effort 滑块插件）在场 → 让位", w0.bridgeNs.foreignSliderIn({ querySelector: (s) => (s === ".sse-inline" ? {} : null), querySelectorAll: () => [] }));
+    check("外来 role=slider（不在 .dts-inline 里）→ 让位",
+      w0.bridgeNs.foreignSliderIn({ querySelector: () => null, querySelectorAll: () => [foreignSlider] }));
+    check("只有自己的轨道 → 不让位",
+      !w0.bridgeNs.foreignSliderIn({ querySelector: () => null, querySelectorAll: () => [ownSlider] }));
+  }
+
+  // ── 行识别 ──
+  {
+    const w = makeWorld();
+    check("findEffortRow：席 → aria-controls 菜单 → 「推理等级」行",
+      w.bridgeNs.findEffortRow(w.doc, w.composer) === w.row);
+  }
+
+  // ── 行锚点失联告警（文案表过期不再静默消失）──
+  {
+    const w = makeWorld();
+    const rowLabel = w.row.selectors["span"][0];
+    rowLabel.textContent = "思考强度"; // 模拟官方改了行文案
+    const warns = [];
+    const originalWarn = console.warn;
+    console.warn = (...args) => { warns.push(args.join(" ")); };
+    try {
+      check("行文案不认识 → findEffortRow 返回 null（不注入）",
+        w.bridgeNs.findEffortRow(w.doc, w.composer) === null);
+      check("同步发一条失联告警（带插件名与现见行文案）",
+        warns.length === 1 && warns[0].includes("[dsh-think-slider]") && warns[0].includes("思考强度"));
+      w.bridgeNs.findEffortRow(w.doc, w.composer);
+      check("同一菜单只告警一次（重扫不刷屏）", warns.length === 1);
+      rowLabel.textContent = "推理等级";
+      check("文案恢复 → 行重新认出（告警不挡功能）",
+        w.bridgeNs.findEffortRow(w.doc, w.composer) === w.row);
+    } finally {
+      console.warn = originalWarn;
+    }
+    const w2 = makeWorld();
+    const warns2 = [];
+    const originalWarn2 = console.warn;
+    console.warn = (...args) => { warns2.push(args.join(" ")); };
+    try {
+      check("正常匹配 → 零告警",
+        w2.bridgeNs.findEffortRow(w2.doc, w2.composer) === w2.row && warns2.length === 0);
+    } finally {
+      console.warn = originalWarn2;
+    }
+  }
+
+  // ── 挂载 → 样式 → 还原 ──
+  {
+    const w = makeWorld();
+    w.bridge.start();
+    check("桥挂载：容器进官方行、onChange(host) 触发", w.changed.length === 1 && w.changed[0] !== null && w.row.children.length === 1);
+    check("容器类名/部件标记是 dts 命名空间",
+      w.row.children[0].className === "dts-inline" && w.row.children[0].attributes.get("data-dts-part") === "host");
+    check("内联样式按约定写入（加高 + 折行）",
+      w.row.style.height === "auto" && w.row.style.flexWrap === "wrap" &&
+      w.row.style.paddingTop === "10px" && w.row.style.paddingBottom === "10px");
+    check("原样式已留存（还原时不写 undefined 字面量）", w.changed[0].previous.height === "");
+    w.bridge.dispose();
+    check("dispose：容器撤掉、行样式还原、onChange(null)",
+      w.row.children.length === 0 && w.row.style.height === "" && w.row.style.paddingTop === "" && w.changed[1] === null);
+  }
+
+  // ── 让位：别人的滑条先在 → 不注入 ──
+  {
+    const w = makeWorld({ foreignCes: makeEl("div") });
+    w.bridge.start();
+    check("官方行里已有 .ces-inline → 本插件让位（不注入、不加高；未设置的内联属性保持 falsy）",
+      w.changed.length === 0 && w.row.children.filter((c) => c.className === "dts-inline").length === 0 && !w.row.style.height);
+    const w2 = makeWorld({ foreignSse: makeEl("div") });
+    w2.bridge.start();
+    check(".sse-inline 同样让位",
+      w2.changed.length === 0 && w2.row.children.filter((c) => c.className === "dts-inline").length === 0);
+    const w3 = makeWorld({ foreignSlider: { closest: () => null } });
+    w3.bridge.start();
+    check("外来 role=slider 同样让位", w3.changed.length === 0);
+  }
+
+  // ── active() = false → 不注入；转 true 后 scan 挂上 ──
+  {
+    let on = false;
+    const w = makeWorld({ active: () => on });
+    w.bridge.start();
+    check("没档位（active=false）不注入", w.changed.length === 0);
+    on = true;
+    w.bridge.scan();
+    check("档位到了再 scan → 挂上", w.changed.length === 1 && w.row.children.length === 1);
+  }
+
+  // ── 模型选框 Think 样式（脑图标 + 竖条 + HS 文字/描边）──
+  {
+    const w = makeWorld();
+    w.bridge.start();
+    w.bridge.setSeatThink({ visible: true, pct: 75, seatBorder: true, seatGlow: true, color: "var(--dts-blue)", textColor: "rgb(77, 147, 248)" });
+    const container = w.seat.children.find((c) => c.className === "dts-seat");
+    check("Think 容器建在模型选框里、档位名之前（能量竖条；闪电图标已整体移除）",
+      container !== undefined && w.seat.children.indexOf(container) === 1 &&
+      container.attributes.get("data-dts-part") === "seat-think" &&
+      container.children.length === 1 && container.children[0].className === "dts-seat__meter");
+    check("档位名文字颜色 = textColor 采样实色（内联下发；容器 data-hs 已随自动切换移除）",
+      container.attributes.get("data-hs") === undefined &&
+      w.seatEffortSpan.style.color === "rgb(77, 147, 248)");
+    check("模型选框描边/辉光：模型按钮分别挂 data-dts-seat 与 data-dts-seat-glow",
+      w.seat.attributes.get("data-dts-seat") === "1" &&
+      w.seat.attributes.get("data-dts-seat-glow") === "1");
+    w.bridge.setSeatThink({ visible: true, pct: 100, seatBorder: false, seatGlow: false, color: "linear-gradient(0deg in oklch shorter hue, var(--dts-blue) 0%, var(--dts-success) 100%)", textColor: "rgb(63, 164, 197)" });
+    const meterInSeat = container.children[0];
+    const fillInSession = meterInSeat && meterInSeat.children[0];
+    check("会话路径：MAX 渐变串真实写到竖条 fill 内联背景（与滑杆同款）",
+      fillInSession !== undefined && fillInSession.style.background.includes("oklch shorter hue"));
+    check("非 HS：文字同样吃 textColor 采样实色（渐变串只进 background，不进 color）",
+      w.seatEffortSpan.style.color === "rgb(63, 164, 197)" &&
+      fillInSession.style.background.includes("oklch shorter hue"));
+    w.bridge.setSeatThink({ visible: true, pct: 75, color: "var(--dts-success)" });
+    check("非 MAX：实色（回落类绿）",
+      fillInSession.style.background === "var(--dts-success)");
+    w.bridge.setSeatThink({ visible: true, pct: 75 });
+    check("下发缺 textColor（未填充档）→ 文字颜色还原官方；描边/辉光属性也各自撤掉",
+      w.seatEffortSpan.style.color === "" &&
+      !w.seat.attributes.has("data-dts-seat") &&
+      !w.seat.attributes.has("data-dts-seat-glow"));
+    w.bridge.setSeatThink({ visible: false });
+    check("开关关 → Think 容器拆掉",
+      w.seat.children.find((c) => c.className === "dts-seat") === undefined);
+    w.bridge.dispose();
+    check("dispose 后容器不在", w.seat.children.find((c) => c.className === "dts-seat") === undefined);
+  }
+}
+
+/* ───────────────── 13. 离线回退词典 ───────────────── */
+
+section("离线回退");
+{
+  const dictEnd = BUNDLE.indexOf("function t(key, params)");
+  const start = BUNDLE.indexOf("var LOCALE_NS = ");
+  const dictSrc = BUNDLE.slice(start, dictEnd);
+  const detectSrc = extractFunction(BUNDLE, "detectLang");
+  const interpSrc = extractFunction(BUNDLE, "interpolate");
+  const fbSrc = extractFunction(BUNDLE, "fallbackT");
+  const env = Function(`"use strict";\nvar document = undefined; var navigator = {};\n${dictSrc}\n${detectSrc}\n${interpSrc}\n${fbSrc}\nreturn { fallbackT, interpolate };`)();
+  check("无 locale 服务时中文直出（zh 恒等）", env.fallbackT("思考档位") === "思考档位");
+  check("插值 {name}", env.interpolate("{a}+{b}", { a: 1, b: 2 }) === "1+2");
+  check("未知键原样返回", env.fallbackT("不存在的键") === "不存在的键");
+}
+
+finish();
+

@@ -1,0 +1,359 @@
+    /* ════════ 官方菜单那一行的 DOM 桥（只动那一行；fail-open；共存让位）════════ */
+
+    function firstSpanText(row) {
+      try {
+        var spans = row.querySelectorAll("span");
+        for (var i = 0; i < spans.length; i += 1) {
+          var text = spans[i].textContent;
+          if (typeof text === "string" && text.length > 0) return text;
+        }
+      } catch (error) { /* 认不出就算了 */ }
+      return "";
+    }
+
+    /** 收起态模型席按钮里「档位名」那段文字：按文字认（官方用哈希 class）。 */
+    function findSeatEffort(doc, composer, expectedLabels) {
+      if (!doc || !composer || typeof composer.querySelectorAll !== "function") return null;
+      var list = typeof expectedLabels === "string" ? [expectedLabels] : expectedLabels;
+      if (!Array.isArray(list)) return null;
+      var wanted = [];
+      for (var n = 0; n < list.length; n += 1) {
+        var name = typeof list[n] === "string" ? list[n].replace(/\s+/g, "") : "";
+        if (name.length > 0 && wanted.indexOf(name) < 0) wanted.push(name);
+      }
+      if (wanted.length === 0) return null;
+      try {
+        // 只扫 composer 子树（比全文档再 contains 过滤小几个数量级）
+        var seats = composer.querySelectorAll('button[aria-haspopup="menu"]');
+        for (var i = 0; i < seats.length; i += 1) {
+          var spans = seats[i].querySelectorAll("span");
+          for (var j = 0; j < spans.length; j += 1) {
+            var text = spans[j].textContent;
+            if (typeof text === "string" && wanted.indexOf(text.replace(/\s+/g, "")) >= 0) return spans[j];
+          }
+        }
+      } catch (error) {
+        return null;
+      }
+      return null;
+    }
+
+    /** 行锚点失联告警：菜单开着、行却一条都认不出时提醒一次（每个菜单元素一次，
+     *  重扫不刷屏）。锚点文案表过期会让滑杆静默让行——没有这条，排查无从下手。 */
+    var warnedRowMenus = typeof WeakSet === "function" ? new WeakSet() : null;
+    function warnRowAnchorLost(menu, seenLabels) {
+      if (warnedRowMenus !== null) {
+        if (warnedRowMenus.has(menu)) return;
+        try { warnedRowMenus.add(menu); } catch (error) { return; }
+      }
+      try {
+        console.warn(
+          "[dsh-think-slider] 菜单已展开但没认出「推理等级」行（锚点文案表可能过期，滑杆不注入）。" +
+            "菜单现有行文案：" + (seenLabels || "—") +
+            "。若菜单确有档位行，请反馈以上文案以便更新 EFFORT_ROW_LABELS。"
+        );
+      } catch (error) { /* 控制台不可用就算了 */ }
+    }
+
+    /** 在自己所属的 composer 里找「打开的那颗席」对应的菜单，再找推理等级那一行。
+     *  菜单里有行却一条不认识 → warnRowAnchorLost 提醒一次（绝不静默）。 */
+    function findEffortRow(doc, composer) {
+      if (!doc || !composer || typeof composer.querySelectorAll !== "function") return null;
+      // 子树查询的第一个展开席就是本会话的席（全文档查再 contains 过滤等价但慢）
+      var seats = composer.querySelectorAll('button[aria-haspopup="menu"][aria-expanded="true"]');
+      var seat = seats.length > 0 ? seats[0] : null;
+      if (seat === null) return null;
+
+      var menuId = typeof seat.getAttribute === "function" ? seat.getAttribute("aria-controls") : null;
+      var menu = menuId && typeof doc.getElementById === "function" ? doc.getElementById(menuId) : null;
+      if (!menu) return null;
+
+      var items = menu.querySelectorAll('button[role="menuitem"]');
+      var seen = [];
+      for (var j = 0; j < items.length; j += 1) {
+        var label = firstSpanText(items[j]).trim();
+        if (label !== "" && seen.length < 8) seen.push(label);
+        for (var k = 0; k < EFFORT_ROW_LABELS.length; k += 1) {
+          if (label === EFFORT_ROW_LABELS[k]) return items[j];
+        }
+      }
+      if (seen.length > 0) warnRowAnchorLost(menu, seen.join(" / "));
+      return null;
+    }
+
+    /**
+     * **共存守卫**：目标行里若已有别的滑条（别家 effort 滑杆的 `.sse-inline` /
+     * `.ces-inline` 类名、或任何不属于本插件的 slider 轨道）→ 本插件让位。
+     */
+    function foreignSliderIn(row) {
+      try {
+        if (row.querySelector(".ces-inline")) return true;
+        if (row.querySelector(".sse-inline")) return true;
+        var sliders = row.querySelectorAll('[role="slider"]');
+        for (var i = 0; i < sliders.length; i += 1) {
+          if (!sliders[i].closest || !sliders[i].closest(".dts-inline")) return true;
+        }
+      } catch (error) { /* 认不出就不拦 */ }
+      return false;
+    }
+
+    /** 本插件挂进行的容器类名。 */
+    var INLINE_CLASS = "dts-inline";
+
+    /**
+     * 监听文档，把滑杆容器挂进官方那一行。
+     * @param options.anchor   () => 本会话在 composer 里的锚点元素
+     * @param options.active   () => boolean（没档位或开关关闭就不注入）
+     * @param options.onChange (host | null) => void
+     * @param options.seatLabels () => string[]，全部已知档位名（席上找文字用）
+     */
+    function createMenuBridge(options) {
+      var doc = options.doc;
+      var win = options.win;
+      var anchor = options.anchor;
+      var active = options.active;
+      var onChange = options.onChange;
+      var seatLabels = options.seatLabels;
+      if (!doc || typeof doc.createElement !== "function") return null;
+
+      var current = null;
+      var seatMeter = null;   // 模型选框里的 Think 样式容器（竖条 + 文字/描边宿主引用）
+      var lastSeatData = null;
+      var composerFlagHosts = {}; // data 属性 → 上次挂过的 composer 壳（换壳时摘旧挂新）
+      var observer = null;
+      var timer = null;
+      var disposed = false;
+
+      /** 本会话的 composer 容器：从锚点向上找官方标记。 */
+      function composerOf() {
+        var node = anchor();
+        if (!node) return null;
+        var el = node;
+        while (el && el.nodeType === 1) {
+          if (typeof el.getAttribute === "function" && el.getAttribute("data-composer-card") !== null) return el;
+          el = el.parentNode;
+        }
+        return null;
+      }
+
+      function detach() {
+        if (current === null) return;
+        var row = current.row;
+        var container = current.container;
+        try {
+          if (container && container.parentNode) container.parentNode.removeChild(container);
+        } catch (error) { /* 行可能已被官方卸载 */ }
+        try {
+          var previous = current.previous;
+          if (row && row.style) {
+            row.style.height = previous.height;
+            row.style.flexWrap = previous.flexWrap;
+            row.style.paddingTop = previous.paddingTop;
+            row.style.paddingBottom = previous.paddingBottom;
+          }
+        } catch (error) { /* 还原失败不影响官方菜单自身 */ }
+        current = null;
+        onChange(null);
+      }
+
+      /** 模型选框 Think 样式：能量竖条 + 档位名颜色同步 + 描边/辉光。data=null → 全部还原。 */
+      var SEAT_GLOW_ATTR = "data-dts-seat";
+      var SEAT_GLOW2_ATTR = "data-dts-seat-glow";
+
+      function releaseSeatMeter() {
+        if (seatMeter === null) return;
+        try {
+          if (seatMeter.button) {
+            seatMeter.button.removeAttribute(SEAT_GLOW_ATTR);
+          }
+          if (seatMeter.textEl && seatMeter.textEl.style) {
+            // 文字颜色是桥写上去的内联，还原即回官方色
+            seatMeter.textEl.style.color = "";
+          }
+          if (seatMeter.el && seatMeter.el.parentNode) seatMeter.el.parentNode.removeChild(seatMeter.el);
+        } catch (error) { /* 元素可能已被官方卸载 */ }
+        seatMeter = null;
+      }
+
+      function syncSeatMeter(data) {
+        if (disposed) return;
+        var composer = composerOf();
+        if (composer === null || !data || data.visible !== true) {
+          releaseSeatMeter();
+          return;
+        }
+        // 官方重渲染会换节点：我们的容器/宿主不在文档里就整个重建
+        if (
+          seatMeter !== null &&
+          (!seatMeter.el || !seatMeter.el.parentNode || !doc.documentElement.contains(seatMeter.el))
+        ) {
+          releaseSeatMeter();
+        }
+        if (seatMeter === null) {
+          var wanted = typeof seatLabels === "function" ? seatLabels() : null;
+          var textEl = findSeatEffort(doc, composer, wanted);
+          if (textEl === null || !textEl.parentNode) return;
+          var button = textEl.closest ? textEl.closest("button") : null;
+          var el = doc.createElement("span");
+          el.className = "dts-seat";
+          el.setAttribute("data-dts-part", "seat-think");
+          el.innerHTML =
+            '<span class="dts-seat__meter" aria-hidden="true"><span class="dts-seat__meterFill"></span></span>';
+          try {
+            // 竖条放在档位名左边（ZCode：indicator 在模型名旁）
+            textEl.parentNode.insertBefore(el, textEl);
+            seatMeter = {
+              el: el,
+              textEl: textEl,
+              button: button,
+            };
+          } catch (error) {
+            return;
+          }
+        }
+        // innerHTML 在桩件 DOM 里不解析 → lastChild 可能不存在，别让高度更新打断后面的样式
+        var meterEl = seatMeter.el.lastChild;
+        var fill = meterEl && meterEl.firstChild ? meterEl.firstChild : null;
+        // 竖条与文字换色互相独立：只开文字换色时竖条整体隐藏（元素保留，切回开关零重建）
+        if (seatMeter.el && seatMeter.el.style) {
+          var wantMeterDisplay = data.meter === false ? "none" : "";
+          if (seatMeter.el.style.display !== wantMeterDisplay) seatMeter.el.style.display = wantMeterDisplay;
+        }
+        if (fill && fill.style) {
+          fill.style.height = Math.max(0, Math.min(100, data.pct)) + "%";
+          // 颜色 = 颜色区间在当前档位的采样色（随拖动实时变）
+          fill.style.background = typeof data.color === "string" ? data.color : "";
+        }
+        if (seatMeter.textEl && seatMeter.textEl.style) {
+          // 文字颜色 = 颜色区间采样实色（未填充档为空 = 官方色）。
+          // 别把竖条背景（color 字段，MAX 时是渐变串）写进 color：CSS 不认，整条失效。
+          var wantTextColor = typeof data.textColor === "string" ? data.textColor : "";
+          if (seatMeter.textEl.style.color !== wantTextColor) seatMeter.textEl.style.color = wantTextColor;
+        }
+        // 描边/辉光挂在模型选框按钮上（两件事两个属性，样式全在 CSS）
+        if (seatMeter.button) {
+          if (data.seatBorder === true) seatMeter.button.setAttribute(SEAT_GLOW_ATTR, "1");
+          else seatMeter.button.removeAttribute(SEAT_GLOW_ATTR);
+          if (data.seatGlow === true) seatMeter.button.setAttribute(SEAT_GLOW2_ATTR, "1");
+          else seatMeter.button.removeAttribute(SEAT_GLOW2_ATTR);
+        }
+      }
+
+      function scan() {
+        if (disposed) return;
+        try {
+          var composer = composerOf();
+          if (composer === null) { detach(); releaseSeatMeter(); return; }
+          // 菜单没开/没档位只影响滑杆行；模型选框的 Think 样式在收起态也要活着，
+          // 只按组件给的 lastSeatData 重新同步（官方重渲染换节点时在这里重建）。
+          try { syncSeatMeter(lastSeatData); } catch (seatError) { /* fail-open */ }
+          if (active() !== true) { detach(); return; }
+
+          var row = findEffortRow(doc, composer);
+          if (row === null) { detach(); return; }
+          if (foreignSliderIn(row)) { detach(); return; }
+          if (current !== null && current.row === row && row.contains(current.container)) return;
+          detach();
+
+          var previous = {
+            height: row.style.height || "",
+            flexWrap: row.style.flexWrap || "",
+            paddingTop: row.style.paddingTop || "",
+            paddingBottom: row.style.paddingBottom || "",
+          };
+          row.style.height = "auto";
+          row.style.flexWrap = "wrap";
+          row.style.paddingTop = ROW_PADDING_BLOCK;
+          row.style.paddingBottom = ROW_PADDING_BLOCK;
+
+          var container = doc.createElement("div");
+          container.className = INLINE_CLASS;
+          container.setAttribute("data-dts-part", "host");
+          row.appendChild(container);
+
+          current = { row: row, container: container, previous: previous };
+          onChange(current);
+          // 不派发 resize：官方菜单在 resize 上有 dismiss 监听，会让菜单刚开就关。
+        } catch (error) {
+          try { detach(); } catch (inner) { /* 兜到底 */ }
+        }
+      }
+
+      function start() {
+        scan();
+        var MO = win && (win.MutationObserver || (typeof MutationObserver === "function" ? MutationObserver : null));
+        if (typeof MO === "function") {
+          try {
+            var scanPending = false;
+            observer = new MO(function () {
+              if (scanPending) return;
+              scanPending = true;
+              (typeof win.requestAnimationFrame === "function" ? win.requestAnimationFrame : function (cb) { setTimeout(cb, 16); })(function () {
+                scanPending = false;
+                if (!disposed) scan();
+              });
+            });
+            observer.observe(doc.body || doc.documentElement, { childList: true, subtree: true });
+            return;
+          } catch (error) {
+            observer = null;
+          }
+        }
+        if (win && typeof win.setInterval === "function") timer = win.setInterval(scan, 400);
+      }
+
+      /** 聊天框氛围的统一机制：给 composer 壳挂/摘一个布尔 data 属性（样式全在 CSS）。
+       *  描边（data-dts-backdrop）与辉光（data-dts-glow）是两个独立开关、同一套挂摘逻辑。 */
+      function setComposerFlag(attr, on) {
+        var composer = composerOf();
+        if (composer === null) return;
+        var previous = composerFlagHosts[attr];
+        if (previous !== undefined && previous !== composer) {
+          try { previous.removeAttribute(attr); } catch (error) { /* 忽略 */ }
+        }
+        composerFlagHosts[attr] = composer;
+        try {
+          if (on === true) composer.setAttribute(attr, "1");
+          else composer.removeAttribute(attr);
+        } catch (error) { /* 忽略 */ }
+      }
+
+      return {
+        scan: scan,
+        start: start,
+        setSeatThink: function (data) {
+          lastSeatData = data;
+          try { syncSeatMeter(data); } catch (error) { /* fail-open */ }
+        },
+        setComposerBackdrop: function (on) { setComposerFlag("data-dts-backdrop", on); },
+        setComposerGlow: function (on) { setComposerFlag("data-dts-glow", on); },
+        /** 粒子的宿主：composer 卡元素（画布挂进去、z-index:-2 落到内容之下）。 */
+        hostEl: function () {
+          return composerOf();
+        },
+        composerRect: function () {
+          var composer = composerOf();
+          if (!composer || typeof composer.getBoundingClientRect !== "function") return null;
+          try {
+            var rect = composer.getBoundingClientRect();
+            return (rect && rect.width > 0) ? rect : null;
+          } catch (error) {
+            return null;
+          }
+        },
+        dispose: function () {
+          disposed = true;
+          if (observer !== null) {
+            try { observer.disconnect(); } catch (error) { /* 忽略 */ }
+            observer = null;
+          }
+          if (timer !== null) {
+            try { win.clearInterval(timer); } catch (error) { /* 忽略 */ }
+            timer = null;
+          }
+          releaseSeatMeter();
+          detach();
+        },
+      };
+    }
+
