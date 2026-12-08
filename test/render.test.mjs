@@ -9,45 +9,31 @@
  * 挂到官方模型选框按钮上（DOM 命令式，不经过 React），菜单滑杆 portal 进官方行。
  * 单实例守卫按「每次 bundle 加载」隔离：每组断言用一次全新的工厂求值。
  */
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
 
 import React from "react";
 import { renderToString } from "react-dom/server";
 import TestRenderer from "react-test-renderer";
 
-import { check, section, finish } from "./helpers.mjs";
+import { check, section, finish, evaluateBundle, BUNDLE } from "./helpers.mjs";
 
 // Node 22 的 navigator.language 会把离线回退词典推到 en；钉成无语言，
 // 断言按 zh 恒等键走，不随跑测试的机器变。
 Object.defineProperty(globalThis, "navigator", { value: {}, configurable: true });
 
 const requireAny = createRequire(import.meta.url);
-const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const BUNDLE = readFileSync(join(ROOT, "lib", "client.js"), "utf8");
 
 const html = String.raw;
 
 /** 全新加载一次产物（各自独立的模块级状态，如单实例序号、设置缓存）。 */
 function loadBundle() {
-  const loaded = {};
-  const windowStub = {
-    __ModuleLoader__: { load(def) { loaded.def = def; } },
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => {},
-    matchMedia: () => ({ matches: false }),
-  };
   globalThis.CustomEvent = class CustomEvent {};
   const requireShim = (id) => {
     if (id === "react") return React;
     if (id === "react-dom") return requireAny("react-dom");
     throw new Error("unexpected require: " + id);
   };
-  new Function("require", "window", BUNDLE)(requireShim, windowStub);
-  return loaded.def.factory(requireShim);
+  return evaluateBundle(BUNDLE, { addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => {}, matchMedia: () => ({ matches: false }) }, requireShim);
 }
 
 /** 全新加载 → 打入一份设置补丁 → 渲染设置卡片（「改配置看预览」类断言的公共路径）。 */
@@ -230,9 +216,7 @@ section("PluginSettingsCard 渲染");
     card.includes('max="6"'));
   check("气泡数量配置即时生效（此前非 HS 分支忽略 count/speed → 预览恒 12 颗）",
     (() => {
-      const libB = loadBundle();
-      libB.__internals.writeSettings({ theme: { bubbles: { count: 5 } } });
-      const cardB = renderToString(React.createElement(libB.__internals.PluginSettingsCard, {}));
+      const cardB = renderCard({ theme: { bubbles: { count: 5 } } }).html;
       return (cardB.match(/class="dts-slider__bubble"/g) ?? []).length === 5 &&
         cardB.includes(">5<");
     })());
@@ -271,43 +255,31 @@ section("PluginSettingsCard 渲染");
     card.includes('value="#4d93f8"') && card.includes('value="#a855f7"'));
 
   // 配置改动 → 预览即时跟随（点击一下直接看效果）
-  const libFx = loadBundle();
-  libFx.__internals.writeSettings({ theme: { effort: { from: "#22c55e", to: "#4d93f8", space: "oklch" }, bubbles: { count: 12 } } });
-  const cardFx = renderToString(React.createElement(libFx.__internals.PluginSettingsCard, {}));
+  const cardFx = renderCard({ theme: { effort: { from: "#22c55e", to: "#4d93f8", space: "oklch" }, bubbles: { count: 12 } } }).html;
   check("颜色区间改绿蓝：档位名/胶囊/竖条阈值渐变全跟随（maxGradient.follow 默认跟随颜色区间）",
     (cardFx.match(/rgb\(77, 147, 248\)/g) ?? []).length === 2 &&
     cardFx.includes("linear-gradient(0deg in oklch shorter hue, #22c55e 0%, #4d93f8 100%)") &&
     cardFx.includes('value="#22c55e"'));
 
-  const libThinkOff = loadBundle();
-  libThinkOff.__internals.writeSettings({ seatThink: false });
-  const cardThinkOff = renderToString(React.createElement(libThinkOff.__internals.PluginSettingsCard, {}));
+  const cardThinkOff = renderCard({ seatThink: false }).html;
   check("文字换色与 Think 样式互相独立：关竖条，档位名文字换色照常（顶格实色在场、竖条消失）",
     cardThinkOff.includes("color:rgb(168, 85, 247)") &&
     !cardThinkOff.includes(html`data-dts-part="preview-seat-think"`));
-  const libBorderOff = loadBundle();
-  libBorderOff.__internals.writeSettings({ theme: { composer: { borderOn: false } } });
-  const cardBorderOff = renderToString(React.createElement(libBorderOff.__internals.PluginSettingsCard, {}));
+  const cardBorderOff = renderCard({ theme: { composer: { borderOn: false } } }).html;
   check("聊天框描边关：舞台摘描边，选框描边不受牵连（两处独立配置）",
     !cardBorderOff.includes(html`data-dts-backdrop="1"`) &&
     cardBorderOff.includes(html`data-dts-seat="1"`));
-  const libSeatBorderOff = loadBundle();
-  libSeatBorderOff.__internals.writeSettings({ theme: { seat: { borderOn: false, glowOn: false } } });
-  const cardSeatBorderOff = renderToString(React.createElement(libSeatBorderOff.__internals.PluginSettingsCard, {}));
+  const cardSeatBorderOff = renderCard({ theme: { seat: { borderOn: false, glowOn: false } } }).html;
   check("选框描边/辉光关：席位摘两个属性，舞台不受牵连（辉光是独立开关）",
     !cardSeatBorderOff.includes(html`data-dts-seat="1"`) &&
     !cardSeatBorderOff.includes(html`data-dts-seat-glow="1"`) &&
     cardSeatBorderOff.includes(html`data-dts-backdrop="1"`) &&
     cardSeatBorderOff.includes(html`data-dts-glow="1"`));
-  const libSliderOff = loadBundle();
-  libSliderOff.__internals.writeSettings({ sliderOn: false });
-  const cardSliderOff = renderToString(React.createElement(libSliderOff.__internals.PluginSettingsCard, {}));
+  const cardSliderOff = renderCard({ sliderOn: false }).html;
   check("菜单滑杆关：预览里滑杆消失（席位/舞台仍在）",
     !cardSliderOff.includes(html`data-dts-part="preview-slider"`) &&
     cardSliderOff.includes(html`data-dts-part="preview-seat"`));
-  const libStopsOff = loadBundle();
-  libStopsOff.__internals.writeSettings({ sliderStops: false });
-  const cardStopsOff = renderToString(React.createElement(libStopsOff.__internals.PluginSettingsCard, {}));
+  const cardStopsOff = renderCard({ sliderStops: false }).html;
   check("档位圆点关：预览里没有圆点", !cardStopsOff.includes(html`data-dts-part="stop"`));
   check("联动隐藏全面生效：滑杆关→圆点/气泡折叠；圆点关→悬停放大折叠；气泡关→数量/速度/阈值折叠；竖条关→竖条配色折叠",
     (() => {

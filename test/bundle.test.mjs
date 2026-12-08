@@ -12,10 +12,10 @@
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { check, section, finish } from "./helpers.mjs";
+import { BUNDLE_MARKERS } from "../lib/contract.js";
+import { check, section, finish, BUNDLE } from "./helpers.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const BUNDLE = readFileSync(join(ROOT, "lib", "client.js"), "utf8");
 
 /* ───────────────────────── 1. 包形状 ───────────────────────── */
 
@@ -62,12 +62,11 @@ section("包形状");
     check("发布面零社区插件出处痕迹（处女原则）", traces.length === 0, traces.join("；"));
   }
 
-  // 宿主半边的静态审计标志（与 lib/index.js 的 auditClientBundle 对齐）
-  check("bundle: id 标记", BUNDLE.includes('id: "dsh-think-slider"'));
-  check("bundle: 是模块加载器 bundle", BUNDLE.includes("__ModuleLoader__.load"));
-  check("bundle: 工厂交出 exports", BUNDLE.includes("return module.exports"));
-  check("bundle: 声明目标插槽", BUNDLE.includes("conversation.input.right"));
-  check("bundle: 导出 apply", /exports\.apply\s*=/.test(BUNDLE));
+  // 宿主半边的静态审计标志（lib/contract.js 的 BUNDLE_MARKERS 单一事实源，
+  // scripts/build.mjs 与 lib/index.js 的 auditClientBundle 校验的是同一份清单）
+  for (const marker of BUNDLE_MARKERS) {
+    check(`bundle: 契约标志 ${JSON.stringify(marker)}`, BUNDLE.includes(marker));
+  }
   check("bundle: 导出 inject（六服务：slots/sessions/modelDirectories/remote/remote.session/locale）",
     /exports\.inject\s*=/.test(BUNDLE) && BUNDLE.includes('"slots", "sessions", "modelDirectories", "remote", "remote.session", "locale"'));
   check("bundle: 词典注册进 DSH locale 服务（register + bind）",
@@ -99,9 +98,9 @@ section("包形状");
   check("bundle: 不挂宿主事件（无 ctx.on）", !BUNDLE.includes("ctx.on("));
   check("bundle: 拖拽自接管指针（preventDefault + setPointerCapture；原生 range 在官方菜单行里拖不动）",
     BUNDLE.includes("setPointerCapture") && BUNDLE.includes("interpolateParticleChannel"));
-  check("bundle: 拖拽中本地草稿跟手、松手才提交（dragIndex + draggingRef + commitIndex）",
+  check("bundle: 拖拽中本地草稿跟手、松手才提交（草稿经 effortPresentation 收口为显示意图）",
     BUNDLE.includes("draggingRef.current = true") && BUNDLE.includes("draggingRef.current = false") &&
-    /var shownIndex = draggingRef\.current === true && dragIndex !== null \? dragIndex : effectiveIndex;/.test(BUNDLE));
+    BUNDLE.includes("draftLevel ? draftLevel.id : null"));
 }
 
 /* ───────────────── 真求值抽取（测试的就是产物）───────────────── */
@@ -434,7 +433,7 @@ section("CSS");
   check("能量竖条 = 镜像滑杆填充（MAX 整条渐变 / 非 MAX 采样纯色；经内联背景下发）",
     css.includes(".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success)") &&
     !css.includes(".dts-seat__meterFill[data-max") &&
-    BUNDLE.includes("meterBackgroundFor(vc, display.meterPct >= gradientThreshold, seatFraction, meterPair)") &&
+    BUNDLE.includes("background: meterBackgroundFor(vc, display.meterPct >= vc.sliderGradientThreshold, display.fraction, meterPair)") &&
     BUNDLE.includes('fill.style.background = typeof data.color === "string" ? data.color : ""'));
   check("胶囊填充色同步颜色区间（用户设计）：非(MAX+渐变) = 采样纯色，思考档线性尺（与文字同源）",
     BUNDLE.includes("background: filled ? mixRgb(colorT, effortPair.from, effortPair.to) : undefined") &&
@@ -442,15 +441,14 @@ section("CSS");
     css.includes("transition:width 120ms ease-out,background-color 200ms ease-out") &&
     (css.match(/background-color 200ms ease-out/g) ?? []).length >= 2);   // 滑杆 fill + 竖条 fill
   check("档位名文字换色：textColor 采样实色单独下发（独立开关 seatTextColor；渐变串绝不进 color）",
-    BUNDLE.includes("textColor: vc.seatTextColor === true && display.filled === true") &&
-    BUNDLE.includes("mixRgb(seatFraction, vc.effortFrom, vc.effortTo)") &&
+    BUNDLE.includes("textColor: mixRgb(display.fraction, vc.effortFrom, vc.effortTo)") &&
     BUNDLE.includes('var wantTextColor = typeof data.textColor === "string" ? data.textColor : ""') &&
     !BUNDLE.includes("tStyle.color = data.color"));
   check("会话切换（DSH 原地换 sessionId 不重挂组件）：目录按 sid 重建、三条视效与兜底档位都跟 sid/主实例走",
     BUNDLE.includes("if (accessHolderRef.current.sid !== sessionId || accessHolderRef.current.access === null)") &&
-    BUNDLE.includes("}, [vc, levelCount, meterPct, host, display.filled, effectiveIndex, sessionId, isPrimary]);") &&
+    BUNDLE.includes("}, [vc, levelCount, presentation, host, sessionId, isPrimary]);") &&
     BUNDLE.includes("[vc.composerBorderOn, vc.composerGlowOn, sessionId, isPrimary]") &&
-    BUNDLE.includes("[vc.composerParticlesOn, vc.composerParticlesLight, vc.composerParticlesDark, sessionId, isPrimary]") &&
+    BUNDLE.includes("sessionId + \"\\u0000\" + String(vc.composerParticlesLight)") &&
     BUNDLE.includes("[levelCount, vc.sliderOn, isPrimary]") &&
     BUNDLE.includes("if (lastSidRef.current !== sessionId) {"));
   check("辉光/底色配置已退役：不再读 glowOn/glowLight/glowDark/surfaceLight/surfaceDark（辉光=描边派生，底色跟宿主）",
@@ -519,7 +517,7 @@ section("i18n 词典");
 section("共存守卫 + DOM 桥");
 {
   const bridgeFns = [
-    "firstSpanText", "findSeatEffort", "findEffortRow", "warnRowAnchorLost", "foreignSliderIn", "createMenuBridge",
+    "compactText", "normalizedNames", "firstSpanText", "findSeatEffort", "findEffortRow", "warnRowAnchorLost", "foreignSliderIn", "createMenuBridge",
   ].map((name) => extractFunction(BUNDLE, name)).join("\n\n");
   const labels = new RegExp(`var EFFORT_ROW_LABELS = \\[[^\\]]+\\];`).exec(BUNDLE)?.[0]
     ?? (() => { throw new Error("产物里找不到 EFFORT_ROW_LABELS"); })();

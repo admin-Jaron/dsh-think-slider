@@ -127,8 +127,6 @@
       var lastTop = -1;
       var sprite = null;
       var highlightSprite = null;
-      var reducedMotion = false;
-      try { reducedMotion = !!(win.matchMedia && win.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (error) { /* 默认动 */ }
 
       function cleanup() {
         stopped = true;
@@ -177,34 +175,29 @@
         highlightSprite = createParticleSprite(doc, palette.highlight, palette.glow, true, scale);
       }
 
+      // 减动态效由调用方把关（useFloatingParticles 统一判定），这里只管画。
       function frame(ts) {
         if (stopped) return;
         raf = null;
+        // 节流先于布局读：被丢弃的帧不付 getBoundingClientRect 的钱
+        if (ts - lastFrame < PARTICLE_FRAME_INTERVAL_MS) { raf = win.requestAnimationFrame(frame); return; }
         var rect = getRect();
         if (rect === null) { raf = win.requestAnimationFrame(frame); return; }
-        if (ts - lastFrame < PARTICLE_FRAME_INTERVAL_MS) { raf = win.requestAnimationFrame(frame); return; }
         lastFrame = ts;
         if (!startAt) startAt = ts;
         resize(rect);
         if (!sprite || !highlightSprite) { raf = win.requestAnimationFrame(frame); return; }
         ctx.clearRect(0, 0, width, height);
         var elapsedSeconds = Math.max(0, (ts - startAt) / 1000);
-        // ZCode：减少动态时画一帧循环稳态（progress 0.48、不透明度 ×0.72）就停，不跑循环。
-        var reducedStatic = reducedMotion;
 
         for (var i = 0; i < PARTICLES.length; i += 1) {
           var p = PARTICLES[i];
           var activeElapsed = elapsedSeconds - p.phaseOffset;
-          var progress = reducedStatic
-            ? 0.48
-            : (activeElapsed % p.cycleDuration) / p.cycleDuration;
-          if (!reducedStatic && activeElapsed < 0) continue;
+          var progress = (activeElapsed % p.cycleDuration) / p.cycleDuration;
+          if (activeElapsed < 0) continue;
           var x = interpolateParticleChannel(progress, p.xKeys);
           var y = interpolateParticleChannel(progress, p.yKeys);
-          // ZCode：reduced 时跳过通道插值，直接 opacity × 0.72 的稳态
-          var opacity = reducedStatic
-            ? p.opacity * 0.72
-            : interpolateParticleChannel(progress, p.opacityKeys);
+          var opacity = interpolateParticleChannel(progress, p.opacityKeys);
           var particleScale = interpolateParticleChannel(progress, PARTICLE_SCALE_KEYS);
           var draw = p.highlight ? highlightSprite : sprite;
           var spriteSize = PARTICLE_SPRITE_SIZE * particleScale;
@@ -221,7 +214,6 @@
           if (lastLeft !== leftPx) { lastLeft = leftPx; canvas.style.left = leftPx + "px"; }
           if (lastTop !== topPx) { lastTop = topPx; canvas.style.top = topPx + "px"; }
         }
-        if (reducedStatic) return;   // 静帧已画完，不再排循环
         raf = win.requestAnimationFrame(frame);
       }
 

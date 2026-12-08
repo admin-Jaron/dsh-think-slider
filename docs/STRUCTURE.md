@@ -45,11 +45,14 @@
 │       └── 97-wiring.js          #    apply(ctx) + exports + 测试接缝 + 收尾
 ├── lib/                          # ⑥ 发布产物（构建生成，但随仓库提交）
 │   ├── index.js                  #    Host 半区（手写，见 §5）
+│   ├── contract.js               #    包身份 + 产物契约标志（build / 审计 / 测试共用）
 │   └── client.js                 #    Client 半区（build.mjs 生成）
 ├── test/
 │   ├── bundle.test.mjs           # ⑦ 离线断言：包形状 + 产物真求值
 │   ├── render.test.mjs           # ⑧ 真 React 渲染冒烟（react-test-renderer）
-│   └── commit.test.mjs           #    提交与重试的异步行为
+│   ├── interaction.test.mjs      #    拖动交互（草稿预览、指针接管、独立开关）
+│   ├── commit.test.mjs           #    提交与重试的异步行为
+│   └── helpers.mjs               #    共享断言脚手架 + 产物求值加载链
 ├── locale/                       # ⑨ 八语种 meta（zh/en/ja/es/fr/de/ru/pt）
 ├── icon.svg                      # ⑩ 插件图标（原创，36×36 viewBox）
 ├── docs/
@@ -80,7 +83,7 @@
   "exports": { ".": "./lib/index.js", "./client": "./lib/client.js",
                "./locale/*.json": "./locale/*.json", "./icon": "./icon.svg",
                "./package.json": "./package.json" },
-  "files": ["lib/index.js", "lib/client.js", "cordis.patch.yml", "locale",
+  "files": ["lib/index.js", "lib/client.js", "lib/contract.js", "cordis.patch.yml", "locale",
             "icon.svg", "test", "README.md", "LICENSE"],
   "scripts": { "build": "node scripts/build.mjs",
                "test": "node scripts/build.mjs && node test/bundle.test.mjs && node test/render.test.mjs" },

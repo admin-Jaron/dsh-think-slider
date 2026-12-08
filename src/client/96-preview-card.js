@@ -36,12 +36,12 @@
       var setHovered = hoverState[1];
       var layerRef = React.useRef(null);
       var stageRef = React.useRef(null);
-      var particlesStopRef = React.useRef(null);
       var previewSliderRef = React.useRef(null);
       useBubbleSpeedNorm(previewSliderRef);
 
       var previewMeterPair = meterPairOf(vc);
       var display = thoughtDisplay(levels, levels[index].id);
+      var seatColors = seatThinkColors(vc, display, previewMeterPair);
 
       // 草稿变量只作用于预览舞台：作用域 <style> 同时给亮/暗两套（暗色跟宿主
       // body[data-ds-dark-theme] 切换）——不能内联 style 设变量（内联恒赢，暗色块会被
@@ -51,35 +51,21 @@
       var previewVarsCss =
         ".dts-preview__stage{" + previewDecl.light + "}" +
         "body[data-ds-dark-theme] .dts-preview__stage{" + previewDecl.dark + "}";
-      var fraction = sliderFraction(index, levelCount);
 
       // 漂浮粒子：开关开时直接在预览舞台上跑同一套 96 颗粒子；
       // 颜色烘进 sprite 是一次性的 → 调色板变化必须停旧挂新（否则改色无反应）。
-      React.useEffect(function () {
-        var want = vc.composerParticlesOn === true &&
-          !(typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-        if (particlesStopRef.current !== null) {
-          try { particlesStopRef.current(); } catch (error) { /* 忽略 */ }
-          particlesStopRef.current = null;
-        }
-        if (!want || typeof document === "undefined") return undefined;
-        // 舞台节点走 ref（组件重挂时 React 自动更新指向），不在每帧里全文档 querySelector
-        particlesStopRef.current = playFloatingParticles(document, window, function () {
+      useFloatingParticles(
+        vc.composerParticlesOn === true,
+        function () {
           var stage = stageRef.current;
           if (!stage || typeof stage.getBoundingClientRect !== "function") return null;
           var rect = stage.getBoundingClientRect();
           return rect && rect.width > 0 ? rect : null;
-        }, layerRef.current, particlePaletteFrom(vc));
-        return undefined;
-      }, [vc.composerParticlesOn, vc.composerParticlesLight, vc.composerParticlesDark]);
-      React.useEffect(function () {
-        return function () {
-          if (particlesStopRef.current !== null) {
-            try { particlesStopRef.current(); } catch (error) { /* 忽略 */ }
-            particlesStopRef.current = null;
-          }
-        };
-      }, []);
+        },
+        function () { return layerRef.current; },
+        particlePaletteFrom(vc),
+        String(vc.composerParticlesLight) + "\u0000" + String(vc.composerParticlesDark),
+      );
 
       return React.createElement(
         "div",
@@ -124,16 +110,11 @@
               step: 1,
               value: index,
               "aria-label": t("思考档位"),
+              // 受控 range 无 preventDefault：拖动/键盘的值变化都由 onChange 提交
               onChange: function (event) { setIndex(Number(event.currentTarget.value)); },
-              onPointerUp: function (event) { setIndex(Number(event.currentTarget.value)); },
-              onKeyUp: function (event) { setIndex(Number(event.currentTarget.value)); },
               onPointerMove: function (event) {
                 // 悬停判定与真实菜单滑杆同一套几何（50-algorithms）
-                var rect = event.currentTarget.getBoundingClientRect();
-                var next = indexFromClientX(rect, event.clientX, levelCount);
-                if (next < 0) return;
-                var center = stopCenterX(rect, next, levelCount);
-                setHovered(event.pointerType !== "touch" && Math.abs(event.clientX - center) <= 10 ? next : -1);
+                setHovered(hoveredStopIndex(event.currentTarget.getBoundingClientRect(), event.clientX, event.pointerType, levelCount));
               },
               onPointerLeave: function () { setHovered(-1); },
             }),
@@ -158,10 +139,7 @@
                   "data-on": display.meterPct > 0 ? "1" : "0",
                   style: {
                     height: display.meterPct + "%",
-                    background: display.filled
-                      ? meterBackgroundFor(vc, display.meterPct >= vc.sliderGradientThreshold,
-                        display.fraction, previewMeterPair)
-                      : undefined,
+                    background: display.filled ? seatColors.background : undefined,
                   },
                 }),
               ),
@@ -171,7 +149,7 @@
               {
                 className: "dts-preview__seatEffort",
                 style: vc.seatTextColor === true && display.filled === true
-                  ? { color: mixRgb(display.fraction, vc.effortFrom, vc.effortTo) }
+                  ? { color: seatColors.textColor }
                   : undefined,
               },
               levels[index].name,

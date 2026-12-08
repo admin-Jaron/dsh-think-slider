@@ -1,13 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { check, section, finish } from './helpers.mjs';
+import { check, section, finish, evaluateBundle, BUNDLE } from './helpers.mjs';
 
 const require = createRequire(import.meta.url);
-let definition;
-new Function('window', readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8'))({
-  __ModuleLoader__: { load(value) { definition = value; } },
-});
-const lib = definition.factory(require).__internals;
+const lib = evaluateBundle(BUNDLE, {}, require).__internals;
 const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
 function clock() {
   const tasks = new Map(); let id = 0;

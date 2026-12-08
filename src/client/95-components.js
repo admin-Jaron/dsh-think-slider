@@ -34,6 +34,32 @@
       return tickState[0];
     }
 
+    /** 漂浮粒子的统一启停（会话与详情页预览共用）：开关变化或 restartKey 变化
+     *  （换会话 / 调色板换色——sprite 烘色是一次性的）即停旧挂新；减动态效不启动；
+     *  卸载即拆。getRect/getHost/palette 只在 effect 真跑时才被读取。 */
+    function useFloatingParticles(enabled, getRect, getHost, palette, restartKey) {
+      var stopRef = React.useRef(null);
+      var reduced = typeof window !== "undefined" && window.matchMedia &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      React.useEffect(function () {
+        if (stopRef.current !== null) {
+          try { stopRef.current(); } catch (error) { /* 忽略 */ }
+          stopRef.current = null;
+        }
+        if (enabled !== true || reduced || typeof document === "undefined") return undefined;
+        stopRef.current = playFloatingParticles(document, window, getRect, getHost(), palette);
+        return undefined;
+      }, [enabled, restartKey]);
+      React.useEffect(function () {
+        return function () {
+          if (stopRef.current !== null) {
+            try { stopRef.current(); } catch (error) { /* 忽略 */ }
+            stopRef.current = null;
+          }
+        };
+      }, []);
+    }
+
     function errorTextOf(error) {
       if (error && typeof error.message === "string" && error.message.length > 0) return error.message;
       if (typeof error === "string" && error.length > 0) return error;
@@ -146,7 +172,6 @@
       // 生效视觉（纯配置插件）：恒为用户主题的扁平投影（无模型判定）。
       // 结构开关（sliderOn/seatThink/…）也在投影里——组件统一只读 vc。
       var vc = effectiveVisual(settings);
-      var gradientThreshold = vc.sliderGradientThreshold;
       var meterPair = meterPairOf(vc);
 
       var effectiveId = effectiveEffortId(state);
@@ -166,12 +191,10 @@
       var setHost = hostState[1];
 
       var anchorRef = React.useRef(null);
-      var levelCountRef = React.useRef(0);
       var levelsRef = React.useRef(levels);
       var seatNamesRef = React.useRef([]);
       var bridgeRef = React.useRef(null);
       var menuActiveRef = React.useRef(true);
-      levelCountRef.current = levelCount;
       levelsRef.current = levels;
       // 单档模型没有可调范围（ZCode：只出标题不出滑杆）；busy 不算「不可用」——
       // 提交中拆容器再挂回来会闪一下，禁用交互交给滑杆自己的 aria-disabled。
@@ -233,18 +256,42 @@
       var midIndex = Math.max(0, Math.floor((levelCount - 1) / 2));
       var lastIdx = lastValidIndexRef.current;
       var fallbackIndex = (lastIdx >= 0 && lastIdx < levelCount) ? lastIdx : midIndex;
-      var presentation = effortPresentation(levels, effectiveId, optimistic, fallbackIndex);
+
+      var hoveredStopState = React.useState(-1);
+      var hoveredStop = hoveredStopState[0];
+      var setHoveredStop = hoveredStopState[1];
+      var dragIndexState = React.useState(null);
+      var dragIndex = dragIndexState[0];
+      var setDragIndex = dragIndexState[1];
+      var draggingRef = React.useRef(false);
+      var dragIndexRef = React.useRef(null);
+      var dragPointerRef = React.useRef(null);
+      var dragTargetRef = React.useRef(null);
+      var dragFallbackRef = React.useRef(null);
+      var disabledRef = React.useRef(false);
+      var sliderDisabled = busy === true || levelCount < 2;
+      disabledRef.current = sliderDisabled;
+
+      // 拖动草稿 = 最高优先级显示意图，经 effortPresentation 统一收口：
+      // 圆钮/填充/席位能量条与颜色/无障碍读数全读 presentation，不各自分支。
+      var draftLevel = draggingRef.current === true && dragIndex !== null && host !== null ? levels[dragIndex] : null;
+      var presentation = React.useMemo(
+        function () { return effortPresentation(levels, effectiveId, optimistic, fallbackIndex, draftLevel ? draftLevel.id : null); },
+        [levels, effectiveId, optimistic, fallbackIndex, draftLevel],
+      );
       var effectiveIndex = presentation.index;
       var display = presentation.display;
       // 能量条语义（ZCode）：只数思考档；滑杆几何在 sliderVisualNodes 里算。
       var displayLabel = presentation.isDefault ? t("默认档位") : display.label;
-      var meterPct = display.meterPct;
 
       // 默认态的官方按钮文字也要能找到（中文界面显示 Default）。
-      var seatNames = ["Default", t("默认档位")];
-      for (var n = 0; n < levels.length; n += 1) {
-        if (levels[n] && typeof levels[n].name === "string" && levels[n].name.length > 0) seatNames.push(levels[n].name);
-      }
+      var seatNames = React.useMemo(function () {
+        var names = ["Default", t("默认档位")];
+        for (var n = 0; n < levels.length; n += 1) {
+          if (levels[n] && typeof levels[n].name === "string" && levels[n].name.length > 0) names.push(levels[n].name);
+        }
+        return names;
+      }, [levels, settingsTick]);
       seatNamesRef.current = seatNames;
 
       var menuSliderRef = React.useRef(null);
@@ -252,35 +299,32 @@
       /* 模型选框 Think 样式（能量竖条 + 文字换色/HS 描边）：
          桥负责建/更新（官方重渲染换节点时由 scan 重建）。
          color = 竖条背景（MAX 是渐变串，只能进 background）；
-         textColor = 滑杆渐变采样实色，给档位名文字（HS/非 HS 都生效）。 */
+         textColor = 滑杆渐变采样实色，给档位名文字（HS/非 HS 都生效）；
+         labelOverride = 拖动草稿的档位名预览（桥统一应用/还原，与竖条同一数据通道）。 */
       React.useEffect(function () {
-        var seatFraction = display.fraction;
         // 能量竖条（seatThink）/档位名文字换色（seatTextColor）/选框描边（seatBorderOn → glow）
         // 三者互相独立：竖条关了文字照常、文字关了竖条照常、都关了描边也照常挂。
         // 选框三件事互相独立：能量竖条 / 文字换色 / 描边+辉光（辉光色由选框描边色派生，开关独立）
-        var seatData = (vc.seatThink === true || vc.seatTextColor === true || vc.seatBorderOn === true || vc.seatGlowOn === true) && levelCount > 0
-          ? {
-              visible: true,
-              meter: vc.seatThink === true,
-              pct: meterPct,
-              seatBorder: vc.seatBorderOn === true,
-              seatGlow: vc.seatGlowOn === true,
-              color: vc.seatThink === true && display.filled === true
-                ? meterBackgroundFor(vc, display.meterPct >= gradientThreshold, seatFraction, meterPair)
-                : "",
-              textColor: vc.seatTextColor === true && display.filled === true
-                ? mixRgb(seatFraction, vc.effortFrom, vc.effortTo)
-                : "",
-            }
-          : { visible: false };
+        var seatColors = seatThinkColors(vc, display, meterPair);
+        var seatData = {
+          visible: (vc.seatThink === true || vc.seatTextColor === true || vc.seatBorderOn === true || vc.seatGlowOn === true) && levelCount > 0,
+          meter: vc.seatThink === true,
+          pct: display.meterPct,
+          seatBorder: vc.seatBorderOn === true,
+          seatGlow: vc.seatGlowOn === true,
+          color: vc.seatThink === true ? seatColors.background : "",
+          textColor: vc.seatTextColor === true ? seatColors.textColor : "",
+          labelOverride: draftLevel ? draftLevel.name : "",
+        };
         if (bridgeRef.current === null) return;
         bridgeRef.current.setSeatThink(seatData);
         // sessionId/isPrimary 在 deps 里：换会话 = 桥被重建（lastSeatData 清零）；
         // 升为主实例 = 锚点门刚开。两者发生时即使派生值相同也必须重新下发，
         // 否则新会话竖条/文字换色全丢。
+      // presentation（含拖动草稿）整体跟：显示意图变了就重下发；无关重渲染不抖。
       // 下发数据由整份配置拼成（effort 采样色/色彩空间/渐变阈值都在里面）——按 vc 整体跟，
       // 否则改颜色区间/色彩空间这类不在 deps 里的键，保存后席位竖条/文字颜色不刷新。
-      }, [vc, levelCount, meterPct, host, display.filled, effectiveIndex, sessionId, isPrimary]);
+      }, [vc, levelCount, presentation, host, sessionId, isPrimary]);
 
       // CSS 变量覆盖层跟配置走（原地 textContent）
       React.useEffect(function () {
@@ -305,104 +349,117 @@
       }, []);
 
 
-      var particlesStopRef = React.useRef(null);
-      var particlesSidRef = React.useRef(null);
-      var particlesPaletteRef = React.useRef(null);
-
       /* 漂浮粒子：HS 开着就常驻（ZCode stable 相位），关掉即淡出拆除。
-         换会话 = 粒子层宿主（composer 卡片）换了 → 停旧的、挂新的。 */
-      React.useEffect(function () {
-        var stop = function () {
-          if (particlesStopRef.current !== null) {
-            try { particlesStopRef.current(); } catch (error) { /* 忽略 */ }
-            particlesStopRef.current = null;
-          }
-        };
-        var sidChanged = particlesSidRef.current !== sessionId;
-        particlesSidRef.current = sessionId;
-        // 粒子调色板在启动时一次性烘进 sprite → 颜色变了必须停旧挂新，否则配置改了没反应
-        var paletteKey = String(vc.composerParticlesLight) + "\u0000" + String(vc.composerParticlesDark);
-        var paletteChanged = particlesPaletteRef.current !== paletteKey;
-        particlesPaletteRef.current = paletteKey;
-        if (vc.composerParticlesOn !== true || isPrimary !== true || typeof window === "undefined" || typeof document === "undefined") {
-          stop();
-          return undefined;
-        }
-        if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
-        if (particlesStopRef.current !== null && !sidChanged && !paletteChanged) return undefined;
-        stop();
-        particlesStopRef.current = playFloatingParticles(
-          document,
-          window,
-          function () { return bridgeRef.current !== null ? bridgeRef.current.composerRect() : null; },
-          bridgeRef.current !== null ? bridgeRef.current.hostEl() : null,
-          particlePaletteFrom(vc),
-        );
-        return undefined;
-      }, [vc.composerParticlesOn, vc.composerParticlesLight, vc.composerParticlesDark, sessionId, isPrimary]);
-      React.useEffect(function () {
-        return function () {
-          if (particlesStopRef.current !== null) { try { particlesStopRef.current(); } catch (error) { /* 忽略 */ } particlesStopRef.current = null; }
-        };
-      }, []);
+         换会话 = 粒子层宿主（composer 卡片）换了；调色板烘进 sprite 是一次性的——
+         两者都进 restartKey，变了即停旧挂新（useFloatingParticles 统一管启停/清理）。 */
+      useFloatingParticles(
+        vc.composerParticlesOn === true && isPrimary === true,
+        function () { return bridgeRef.current !== null ? bridgeRef.current.composerRect() : null; },
+        function () { return bridgeRef.current !== null ? bridgeRef.current.hostEl() : null; },
+        particlePaletteFrom(vc),
+        sessionId + "\u0000" + String(vc.composerParticlesLight) + "\u0000" + String(vc.composerParticlesDark),
+      );
 
       /* 非「主实例」不 return null：锚点恒渲染（隐形无副作用），
          失效下沉到桥的 anchor 访问器（isPrimaryRef）——return null 在 hooks 之后
          会让 isPrimary 翻转时 hook 数量变化（Rules of Hooks 违规）。 */
 
       /* ── 菜单滑杆（portal 进官方行；拖拽由插件自己接管指针）── */
-      var hoveredStopState = React.useState(-1);
-      var hoveredStop = hoveredStopState[0];
-      var setHoveredStop = hoveredStopState[1];
-      var dragIndexState = React.useState(null);
-      var dragIndex = dragIndexState[0];
-      var setDragIndex = dragIndexState[1];
-      var draggingRef = React.useRef(false);
-      var sliderDisabled = busy === true || levelCount < 2;
-      // 拖动中圆钮跟手（本地草稿），松手才落宿主；非拖动显示已生效/乐观档。
-      var shownIndex = draggingRef.current === true && dragIndex !== null ? dragIndex : effectiveIndex;
+      function matchesDragPointer(event) {
+        return dragPointerRef.current === null || event.pointerId === undefined || event.pointerId === dragPointerRef.current;
+      }
+      function removeDragFallback() {
+        if (dragFallbackRef.current !== null) {
+          dragFallbackRef.current();
+          dragFallbackRef.current = null;
+        }
+      }
+      function clearDragResources() {
+        var target = dragTargetRef.current;
+        var pointerId = dragPointerRef.current;
+        draggingRef.current = false;
+        dragIndexRef.current = null;
+        dragPointerRef.current = null;
+        dragTargetRef.current = null;
+        removeDragFallback();
+        if (target && target.releasePointerCapture && pointerId !== null) {
+          try { target.releasePointerCapture(pointerId); } catch (error) { /* 捕获可能已丢失 */ }
+        }
+      }
+      // 容器消失或组件卸载时撤掉窗口监听；不提交未完成的拖动。
+      React.useEffect(function () {
+        return function () { clearDragResources(); };
+      }, [host]);
+
+      function updateDragPosition(event) {
+        var target = dragTargetRef.current;
+        if (!target || typeof event.clientX !== "number") return;
+        var index = indexFromClientX(target.getBoundingClientRect(), event.clientX, levelsRef.current.length);
+        if (index < 0) return;
+        // 档位没变就不做任何事：高采样指针下两次跨档之间的行程占绝大多数，
+        // 跳过它就跳过了行扫描/席位写入/重渲染整条链。
+        if (index === dragIndexRef.current) return;
+        dragIndexRef.current = index;
+        var level = levelsRef.current[index];
+        if (level && bridgeRef.current !== null) bridgeRef.current.setDraftText(level.name);
+        setDragIndex(index);
+      }
+      function finishDrag(event, commit) {
+        if (!draggingRef.current || !matchesDragPointer(event)) return;
+        if (typeof event.stopPropagation === "function") event.stopPropagation();
+        if (commit) updateDragPosition(event);
+        var index = dragIndexRef.current;
+        if (bridgeRef.current !== null) bridgeRef.current.clearDraftText();
+        clearDragResources();
+        setDragIndex(null);
+        setHoveredStop(-1);
+        if (commit && !disabledRef.current && index !== null && index >= 0) commitIndex(index);
+      }
+      function installDragFallback() {
+        if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+        var move = function (event) {
+          if (draggingRef.current && matchesDragPointer(event)) updateDragPosition(event);
+        };
+        var up = function (event) { finishDrag(event, true); };
+        var cancel = function (event) { finishDrag(event, false); };
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", up);
+        window.addEventListener("pointercancel", cancel);
+        dragFallbackRef.current = function () {
+          window.removeEventListener("pointermove", move);
+          window.removeEventListener("pointerup", up);
+          window.removeEventListener("pointercancel", cancel);
+        };
+      }
 
       var menuUi = null;
       if (host !== null && host.container && vc.sliderOn === true && levelCount > 1) {
-        /** 指针 → 档位：几何在 50-algorithms（indexFromClientX/stopCenterX，14px 圆心内缩 ± 10px 命中）。 */
         var handlePointerDown = function (event) {
           event.stopPropagation();
-          if (sliderDisabled) { event.preventDefault(); return; }
           // preventDefault：拦掉官方菜单行对 pointerdown 的默认处理，否则原生拖拽起不来
           event.preventDefault();
+          if (sliderDisabled || draggingRef.current || (typeof event.button === "number" && event.button !== 0)) return;
           draggingRef.current = true;
-          var index = indexFromClientX(event.currentTarget.getBoundingClientRect(), event.clientX, levelCount);
-          setDragIndex(index >= 0 ? index : null);
+          dragPointerRef.current = event.pointerId === undefined ? null : event.pointerId;
+          dragTargetRef.current = event.currentTarget;
+          updateDragPosition(event);
+          var captured = false;
           if (event.currentTarget.setPointerCapture && event.pointerId !== undefined) {
-            try { event.currentTarget.setPointerCapture(event.pointerId); } catch (error) { /* 没有捕获也无妨 */ }
+            try { event.currentTarget.setPointerCapture(event.pointerId); captured = true; } catch (error) { /* 使用窗口监听 */ }
           }
+          if (!captured) installDragFallback();
         };
         var handlePointerMove = function (event) {
-          var rect = event.currentTarget.getBoundingClientRect();
-          var index = indexFromClientX(rect, event.clientX, levelCount);
           if (draggingRef.current === true) {
+            if (!matchesDragPointer(event)) return;
             event.stopPropagation();
-            if (index >= 0) setDragIndex(index);
+            updateDragPosition(event);
             return;
           }
-          var level = levels[index];
-          var center = stopCenterX(rect, index, levelCount);
+          var rect = event.currentTarget.getBoundingClientRect();
           setHoveredStop(
-            !sliderDisabled && event.pointerType !== "touch" && level && Math.abs(event.clientX - center) <= 10
-              ? index
-              : -1,
+            sliderDisabled ? -1 : hoveredStopIndex(rect, event.clientX, event.pointerType, levelCount),
           );
-        };
-        var endDrag = function (event) {
-          if (draggingRef.current !== true) { setHoveredStop(-1); return; }
-          event.stopPropagation();
-          draggingRef.current = false;
-          var index = dragIndex;
-          setDragIndex(null);
-          if (event.currentTarget.releasePointerCapture && event.pointerId !== undefined) {
-            try { event.currentTarget.releasePointerCapture(event.pointerId); } catch (error) { /* 忽略 */ }
-          }
-          if (!sliderDisabled && index !== null && index >= 0) commitIndex(index);
         };
         menuUi = ReactDOM.createPortal(
           React.createElement(
@@ -413,8 +470,8 @@
               { className: "dts-slider", "data-dts-part": "slider", "data-disabled": sliderDisabled ? "true" : "false", ref: menuSliderRef },
               sliderVisualNodes({
                 levels: levels,
-                index: shownIndex,
-                filled: display.filled || (dragIndex !== null && levels[dragIndex] && !isNoThoughtLevel(levels[dragIndex])),
+                index: effectiveIndex,
+                filled: display.filled,
                 disabled: sliderDisabled,
                 vc: vc,
                 hoveredIndex: hoveredStop,
@@ -426,14 +483,15 @@
                 min: 0,
                 max: Math.max(0, levelCount - 1),
                 step: 1,
-                value: Math.max(0, shownIndex),
+                value: Math.max(0, effectiveIndex),
                 "aria-disabled": sliderDisabled ? "true" : undefined,
                 "aria-label": t("思考档位"),
                 "aria-valuetext": displayLabel,
                 onPointerDown: handlePointerDown,
                 onPointerMove: handlePointerMove,
-                onPointerUp: endDrag,
-                onPointerCancel: endDrag,
+                onPointerUp: function (event) { finishDrag(event, true); },
+                onPointerCancel: function (event) { finishDrag(event, false); },
+                onLostPointerCapture: function (event) { finishDrag(event, false); },
                 onPointerLeave: function () { setHoveredStop(-1); },
                 onClick: function (event) { event.stopPropagation(); },
                 onDoubleClick: function (event) { event.stopPropagation(); },

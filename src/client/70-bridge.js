@@ -1,5 +1,21 @@
     /* ════════ 官方菜单那一行的 DOM 桥（只动那一行；fail-open；共存让位）════════ */
 
+    /** 档位名空白归一（官方渲染可能在名里加空格，按归一后文字认）。 */
+    function compactText(value) {
+      return typeof value === "string" ? value.replace(/\s+/g, "") : "";
+    }
+
+    /** 档位名表 → 去空去重的归一化名单（认席位/行里的档位文字共用）。 */
+    function normalizedNames(list) {
+      var out = [];
+      if (!Array.isArray(list)) return out;
+      for (var i = 0; i < list.length; i += 1) {
+        var name = compactText(list[i]);
+        if (name !== "" && out.indexOf(name) < 0) out.push(name);
+      }
+      return out;
+    }
+
     function firstSpanText(row) {
       try {
         var spans = row.querySelectorAll("span");
@@ -14,13 +30,7 @@
     /** 收起态模型席按钮里「档位名」那段文字：按文字认（官方用哈希 class）。 */
     function findSeatEffort(doc, composer, expectedLabels) {
       if (!doc || !composer || typeof composer.querySelectorAll !== "function") return null;
-      var list = typeof expectedLabels === "string" ? [expectedLabels] : expectedLabels;
-      if (!Array.isArray(list)) return null;
-      var wanted = [];
-      for (var n = 0; n < list.length; n += 1) {
-        var name = typeof list[n] === "string" ? list[n].replace(/\s+/g, "") : "";
-        if (name.length > 0 && wanted.indexOf(name) < 0) wanted.push(name);
-      }
+      var wanted = normalizedNames(typeof expectedLabels === "string" ? [expectedLabels] : expectedLabels);
       if (wanted.length === 0) return null;
       try {
         // 只扫 composer 子树（比全文档再 contains 过滤小几个数量级）
@@ -28,8 +38,7 @@
         for (var i = 0; i < seats.length; i += 1) {
           var spans = seats[i].querySelectorAll("span");
           for (var j = 0; j < spans.length; j += 1) {
-            var text = spans[j].textContent;
-            if (typeof text === "string" && wanted.indexOf(text.replace(/\s+/g, "")) >= 0) return spans[j];
+            if (wanted.indexOf(compactText(spans[j].textContent)) >= 0) return spans[j];
           }
         }
       } catch (error) {
@@ -60,8 +69,7 @@
     function findEffortRow(doc, composer) {
       if (!doc || !composer || typeof composer.querySelectorAll !== "function") return null;
       // 子树查询的第一个展开席就是本会话的席（全文档查再 contains 过滤等价但慢）
-      var seats = composer.querySelectorAll('button[aria-haspopup="menu"][aria-expanded="true"]');
-      var seat = seats.length > 0 ? seats[0] : null;
+      var seat = composer.querySelector('button[aria-haspopup="menu"][aria-expanded="true"]');
       if (seat === null) return null;
 
       var menuId = typeof seat.getAttribute === "function" ? seat.getAttribute("aria-controls") : null;
@@ -119,6 +127,7 @@
       var current = null;
       var seatMeter = null;   // 模型选框里的 Think 样式容器（竖条 + 文字/描边宿主引用）
       var lastSeatData = null;
+      var draftTexts = { row: null, seat: null };
       var composerFlagHosts = {}; // data 属性 → 上次挂过的 composer 壳（换壳时摘旧挂新）
       var observer = null;
       var timer = null;
@@ -136,7 +145,66 @@
         return null;
       }
 
+      /** 临时预览只覆盖已识别的文字；恢复时尊重宿主期间写入的新值。 */
+      function restoreDraftText(key) {
+        var record = draftTexts[key];
+        if (record === null) return;
+        try {
+          if (record.el.textContent === record.written) record.el.textContent = record.original;
+        } catch (error) { /* 宿主可能已移除元素 */ }
+        draftTexts[key] = null;
+      }
+      function clearDraftText() {
+        restoreDraftText("row");
+        restoreDraftText("seat");
+      }
+      function draftRowValue() {
+        if (!current || !current.row || !current.row.children) return null;
+        var names = normalizedNames(typeof seatLabels === "function" ? seatLabels() : []);
+        var children = current.row.children;
+        var seenLabel = false;
+        for (var i = 0; i < children.length; i += 1) {
+          var child = children[i];
+          if (!child || String(child.tagName || "").toUpperCase() !== "SPAN") continue;
+          if (!seenLabel) { seenLabel = true; continue; }
+          if (names.indexOf(compactText(child.textContent)) >= 0) return child;
+        }
+        return null;
+      }
+      function writeDraftText(key, el, text) {
+        var record = draftTexts[key];
+        if (record && record.el !== el) { restoreDraftText(key); record = null; }
+        if (!el || typeof el.textContent !== "string") return;
+        if (record === null) {
+          record = { el: el, original: el.textContent, written: null };
+          draftTexts[key] = record;
+        } else if (el.textContent !== record.written) {
+          record.original = el.textContent;
+        }
+        if (el.textContent !== text) el.textContent = text;
+        record.written = text;
+      }
+      /** 拖动草稿写进官方菜单行的档位文字（席位文字走 setSeatThink 的 labelOverride 通道）。 */
+      function setDraftText(text) {
+        if (disposed || typeof text !== "string" || text === "") return;
+        try {
+          writeDraftText("row", draftRowValue(), text);
+        } catch (error) { /* 找不到文字就保留官方显示 */ }
+      }
+      /** 席位档位名的草稿预览/还原：优先用已挂竖条的 textEl（免重扫），
+       *  竖条没挂（开关全关）才退回全子树查找。空值 = 还原官方文字。 */
+      function syncSeatLabel(override) {
+        if (disposed) return;
+        if (typeof override === "string" && override !== "") {
+          var el = seatMeter !== null && seatMeter.textEl ? seatMeter.textEl : findSeatEffort(doc, composerOf(), seatLabels());
+          if (el !== null) writeDraftText("seat", el, override);
+        } else {
+          restoreDraftText("seat");
+        }
+      }
+
       function detach() {
+        clearDraftText();
         if (current === null) return;
         var row = current.row;
         var container = current.container;
@@ -156,7 +224,8 @@
         onChange(null);
       }
 
-      /** 模型选框 Think 样式：能量竖条 + 档位名颜色同步 + 描边/辉光。data=null → 全部还原。 */
+      /** 模型选框 Think 样式：能量竖条 + 档位名颜色同步 + 描边/辉光。data=null → 全部还原。
+       *  composer 可由调用方传入（scan 已算过，避免同一批次双走祖先链）。 */
       var SEAT_GLOW_ATTR = "data-dts-seat";
       var SEAT_GLOW2_ATTR = "data-dts-seat-glow";
 
@@ -176,9 +245,9 @@
         seatMeter = null;
       }
 
-      function syncSeatMeter(data) {
+      function syncSeatMeter(data, composer) {
         if (disposed) return;
-        var composer = composerOf();
+        if (composer === undefined) composer = composerOf();
         if (composer === null || !data || data.visible !== true) {
           releaseSeatMeter();
           return;
@@ -246,8 +315,10 @@
           var composer = composerOf();
           if (composer === null) { detach(); releaseSeatMeter(); return; }
           // 菜单没开/没档位只影响滑杆行；模型选框的 Think 样式在收起态也要活着，
-          // 只按组件给的 lastSeatData 重新同步（官方重渲染换节点时在这里重建）。
-          try { syncSeatMeter(lastSeatData); } catch (seatError) { /* fail-open */ }
+          // 只按组件给的 lastSeatData 重新同步（官方重渲染换节点时在这里重建，
+          // 席位档位名的草稿预览也随重建的 textEl 重新落上）。
+          try { syncSeatMeter(lastSeatData, composer); } catch (seatError) { /* fail-open */ }
+          try { syncSeatLabel(lastSeatData && lastSeatData.labelOverride); } catch (seatError) { /* fail-open */ }
           if (active() !== true) { detach(); return; }
 
           var row = findEffortRow(doc, composer);
@@ -322,9 +393,12 @@
       return {
         scan: scan,
         start: start,
+        setDraftText: setDraftText,
+        clearDraftText: clearDraftText,
         setSeatThink: function (data) {
           lastSeatData = data;
           try { syncSeatMeter(data); } catch (error) { /* fail-open */ }
+          try { syncSeatLabel(data && data.labelOverride); } catch (error) { /* fail-open */ }
         },
         setComposerBackdrop: function (on) { setComposerFlag("data-dts-backdrop", on); },
         setComposerGlow: function (on) { setComposerFlag("data-dts-glow", on); },

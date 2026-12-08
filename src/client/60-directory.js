@@ -98,7 +98,6 @@
         directory: function () {
           return resolve();   // resolve() 为 null 时 directory 必已为 null（closed 或未就绪）
         },
-        load: kickLoad,
         dispose: function () {
           closed = true;
           listeners.length = 0;

@@ -1,0 +1,215 @@
+import React from 'react';
+import TestRenderer from 'react-test-renderer';
+import { check, section, finish, evaluateBundle, BUNDLE } from './helpers.mjs';
+
+Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true });
+
+function setup({ captureFails = false, initial = 'high', settings = null } = {}) {
+  const listeners = new Map();
+  const win = {
+    matchMedia: () => ({ matches: true }),
+    setInterval: () => 1, clearInterval: () => {},
+    addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); },
+    removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
+    dispatch(type, event) { for (const fn of [...(listeners.get(type) || [])]) fn(event); },
+  };
+  function element(tag) {
+    return {
+      tagName: tag.toUpperCase(), nodeType: 1, style: {}, children: [], parentNode: null,
+      attributes: new Map(),
+      setAttribute(k, v) { this.attributes.set(k, String(v)); },
+      getAttribute(k) { return this.attributes.has(k) ? this.attributes.get(k) : null; },
+      removeAttribute(k) { this.attributes.delete(k); },
+      appendChild(child) { this.children.push(child); child.parentNode = this; return child; },
+      insertBefore(child, ref) { const i = this.children.indexOf(ref); this.children.splice(i < 0 ? this.children.length : i, 0, child); child.parentNode = this; },
+      removeChild(child) { const i = this.children.indexOf(child); if (i >= 0) this.children.splice(i, 1); child.parentNode = null; },
+      contains(child) { return this.children.includes(child); },
+      querySelector(selector) { return this.querySelectorAll(selector)[0] || null; },
+      get firstChild() { return this.children[0] || null; },
+      get lastChild() { return this.children[this.children.length - 1] || null; },
+      set innerHTML(value) {
+        if (value.includes('dts-seat__meter')) {
+          const meter = element('span'); meter.className = 'dts-seat__meter';
+          const fill = element('span'); fill.className = 'dts-seat__meterFill';
+          meter.appendChild(fill); this.appendChild(meter);
+        }
+      },
+      querySelectorAll() { return []; },
+    };
+  }
+  const composer = element('div'); composer.setAttribute('data-composer-card', '1');
+  const anchor = element('span'); anchor.parentNode = composer;
+  const seat = element('button'); seat.setAttribute('aria-controls', 'menu-1');
+  composer.querySelectorAll = selector => selector.includes('aria-haspopup') ? [seat] : [];
+  const labelFor = id => ({ off: 'Off', low: 'Low', high: 'High', max: 'Max' }[id] || 'Default');
+  const seatModel = element('span'); seatModel.textContent = 'Model';
+  const seatValue = element('span'); seatValue.textContent = labelFor(initial); seatValue.closest = () => seat;
+  seat.appendChild(seatModel); seat.appendChild(seatValue);
+  seat.querySelectorAll = selector => selector === 'span' ? seat.children.filter(node => node.tagName === 'SPAN') : [];
+  const row = element('button');
+  const rowLabel = element('span'); rowLabel.textContent = '推理等级';
+  const rowValue = element('span'); rowValue.textContent = labelFor(initial);
+  row.appendChild(rowLabel); row.appendChild(rowValue);
+  row.querySelectorAll = selector => selector === 'span' ? [rowLabel, rowValue] : [];
+  const menu = element('div'); menu.querySelectorAll = () => [row];
+  const doc = { body: element('body'), head: element('head'), documentElement: { contains: () => true },
+    getElementById: id => id === 'menu-1' ? menu : null, createElement: element };
+  const requireShim = name => {
+    if (name === 'react') return React;
+    if (name === 'react-dom') return { createPortal: children => children };
+    throw new Error('unexpected require: ' + name);
+  };
+  delete globalThis.document;
+  const lib = evaluateBundle(BUNDLE, win, requireShim).__internals;
+  if (settings) lib.writeSettings(settings);
+  globalThis.document = doc;
+  globalThis.window = win;
+  const levels = [{ id: 'off', name: 'Off' }, { id: 'low', name: 'Low' }, { id: 'high', name: 'High' }, { id: 'max', name: 'Max' }];
+  const snapshot = { current: { provider: 'p', model: 'm', reasoningEffort: initial },
+    groups: [{ id: 'p', models: [{ id: 'm', reasoning: { efforts: levels } }] }] };
+  const calls = [];
+  const directory = { store: { getSnapshot: () => snapshot, subscribe: () => () => {} },
+    load: () => Promise.resolve(), select: value => { calls.push(value); return new Promise(() => {}); } };
+  const ctx = { modelDirectories: { directoryFor: () => directory } };
+  const target = { getBoundingClientRect: () => ({ left: 0, width: 300 }),
+    setPointerCapture() { if (captureFails) throw new Error('capture failed'); }, releasePointerCapture() {} };
+  let renderer;
+  TestRenderer.act(() => {
+    renderer = TestRenderer.create(React.createElement(lib.HighSpeedPanel, { sessionId: 's', __ctx: ctx }), {
+      createNodeMock: node => node.props['data-dts-part'] === 'anchor' ? anchor : null,
+    });
+  });
+  const range = () => renderer.root.findByProps({ 'data-dts-part': 'range' });
+  const fill = () => renderer.root.findByProps({ 'data-dts-part': 'fill' });
+  const event = (clientX, pointerId = 1) => ({ currentTarget: target, clientX, pointerId, button: 0,
+    stopPropagation() {}, preventDefault() {} });
+  return { renderer, range, fill, event, calls, target, win, listeners, rowValue, seatValue, seat,
+    seatMeter() { return seat.children.find(node => node.className === 'dts-seat') || null; },
+    seatFill() { return this.seatMeter()?.lastChild?.firstChild || null; },
+    close() { TestRenderer.act(() => renderer.unmount()); delete globalThis.document; delete globalThis.window; } };
+}
+
+section('拖动显示与结束');
+{
+  const s = setup();
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
+  check('拖到 Off：圆钮、填充和无障碍读数一致', s.range().props.value === 0 && s.range().props['aria-valuetext'] === 'Off' && s.fill().props.style.width === '0px');
+  check('拖动时菜单和模型按钮的可见读数同步为 Off', s.rowValue.textContent === 'Off' && s.seatValue.textContent === 'Off');
+  TestRenderer.act(() => s.range().props.onPointerMove(s.event(286)));
+  check('拖到 Max：显示草稿档位且尚未写入', s.range().props.value === 3 && s.range().props['aria-valuetext'] === 'Max' && s.fill().props.style.width !== '0px' && s.calls.length === 0 && s.rowValue.textContent === 'Max' && s.seatValue.textContent === 'Max');
+  TestRenderer.act(() => s.range().props.onPointerUp(s.event(286)));
+  check('松手只写入最终档位一次', s.calls.length === 1 && s.calls[0].reasoningEffort === 'max');
+  check('宿主未回报时可见读数还原为原值', s.rowValue.textContent === 'High' && s.seatValue.textContent === 'High');
+  s.close();
+}
+{
+  const s = setup();
+  TestRenderer.act(() => {
+    const props = s.range().props;
+    props.onPointerDown(s.event(14));
+    props.onPointerMove(s.event(286));
+    props.onPointerUp(s.event(286));
+  });
+  check('同一批事件中移动后立即松手仍使用最新落点', s.calls.length === 1 && s.calls[0].reasoningEffort === 'max');
+  s.close();
+}
+{
+  const s = setup();
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
+  TestRenderer.act(() => s.range().props.onPointerCancel(s.event(14)));
+  check('系统取消回到原档位且不写入', s.calls.length === 0 && s.range().props.value === 2 && s.range().props['aria-valuetext'] === 'High' && s.rowValue.textContent === 'High' && s.seatValue.textContent === 'High');
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
+  TestRenderer.act(() => s.range().props.onLostPointerCapture(s.event(14)));
+  check('指针捕获丢失时取消拖动且不写入', s.calls.length === 0 && s.range().props.value === 2);
+  s.close();
+}
+{
+  const s = setup({ captureFails: true });
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
+  TestRenderer.act(() => s.win.dispatch('pointermove', s.event(286, 2)));
+  check('其他指针不能改变当前拖动', s.range().props.value === 0);
+  TestRenderer.act(() => s.win.dispatch('pointermove', s.event(286)));
+  TestRenderer.act(() => s.win.dispatch('pointerup', s.event(286)));
+  check('捕获失败时窗口外松手仍提交正确落点', s.calls.length === 1 && s.calls[0].reasoningEffort === 'max');
+  check('结束后窗口指针监听已移除', ['pointermove', 'pointerup', 'pointercancel'].every(k => !s.listeners.get(k)?.size));
+  s.close();
+}
+{
+  const s = setup({ initial: null });
+  check('模型默认态显示为 Off 样式但保留默认读数', s.range().props.value === 0 && s.range().props['aria-valuetext'] === '默认档位' && s.fill().props.style.width === '0px');
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(286)));
+  TestRenderer.act(() => s.range().props.onPointerCancel(s.event(286)));
+  check('取消拖动恢复模型默认态且不写入 Off', s.calls.length === 0 && s.range().props['aria-valuetext'] === '默认档位' && s.fill().props.style.width === '0px' && s.rowValue.textContent === 'Default' && s.seatValue.textContent === 'Default');
+  s.close();
+}
+{
+  const s = setup({ captureFails: true });
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
+  TestRenderer.act(() => s.win.dispatch('pointercancel', s.event(286)));
+  check('捕获失败时窗口取消不提交且移除监听', s.calls.length === 0 && s.range().props.value === 2 && ['pointermove', 'pointerup', 'pointercancel'].every(k => !s.listeners.get(k)?.size));
+  s.close();
+}
+{
+  const s = setup();
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
+  TestRenderer.act(() => s.range().props.onPointerUp(s.event(286)));
+  check('未收到末次移动事件时按松手坐标提交', s.calls.length === 1 && s.calls[0].reasoningEffort === 'max');
+  s.close();
+}
+{
+  const s = setup();
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
+  s.rowValue.textContent = '宿主新值'; s.seatValue.textContent = '宿主新值';
+  TestRenderer.act(() => s.range().props.onPointerCancel(s.event(14)));
+  check('取消时不覆盖宿主在拖动期间更新的读数', s.rowValue.textContent === '宿主新值' && s.seatValue.textContent === '宿主新值');
+  s.close();
+}
+{
+  const s = setup();
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
+  s.rowValue.textContent = 'Low'; s.seatValue.textContent = 'Low';
+  TestRenderer.act(() => s.range().props.onPointerMove(s.event(286)));
+  check('宿主更新后继续拖动仍预览新的落点', s.rowValue.textContent === 'Max' && s.seatValue.textContent === 'Max');
+  TestRenderer.act(() => s.range().props.onPointerCancel(s.event(286)));
+  check('取消时恢复宿主更新后的读数', s.rowValue.textContent === 'Low' && s.seatValue.textContent === 'Low');
+  s.close();
+}
+section('模型按钮拖动预览与独立开关');
+{
+  const s = setup();
+  const originalHeight = s.seatFill().style.height;
+  const originalColor = s.seatValue.style.color;
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
+  check('拖到 Off 时能量条清空且文字回到官方颜色', s.seatFill().style.height === '0%' && s.seatValue.style.color === '');
+  TestRenderer.act(() => s.range().props.onPointerMove(s.event(286)));
+  check('拖到 Max 时能量条和文字颜色同步更新', s.seatFill().style.height === '100%' && s.seatValue.style.color !== originalColor && s.seatValue.textContent === 'Max');
+  TestRenderer.act(() => s.range().props.onPointerCancel(s.event(286)));
+  check('取消拖动恢复原档位的能量条和文字颜色', s.seatFill().style.height === originalHeight && s.seatValue.style.color === originalColor && s.calls.length === 0);
+  s.close();
+}
+{
+  const s = setup({ settings: { seatTextColor: false } });
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(286)));
+  check('单独关闭文字换色：能量条和文字读数仍跟随拖动', s.seatFill().style.height === '100%' && s.seatValue.style.color === '' && s.seatValue.textContent === 'Max');
+  s.close();
+}
+{
+  const s = setup({ settings: { seatThink: false } });
+  const originalColor = s.seatValue.style.color;
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(286)));
+  check('单独关闭能量条：竖条隐藏，文字颜色和读数仍跟随', s.seatMeter().style.display === 'none' && s.seatValue.style.color !== originalColor && s.seatValue.textContent === 'Max');
+  s.close();
+}
+{
+  const s = setup({ settings: { seatThink: false, seatTextColor: false, theme: { seat: { borderOn: false, glowOn: false } } } });
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(286)));
+  check('能量条和文字换色都关闭：读数仍跟随，装饰不出现', s.seatMeter() === null && (s.seatValue.style.color || '') === '' && s.seatValue.textContent === 'Max');
+  s.close();
+}
+{
+  const s = setup({ captureFails: true });
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
+  s.close();
+  check('卸载期间取消拖动并清除窗口监听', s.calls.length === 0 && ['pointermove', 'pointerup', 'pointercancel'].every(k => !s.listeners.get(k)?.size));
+}
+finish();

@@ -21,6 +21,7 @@
   "files": [
     "lib/index.js",
     "lib/client.js",
+    "lib/contract.js",
     "cordis.patch.yml",
     "locale",
     "icon.svg",
@@ -29,7 +30,7 @@
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node scripts/build.mjs && node test/bundle.test.mjs && node test/render.test.mjs && node test/commit.test.mjs"
+    "test": "node scripts/build.mjs && node test/bundle.test.mjs && node test/render.test.mjs && node test/commit.test.mjs && node test/interaction.test.mjs"
   },
   "engines": {
     "node": ">=22"

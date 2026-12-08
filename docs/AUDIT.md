@@ -45,7 +45,7 @@
 | 模型标识翻页入场 | `rotateX(-55deg)+translateY(75%)+opacity 0` → 0，400ms `(0.55,0,0.45,1)`；仅新命中播一次 | ❌ 已按用户要求移除（2026-12-03） |
 | restore 纪律 | 切回/恢复/重挂载一律不重播激活动效 | ✅（prevHs 单沿，null 不算沿） |
 | inline countdown | 420ms 入场 | ➖ DSH 无 HS 配额倒计时，无数据源 |
-| reduced-motion | 粒子/扩散/扫光全静止；粒子画一帧 progress 0.48、opacity×0.72 稳态 | ✅ |
+| reduced-motion | 粒子/扩散/扫光全静止；粒子画一帧 progress 0.48、opacity×0.72 稳态 | 🔶 本插件粒子直接不启动（无静帧；调用方统一把关，引擎纯绘制） |
 
 ## 4. 粒子（floating-particles.tsx）——原表全量
 

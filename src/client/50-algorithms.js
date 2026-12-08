@@ -13,7 +13,7 @@
 
     /**
      * 能量竖条进度（ZCode：只数「会思考」的档位，关闭档 = 0%）。
-     * 返回 { label, meterPct, filled, index }。
+     * 返回 { label, meterPct, filled, fraction }。
      */
     function thoughtDisplay(levels, valueId) {
       var index = indexOfLevel(levels, valueId);
@@ -29,16 +29,29 @@
         label: current !== null ? current.name : "—",
         meterPct: meterPct,
         filled: filled,
-        index: index,
-        thinkingCount: thinking.length,
-        thinkingIndex: filled && thinking.length > 1 ? thinking.indexOf(current) : (filled ? 0 : -1),
         // 思考档线性分数 0..1（off/未填充 = 0；单思考档 = 1）：竖条/文字/胶囊采样共用的一把尺
         fraction: filled ? (thinking.length > 1 ? thinking.indexOf(current) / (thinking.length - 1) : 1) : 0,
       };
     }
 
-    /** 默认值只借用关闭态外观，不改变宿主值，也不加入可选档位。 */
-    function effortPresentation(levels, effectiveId, optimistic, fallbackIndex) {
+    /** 席位 Think 配色（竖条背景 + 档位名文字色）：未填充档两值皆空（= 官方观感）。
+     *  会话（seatData 下发）与详情页预览共用——席位配色语义只此一份，改这里两处同生效。 */
+    function seatThinkColors(vc, display, meterPair) {
+      if (display.filled !== true) return { background: "", textColor: "" };
+      return {
+        background: meterBackgroundFor(vc, display.meterPct >= vc.sliderGradientThreshold, display.fraction, meterPair),
+        textColor: mixRgb(display.fraction, vc.effortFrom, vc.effortTo),
+      };
+    }
+
+    /** 默认值只借用关闭态外观，不改变宿主值，也不加入可选档位。
+     *  draftId（拖动草稿）是最高优先级的显示意图：盖过 optimistic/effective——
+     *  组件里不再各自分支「当前显示哪个档」，会话滑杆/席位/无障碍读数都读这里的返回。 */
+    function effortPresentation(levels, effectiveId, optimistic, fallbackIndex, draftId) {
+      if (draftId !== null && draftId !== undefined) {
+        var draftIndex = indexOfLevel(levels, draftId);
+        if (draftIndex >= 0) return { index: draftIndex, display: thoughtDisplay(levels, draftId), isDefault: false };
+      }
       var id = optimistic !== null ? optimistic.id : effectiveId;
       if (id === null) {
         var offIndex = -1;
@@ -79,6 +92,15 @@
     function stopCenterX(rect, index, count) {
       var trackWidth = rect.width - 28;
       return trackWidth > 0 ? rect.left + 14 + (trackWidth * index) / Math.max(1, count - 1) : 0;
+    }
+
+    /** 悬停的档位圆点（几何与拖动同一套；触屏不悬停放大；认不出 = -1）。
+     *  会话菜单滑杆与详情页预览共用——悬停观感只此一份。 */
+    function hoveredStopIndex(rect, clientX, pointerType, count) {
+      var index = indexFromClientX(rect, clientX, count);
+      var level = count > 0 && index >= 0 && index < count;
+      if (!level || pointerType === "touch") return -1;
+      return Math.abs(clientX - stopCenterX(rect, index, count)) <= 10 ? index : -1;
     }
 
     /** 采样混色（给定色对；竖条 custom 模式用）。 */
@@ -191,13 +213,11 @@
 
     /** 辉光四层（1/4/15/26%）从基础色派生（ZCode 层级表）。 */
     function glowLayersFromBase(base) {
-      var c = hexToRgb(base);
-      var rgb = c[0] + " " + c[1] + " " + c[2];
       return {
-        "01": "rgb(" + rgb + " / 1%)",
-        "04": "rgb(" + rgb + " / 4%)",
-        "15": "rgb(" + rgb + " / 15%)",
-        "26": "rgb(" + rgb + " / 26%)",
+        "01": rgbaFrom(base, 1),
+        "04": rgbaFrom(base, 4),
+        "15": rgbaFrom(base, 15),
+        "26": rgbaFrom(base, 26),
       };
     }
 

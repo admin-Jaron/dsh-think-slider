@@ -16,11 +16,11 @@
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { BUNDLE_MARKERS } from "../lib/contract.js";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SRC_DIR = join(ROOT, "src", "client");
 const OUT_PATH = join(ROOT, "lib", "client.js");
-const PACKAGE_ID = "dsh-think-slider";
 
 function fail(message) {
   console.error(`build: ${message}`);
@@ -57,14 +57,8 @@ try {
   fail(`拼接产物语法错误：${String(error)}`);
 }
 
-// 身份与契约标志（与 lib/index.js 的 auditClientBundle 同源）。
-const markers = [
-  `id: "${PACKAGE_ID}"`,
-  "__ModuleLoader__.load",
-  "return module.exports",
-  "conversation.input.right",
-];
-for (const marker of markers) {
+// 身份与契约标志（lib/contract.js 单一事实源，与 lib/index.js 的静态审计共用）。
+for (const marker of BUNDLE_MARKERS) {
   if (!bundle.includes(marker)) fail(`产物缺少标志 ${JSON.stringify(marker)}`);
 }
 if (!parts[0].includes("window.__ModuleLoader__.load({")) fail("首模块必须开 window.__ModuleLoader__.load({");
