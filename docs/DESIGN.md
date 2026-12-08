@@ -24,8 +24,9 @@
    ├─ 挂载点：conversation.input.right slot（每会话立足点，渲染不可见锚点）
    ├─ DOM 桥（70-bridge）：fail-open 语义锚点定位官方「推理等级」行 → 注入滑杆容器
    ├─ 数据（60-directory + 40-model-data）：directoryFor(sessionId).store 读快照，
-   │   useSyncExternalStore 订阅，退避重试；directory.select() 写
-   ├─ 提交（桥内管道）：松手才提交 · 10s 超时回滚 · 单飞 + 排队最新值
+   │   useSyncExternalStore 订阅，退避重试（上限间隔 3s）；directory.select() 写
+   ├─ 提交（65-commit）：松手才提交 · 10s 超时释放与回滚 · 单飞 + 排队最新值
+   │   切会话卸载旧管道，迟到结果不再修改新会话状态
    │
    ├─ ★ 主题模型（30-settings，v3）：
    │     settings = { 结构开关×6, activeThemeId, theme }
@@ -66,10 +67,11 @@
 
 | 情况 | 行为 |
 | --- | --- |
-| 当前模型无 `reasoning` 元数据 / 单档 | 不注入滑杆容器 |
+| 当前模型无 `reasoning` 元数据 / 只有一个可选项 | 不注入滑杆容器 |
+| 当前档位为 null（模型默认） | 不增加 Default 档位；按 Off 样式展示，不推断真实强度、不写入 Off |
 | 官方菜单行认不出（语言表外/结构变化） | fail-open，不注入 |
-| 会话目录不可用 | 退避重试（60→3000ms），滑杆不出现 |
-| 提交超时（10s 宿主未回报） | 回滚显示 + 提示 |
+| 会话目录不可用 | 退避重试（60→3000ms，之后每 3s 重试），滑杆不出现 |
+| 提交超时（10s 宿主未回报） | 回滚显示、提示并恢复操作；迟到结果不覆盖后续状态 |
 | 存储里的坏主题数据 | normalizeTheme 逐字段回落默认（HighSpeed 预设） |
 | v2 扁平 / v1 旧键名存储 | flatToTheme + LEGACY_KEY_MAP 自动迁移 |
 | reduced-motion | 气泡/滚动/弹性全部静止 |

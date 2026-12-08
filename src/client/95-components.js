@@ -45,6 +45,10 @@
      * 渲染在 conversation.input.right，锚点拿 sessionId，桥负责找官方行。
      */
     function HighSpeedPanel(props) {
+      return React.createElement(HighSpeedPanelInner, Object.assign({}, props, { key: props.sessionId || "" }));
+    }
+
+    function HighSpeedPanelInner(props) {
       var ctx = props.__ctx;
       var sessionId = typeof props.sessionId === "string" ? props.sessionId : null;
 
@@ -162,7 +166,6 @@
       var setHost = hostState[1];
 
       var anchorRef = React.useRef(null);
-      var commitRef = React.useRef({ inFlight: false, queued: null });
       var levelCountRef = React.useRef(0);
       var levelsRef = React.useRef(levels);
       var seatNamesRef = React.useRef([]);
@@ -200,83 +203,25 @@
         if (bridgeRef.current !== null) bridgeRef.current.scan();
       }, [levelCount, vc.sliderOn, isPrimary]);
 
-      /* 提交管道（离散档位：立即提交，单飞 + 排队最新值）。 */
-      var send = React.useCallback(function (levelId) {
-        if (access === null) return;
-        var snapshot = access.getSnapshot();
-        var current = snapshot && snapshot.current;
-        if (!current || typeof current.provider !== "string" || typeof current.model !== "string") {
-          setError(t("模型目录尚未就绪，无法写入档位"));
-          return;
-        }
-        if (effectiveEffortId(snapshot) === levelId) return;
-        var directory = access.directory();
-        if (directory === null || typeof directory.select !== "function") {
-          setError(t("模型目录不可用，档位未写入"));
-          return;
-        }
-        var pending = commitRef.current;
-        pending.inFlight = true;
-        setOptimistic({ id: levelId });
-        setError(null);
-        setBusy(true);
-        var result;
-        try {
-          result = directory.select({
-            provider: current.provider,
-            model: current.model,
-            reasoningEffort: levelId,
-          });
-        } catch (error) {
-          result = Promise.reject(error);
-        }
-        Promise.resolve(result).then(
-          function (outcome) {
-            if (outcome && outcome.ok === false) {
-              setOptimistic(null);
-              setError(errorTextOf(outcome.error));
-            }
-          },
-          function (error) {
-            setOptimistic(null);
-            setError(errorTextOf(error));
-          },
-        ).then(function () {
-          pending.inFlight = false;
-          setBusy(false);
-          var queued = pending.queued;
-          pending.queued = null;
-          if (queued !== null && queued !== levelId) send(queued);
+      var commitController = React.useMemo(function () {
+        return createCommitController(access, timers, function (patch) {
+          if (Object.prototype.hasOwnProperty.call(patch, "optimistic")) setOptimistic(patch.optimistic);
+          if (Object.prototype.hasOwnProperty.call(patch, "error")) setError(patch.error);
+          if (Object.prototype.hasOwnProperty.call(patch, "busy")) setBusy(patch.busy);
         });
-      }, [access]);
-
+      }, [access, timers]);
+      React.useEffect(function () {
+        return function () { commitController.dispose(); };
+      }, [commitController]);
       var commitIndex = React.useCallback(function (index) {
-        var list = levelsRef.current;
-        var level = list[index];
-        if (!level) return;
-        var pending = commitRef.current;
-        if (pending.inFlight) { pending.queued = level.id; return; }
-        send(level.id);
-      }, [send]);
-
-      /** 宿主追上乐观值 → 撤掉乐观态。 */
+        var level = levelsRef.current[index];
+        if (level) commitController.send(level);
+      }, [commitController]);
       React.useEffect(function () {
-        if (optimistic !== null && effectiveId === optimistic.id) {
-          setOptimistic(null);
-        }
-      }, [effectiveId, optimistic]);
+        commitController.acknowledge(effectiveId);
+      }, [commitController, effectiveId, optimistic]);
 
-      /** 超时兜底：宿主迟迟不回报就回滚并说明（deps=[optimistic]：回调只看当前这份乐观值）。 */
-      React.useEffect(function () {
-        if (optimistic === null) return undefined;
-        var handle = setTimeout(function () {
-          setOptimistic(null);
-          setError(t("档位切换超时，宿主未回报结果（已回滚显示）"));
-        }, COMMIT_DEADLINE_MS);
-        return function () { clearTimeout(handle); };
-      }, [optimistic]);
-
-      // 兜底优先级：最近一次有效档位 → 档位数正中。绝不默认 0（0 = 关闭档，像显示错档）。
+      // 无法识别的非空档位：优先最近一次有效档位，再回退到中间；默认态单独按 Off 展示。
       var lastSidRef = React.useRef(null);
       var lastValidIndexRef = React.useRef(-1);
       if (lastSidRef.current !== sessionId) {
@@ -288,18 +233,15 @@
       var midIndex = Math.max(0, Math.floor((levelCount - 1) / 2));
       var lastIdx = lastValidIndexRef.current;
       var fallbackIndex = (lastIdx >= 0 && lastIdx < levelCount) ? lastIdx : midIndex;
-      var effectiveIndex = committedIndex >= 0 ? committedIndex : fallbackIndex;
-      if (optimistic !== null) {
-        var optimisticIndex = indexOfLevel(levels, optimistic.id);
-        if (optimisticIndex >= 0) effectiveIndex = optimisticIndex;
-      }
-
-      var display = thoughtDisplay(levels, levelCount > 0 ? levels[Math.max(0, Math.min(levelCount - 1, effectiveIndex))].id : null);
+      var presentation = effortPresentation(levels, effectiveId, optimistic, fallbackIndex);
+      var effectiveIndex = presentation.index;
+      var display = presentation.display;
       // 能量条语义（ZCode）：只数思考档；滑杆几何在 sliderVisualNodes 里算。
-      var displayLabel = display.label;
+      var displayLabel = presentation.isDefault ? t("默认档位") : display.label;
       var meterPct = display.meterPct;
 
-      var seatNames = [];
+      // 默认态的官方按钮文字也要能找到（中文界面显示 Default）。
+      var seatNames = ["Default", t("默认档位")];
       for (var n = 0; n < levels.length; n += 1) {
         if (levels[n] && typeof levels[n].name === "string" && levels[n].name.length > 0) seatNames.push(levels[n].name);
       }

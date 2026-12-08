@@ -36,6 +36,6 @@ window.__ModuleLoader__.load({
     var EFFORT_ROW_LABELS = ["推理等级", "Effort", "強度", "推論の強さ", "Esfuerzo", "Effort de raisonnement", "Aufwand", "Усилие", "Интенсивность рассуждений", "Esforço"];
     /** 提交后等宿主真实回报的上限；超时回滚并提示，不假装已生效。 */
     var COMMIT_DEADLINE_MS = 10000;
-    /** 目录解析失败时的退避重试序列（毫秒，累计约 9 秒）。 */
+    /** 目录解析失败时的退避重试序列（毫秒；之后保持末尾间隔）。 */
     var RETRY_DELAYS = [60, 240, 540, 960, 1500, 3000, 3000];
 

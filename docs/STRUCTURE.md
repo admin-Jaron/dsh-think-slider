@@ -36,6 +36,7 @@
 │       ├── 40-model-data.js      #    目录快照纯函数
 │       ├── 50-algorithms.js      #    配色采样/主题/触发引擎纯函数
 │       ├── 60-directory.js       #    官方目录访问（永不抛错）
+│       ├── 65-commit.js          #    会话提交、超时与过期结果隔离
 │       ├── 70-bridge.js          #    DOM 桥（fail-open 锚点 + 共存让位）
 │       ├── 80-particles.js       #    漂浮粒子
 │       ├── 90-slider-visual.js   #    滑杆可视层（菜单与预览共用）
@@ -47,7 +48,8 @@
 │   └── client.js                 #    Client 半区（build.mjs 生成）
 ├── test/
 │   ├── bundle.test.mjs           # ⑦ 离线断言：包形状 + 产物真求值
-│   └── render.test.mjs           # ⑧ 真 React 渲染冒烟（react-test-renderer）
+│   ├── render.test.mjs           # ⑧ 真 React 渲染冒烟（react-test-renderer）
+│   └── commit.test.mjs           #    提交与重试的异步行为
 ├── locale/                       # ⑨ 八语种 meta（zh/en/ja/es/fr/de/ru/pt）
 ├── icon.svg                      # ⑩ 插件图标（原创，36×36 viewBox）
 ├── docs/
@@ -146,11 +148,11 @@
 ### 3.6 数据路径（官方公开面）
 
 - 读：`ctx.modelDirectories.directoryFor(sessionId).store`（`getSnapshot` + `subscribe`），
-  经 `useSyncExternalStore` 订阅；目录访问包一层**永不抛错**的适配器（退避重试 60→3000ms）。
+  经 `useSyncExternalStore` 订阅；目录访问包一层**永不抛错**的适配器（退避重试 60→3000ms，之后每 3s 重试）。
 - 写：`directory.select({ provider, model, reasoningEffort })`（完整三元组）。
 - 提交管道：**松手才提交**；提交后限时（10s）等宿主真实回报，超时回滚显示并提示；
   单飞 + 排队最新值（新提交取消旧等待）。
-- 档位数据 = 适配器元数据 `reasoning.efforts[]`，随模型而异，不是常量；瞬时为空用缓存兜底。
+- 档位数据 = 适配器元数据 `reasoning.efforts[]`，随模型而异，不是常量；瞬时为空用缓存兜底。当前档位为 null 时按 Off 样式展示，不增加默认档，也不推断模型的真实强度。
 
 ### 3.7 `locale/*.json`
 

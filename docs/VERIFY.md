@@ -16,6 +16,7 @@
 - [x] `npm test` = build + bundle.test.mjs + render.test.mjs 全绿（项数以运行输出为准，不写入文档）
 - [x] 主题模型断言：themeToFlat(HighSpeed 预设) 与 visualDefaults 逐值相等；
       v2 扁平键迁移；坏值收口；effectiveVisual 纯投影与 memo 引用稳定
+- [x] 异步行为：提交超时、迟到结果、默认状态显示、排队与目录延迟就绪
 - [x] 渲染冒烟：设置卡片（预设选择器 + 全部开关 + 联动折叠 + 实时预览）
       与面板（锚点 / 桥 / 卸载清理）真 React 跑通
 

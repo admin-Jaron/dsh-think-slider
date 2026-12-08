@@ -15,6 +15,8 @@ auto-switching.
    thumb, level dots (hover grow, optional), a bubble effect rising at the top level (count/speed/threshold configurable).
    Discrete dragging, **commits on release**, auto-rollback if the host does not confirm
    within 10s; pointer handling is taken over so the official menu behavior is untouched.
+   An unset effort uses the Off appearance without adding a Default level or writing Off;
+   the actual default strength is determined by the model.
 2. **Model seat Think styling** — energy bars beside the effort name (spring refill,
    counting only "thinking" levels) + effort-name text colored by the sampled level
    color (independent switch).

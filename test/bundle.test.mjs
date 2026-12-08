@@ -251,8 +251,8 @@ section("档位解析");
   check("从快照解析档位（官方 id + 显示名）", levels.length === 5 && levels[1].name === "Low");
   check("modelOf 命中且拿到显示名", lib.modelOf(snapshot)?.name === "GLM-5.3");
   check("生效档位 id：显式设置优先", lib.effectiveEffortId(snapshot) === "high");
-  check("无显式设置时回退默认档",
-    lib.effectiveEffortId({ current: { provider: "p1", model: "m1" }, groups: snapshot.groups }) === "medium");
+  check("无显式设置保留模型默认状态，不推断强度",
+    lib.effectiveEffortId({ current: { provider: "p1", model: "m1" }, groups: snapshot.groups }) === null);
   check("抗瞬时为空：同模型空列表用缓存兜底",
     lib.resolveLevels([], "p1\u0000m1", { key: "p1\u0000m1", levels }) === levels);
   check("模型真换了不复用旧缓存", lib.resolveLevels([], "p9\u0000m9", { key: "p1\u0000m1", levels }).length === 0);
@@ -388,6 +388,20 @@ section("CSS");
   const end = BUNDLE.indexOf('].join("\\n");', start);
   const css = Function(`"use strict";\nreturn ${BUNDLE.slice(start + "var CSS = ".length, end + '].join("\\n")'.length)};`)();
   check("CSS 求值成功且无拼接残留", typeof css === "string" && css.length > 3000 && !css.includes('" +'));
+  // 孤儿 ( ) { } 不会报错,只会让声明乃至后续规则静默失效——竖条 transition 就这样
+  // 带着多余右括号连发两版,肉眼与断言都没抓到。逐条规则机器校验,杜绝再犯。
+  {
+    const badLines = css.split("\n").filter((line) => {
+      let p = 0, b = 0;
+      for (const ch of line) {
+        if (ch === "(") p += 1; else if (ch === ")") p -= 1;
+        else if (ch === "{") b += 1; else if (ch === "}") b -= 1;
+      }
+      return p !== 0 || b !== 0;
+    });
+    check("CSS 每条规则括号自平衡（孤儿括号曾让竖条 transition 连发两版静默失效）",
+      badLines.length === 0, badLines.map((l) => l.slice(0, 80)).join("；"));
+  }
   // ZCode composer-thought-slider 一比一的几何与时序
   check("轨道：top 4px / 高 24px；thumb 28px top 2px",
     css.includes("top:4px;height:24px") && css.includes("top:2px;width:28px;height:28px"));
@@ -711,6 +725,19 @@ section("共存守卫 + DOM 桥");
     const w3 = makeWorld({ foreignSlider: { closest: () => null } });
     w3.bridge.start();
     check("外来 role=slider 同样让位", w3.changed.length === 0);
+  }
+
+  // 桥卸载时清理全部由它写入的节点属性。
+  {
+    const w = makeWorld();
+    w.bridge.start();
+    w.bridge.setSeatThink({ visible: true, pct: 50, seatBorder: true, seatGlow: true });
+    w.bridge.setComposerBackdrop(true);
+    w.bridge.setComposerGlow(true);
+    w.bridge.dispose();
+    check("dispose 清除选框辉光与聊天框标记", !w.seat.attributes.has("data-dts-seat") &&
+      !w.seat.attributes.has("data-dts-seat-glow") && !w.composer.attributes.has("data-dts-backdrop") &&
+      !w.composer.attributes.has("data-dts-glow"));
   }
 
   // ── active() = false → 不注入；转 true 后 scan 挂上 ──

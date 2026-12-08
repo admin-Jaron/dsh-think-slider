@@ -51,7 +51,7 @@
       ".dts-error{margin-top:6px;font-size:11px;line-height:16px;color:var(--dsw-alias-state-error-primary,#e5484d)}",
       /* ── 席按钮迷你能量条（ComposerThoughtIndicator 的竖条）── */
       ".dts-seat__meter{position:relative;display:inline-block;width:4px;height:16px;overflow:hidden;border-radius:9999px;background:color-mix(in srgb,currentColor 10%,transparent);flex-shrink:0;margin:0;vertical-align:middle}",
-      ".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success);transition:height 300ms cubic-bezier(0.34,1.56,0.64,1),background-color 200ms ease-out)}",
+      ".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success);transition:height 300ms cubic-bezier(0.34,1.56,0.64,1),background-color 200ms ease-out}",
       /* ── HS 输入框氛围（紫描边 + 四层辉光 + 1040ms cubic-bezier(0.45,0,0.55,1)；
           辉光色 = 描边色派生；底色跟宿主聊天框自身背景，不覆盖）── */
       "[data-composer-card][data-dts-backdrop='1']{border:1px solid var(--dts-composer-border,#6041ff) !important;transition:border-color 1040ms cubic-bezier(0.45,0,0.55,1)}",
@@ -65,7 +65,7 @@
       ".dts-canvas--layer{position:absolute;left:0;top:0;z-index:-1;border-radius:inherit}",
       ".dts-canvas--layer--deep{z-index:-2}",
       /* 系统「减少动态效果」：气泡、弹性、描边过渡全部静止（ZCode 同款豁免清单） */
-      "@media (prefers-reduced-motion: reduce){.dts-slider__bubbles{display:none}.dts-slider__bubble{animation:none}.dts-slider__stop,.dts-slider__thumb,.dts-slider__fill,.dts-slider__fill::before,.dts-seat__meterFill{transition:none}button[data-dts-seat='1'],button[data-dts-seat-glow='1'],[data-composer-card][data-dts-backdrop='1'],[data-composer-card][data-dts-glow='1']{transition:none}}}",
+      "@media (prefers-reduced-motion: reduce){.dts-slider__bubbles{display:none}.dts-slider__bubble{animation:none}.dts-slider__stop,.dts-slider__thumb,.dts-slider__fill,.dts-slider__fill::before,.dts-seat__meterFill{transition:none}button[data-dts-seat='1'],button[data-dts-seat-glow='1'],[data-composer-card][data-dts-backdrop='1'],[data-composer-card][data-dts-glow='1']{transition:none}}",
       /* ── 设置面板（挂在 body 上，样式必须是全局的）── */
       ".dts-card{display:flex;flex-direction:column;gap:10px;color:var(--dsw-alias-label-primary,#1b1c20)}",
       ".dts-card__opt{display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer}",

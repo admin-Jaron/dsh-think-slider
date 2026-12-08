@@ -165,6 +165,7 @@
         try {
           if (seatMeter.button) {
             seatMeter.button.removeAttribute(SEAT_GLOW_ATTR);
+            seatMeter.button.removeAttribute(SEAT_GLOW2_ATTR);
           }
           if (seatMeter.textEl && seatMeter.textEl.style) {
             // 文字颜色是桥写上去的内联，还原即回官方色
@@ -352,6 +353,10 @@
             timer = null;
           }
           releaseSeatMeter();
+          for (var attr in composerFlagHosts) {
+            try { composerFlagHosts[attr].removeAttribute(attr); } catch (error) { /* 忽略 */ }
+          }
+          composerFlagHosts = {};
           detach();
         },
       };

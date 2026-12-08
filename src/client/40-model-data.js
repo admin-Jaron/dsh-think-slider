@@ -53,15 +53,13 @@
       return liveLevels;
     }
 
-    /** 当前**生效**的档位 id：显式设置优先；没设置过就是模型的默认档。 */
+    /** 只认显式档位；null 表示模型默认值，其实际强度不由插件推断。 */
     function effectiveEffortId(state) {
       var current = state && state.current;
       if (current && typeof current.reasoningEffort === "string" && current.reasoningEffort.length > 0) {
         return current.reasoningEffort;
       }
-      var model = modelOf(state);
-      var fallback = model && model.reasoning && model.reasoning.defaultEffort;
-      return typeof fallback === "string" && fallback.length > 0 ? fallback : null;
+      return null;
     }
 
     function indexOfLevel(levels, id) {

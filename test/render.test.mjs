@@ -155,6 +155,24 @@ section("effect 执行冒烟（renderToString 不跑 effect，effect 里的漏�
   check("卸载 cleanup 全部执行不抛错（切页/关设置时不再毒化组件树）", umThrew === null, umThrew ? String(umThrew) : undefined);
 }
 
+section("会话切换隔离");
+{
+  const lib = loadBundle();
+  const unsubscribed = [];
+  const ctx = { modelDirectories: { directoryFor(sid) {
+    const snapshot = { current: { provider: "p", model: sid, reasoningEffort: "high" },
+      groups: [{ id: "p", models: [{ id: sid, reasoning: { efforts: LEVELS, defaultEffort: "high" } }] }] };
+    return { store: { getSnapshot: () => snapshot, subscribe: () => () => unsubscribed.push(sid) }, load: () => Promise.resolve() };
+  } } };
+  let renderer;
+  TestRenderer.act(() => { renderer = TestRenderer.create(React.createElement(lib.__internals.HighSpeedPanel, { sessionId: "s1", __ctx: ctx })); });
+  const first = renderer.root.findByType("span");
+  TestRenderer.act(() => { renderer.update(React.createElement(lib.__internals.HighSpeedPanel, { sessionId: "s2", __ctx: ctx })); });
+  const second = renderer.root.findByType("span");
+  check("切会话重建内部状态并退订旧目录", first !== second && unsubscribed.includes("s1"));
+  TestRenderer.act(() => { renderer.unmount(); });
+}
+
 section("单档模型");
 {
   const lib = loadBundle();

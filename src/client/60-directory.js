@@ -18,8 +18,8 @@
       }
 
       function scheduleRetry() {
-        if (closed || retryTimer !== null || retryIndex >= RETRY_DELAYS.length) return;
-        var delay = RETRY_DELAYS[retryIndex];
+        if (closed || retryTimer !== null) return;
+        var delay = RETRY_DELAYS[Math.min(retryIndex, RETRY_DELAYS.length - 1)];
         retryIndex += 1;
         retryTimer = timers.set(function () {
           retryTimer = null;

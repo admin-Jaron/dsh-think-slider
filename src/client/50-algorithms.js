@@ -37,6 +37,22 @@
       };
     }
 
+    /** 默认值只借用关闭态外观，不改变宿主值，也不加入可选档位。 */
+    function effortPresentation(levels, effectiveId, optimistic, fallbackIndex) {
+      var id = optimistic !== null ? optimistic.id : effectiveId;
+      if (id === null) {
+        var offIndex = -1;
+        for (var i = 0; i < levels.length; i += 1) {
+          if (isNoThoughtLevel(levels[i])) { offIndex = i; break; }
+        }
+        return { index: offIndex >= 0 ? offIndex : 0, display: thoughtDisplay(levels, null), isDefault: true };
+      }
+      var index = indexOfLevel(levels, id);
+      if (index < 0) index = fallbackIndex;
+      var level = levels[index];
+      return { index: index, display: thoughtDisplay(levels, level ? level.id : null), isDefault: false };
+    }
+
     /** 菜单滑杆的几何（ZCode：fill 从圆心起算 14px，行进区宽 = 100% - 28px）。 */
     function sliderFraction(index, count) {
       if (count <= 1) return count === 1 ? 1 : 0;

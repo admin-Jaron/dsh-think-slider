@@ -3,6 +3,7 @@
     var LOCALE_NS = "dsh-think-slider";
 
     var DICT_EN = {
+      "默认档位": "Default",
       "恢复默认": "Reset to defaults",
       "主题预设": "Theme preset",
       "HighSpeed": "HighSpeed",
@@ -52,6 +53,7 @@
     };
 
     var DICT_JA = {
+      "默认档位": "デフォルト",
       "恢复默认": "デフォルトに戻す",
       "主题预设": "テーマプリセット",
       "模型选框": "モデルセレクター",
@@ -99,6 +101,7 @@
     };
 
     var DICT_ES = {
+      "默认档位": "Predeterminado",
       "恢复默认": "Restaurar valores",
       "主题预设": "Preset de tema",
 
@@ -147,6 +150,7 @@
     };
 
     var DICT_FR = {
+      "默认档位": "Par défaut",
       "恢复默认": "Rétablir les valeurs",
       "主题预设": "Préréglage de thème",
 
@@ -195,6 +199,7 @@
     };
 
     var DICT_DE = {
+      "默认档位": "Standard",
       "恢复默认": "Zurücksetzen",
       "主题预设": "Design-Vorlage",
 
@@ -243,6 +248,7 @@
     };
 
     var DICT_RU = {
+      "默认档位": "По умолчанию",
       "恢复默认": "Сбросить",
       "主题预设": "Пресет темы",
       "模型选框": "Выбор модели",
@@ -290,6 +296,7 @@
     };
 
     var DICT_PT = {
+      "默认档位": "Padrão",
       "恢复默认": "Restaurar padrões",
       "主题预设": "Predefinição de tema",
 
