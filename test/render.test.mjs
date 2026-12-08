@@ -15,11 +15,9 @@ import React from "react";
 import { renderToString } from "react-dom/server";
 import TestRenderer from "react-test-renderer";
 
-import { check, section, finish, evaluateBundle, BUNDLE } from "./helpers.mjs";
+import { check, section, finish, evaluateBundle, BUNDLE, FIVE_LEVELS } from "./helpers.mjs";
 
-// Node 22 的 navigator.language 会把离线回退词典推到 en；钉成无语言，
-// 断言按 zh 恒等键走，不随跑测试的机器变。
-Object.defineProperty(globalThis, "navigator", { value: {}, configurable: true });
+// navigator 已在 helpers 钉成无语言（断言按 zh 恒等键走，不随跑测试的机器变）。
 
 const requireAny = createRequire(import.meta.url);
 
@@ -48,10 +46,7 @@ function renderCard(patch) {
 
 /* ── 伪 ctx：目录面给 5 档（off/low/medium/high/max），当前 high ── */
 
-const LEVELS = [
-  { id: "off", name: "Off" }, { id: "low", name: "Low" }, { id: "medium", name: "Medium" },
-  { id: "high", name: "High" }, { id: "max", name: "Max" },
-];
+const LEVELS = FIVE_LEVELS;
 
 function makeCtx(modelName, efforts) {
   const snapshot = {
@@ -139,6 +134,30 @@ section("effect 执行冒烟（renderToString 不跑 effect，effect 里的漏�
     TestRenderer.act(() => { renderer3.update(null); });   // 卸载 → 全部 cleanup 执行
   } catch (error) { umThrew = error; }
   check("卸载 cleanup 全部执行不抛错（切页/关设置时不再毒化组件树）", umThrew === null, umThrew ? String(umThrew) : undefined);
+}
+
+section("空会话与渲染期资源");
+{
+  const lib = loadBundle();
+  const snapshot = { current: { provider: "p", model: "m", reasoningEffort: "high" },
+    groups: [{ id: "p", models: [{ id: "m", reasoning: { efforts: LEVELS } }] }] };
+  let resolves = 0, subscriptions = 0, unsubscriptions = 0, loads = 0;
+  const directory = { store: { getSnapshot: () => snapshot, subscribe: () => { subscriptions++; return () => { unsubscriptions++; }; } }, load: () => { loads++; } };
+  const ctx = { modelDirectories: { directoryFor() { resolves++; return directory; } } };
+  let emptyOk = true;
+  try {
+    renderToString(React.createElement(lib.__internals.HighSpeedPanel, { sessionId: null, __ctx: ctx }));
+    renderToString(React.createElement(lib.__internals.HighSpeedPanel, { sessionId: "s", __ctx: null }));
+    renderToString(React.createElement(lib.__internals.HighSpeedPanel, { sessionId: "s", __ctx: ctx }));
+  } catch (error) { emptyOk = false; }
+  check("空会话或空 ctx 渲染不报错", emptyOk);
+  check("未提交的渲染不解析目录、不订阅、不载入", resolves === 0 && subscriptions === 0 && loads === 0);
+  let renderer;
+  TestRenderer.act(() => { renderer = TestRenderer.create(React.createElement(lib.__internals.HighSpeedPanel, { sessionId: null, __ctx: ctx })); });
+  TestRenderer.act(() => { renderer.update(React.createElement(lib.__internals.HighSpeedPanel, { sessionId: "s", __ctx: ctx })); });
+  check("会话就绪后启动目录订阅和载入", subscriptions === 1 && resolves === 1 && loads === 1);
+  TestRenderer.act(() => renderer.unmount());
+  check("卸载后目录订阅恰好退订一次", unsubscriptions === 1);
 }
 
 section("会话切换隔离");

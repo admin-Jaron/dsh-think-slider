@@ -1,7 +1,34 @@
-    /* 会话内提交管道：超时、迟到结果和卸载互不干扰。 */
+    /* 会话内提交管道：超时、迟到结果、卸载与模型切换互不干扰。 */
+
+    /** 失败文案收口（Error.message / 字符串 / 通用回退）：提交超时与 reject 路径共用。
+     *  定义在提交层（本模块）——只依赖 10-i18n 的 t()，不再反向依赖后置的组件层。 */
+    function errorTextOf(error) {
+      if (error && typeof error.message === "string" && error.message.length > 0) return error.message;
+      if (typeof error === "string" && error.length > 0) return error;
+      return t("档位切换失败");
+    }
+
     function createCommitController(access, timers, update) {
       var current = null;
       var closed = false;
+      var modelKey = null;
+      var unsubscribe = null;
+      var onModelChange = null;
+
+      /** 目录通知即同步模型身份：换模型 = 作废在飞请求（取消超时、释放禁用、清乐观态）。
+       *  目录瞬时为空（key = null）时保留当前模型身份，不当切换处理。 */
+      function syncModel() {
+        if (closed || !access) return;
+        var next = modelKeyOf(access.getSnapshot());
+        if (next === null) return;
+        var changed = modelKey !== null && modelKey !== next;
+        modelKey = next;
+        if (changed) {
+          cancel();
+          if (onModelChange) onModelChange();
+          update({ optimistic: null, busy: false, error: null });
+        }
+      }
 
       function cancel() {
         if (current && current.timer !== null) timers.clear(current.timer);
@@ -9,12 +36,13 @@
       }
       function send(level) {
         if (closed || !access || !level || typeof level.id !== "string" || !level.id) return;
+        syncModel();
         var snapshot = access.getSnapshot();
-        var selected = snapshot && snapshot.current;
-        if (!selected || typeof selected.provider !== "string" || typeof selected.model !== "string") {
+        if (modelKeyOf(snapshot) === null) {
           update({ error: t("模型目录尚未就绪，无法写入档位") });
           return;
         }
+        var selected = snapshot.current;
         if (current && current.inFlight) { current.queued = level; return; }
         if (effectiveEffortId(snapshot) === level.id) return;
         var directory = access.directory();
@@ -28,6 +56,8 @@
         update({ optimistic: { id: level.id }, error: null, busy: true });
         request.timer = timers.set(function () {
           if (closed || current !== request) return;
+          syncModel();
+          if (closed || current !== request) return;
           current = null;
           update({ optimistic: null, busy: false,
             error: request.acked ? null : t("档位切换超时，宿主未回报结果（已回滚显示）") });
@@ -36,6 +66,8 @@
         var result;
         try { result = directory.select(selection); } catch (error) { result = Promise.reject(error); }
         Promise.resolve(result).then(function (outcome) {
+          if (closed || current !== request) return;
+          syncModel();
           if (closed || current !== request) return;
           if (outcome && outcome.ok === false) {
             cancel();
@@ -50,18 +82,40 @@
           else if (request.acked) cancel();
         }, function (error) {
           if (closed || current !== request) return;
+          syncModel();
+          if (closed || current !== request) return;
           cancel();
           update({ optimistic: null, busy: false, error: errorTextOf(error) });
         });
       }
+
+      // 在 React effect 中启动订阅；构造期间没有订阅或定时器。
       return {
+        start: function (modelChanged) {
+          closed = false;
+          onModelChange = typeof modelChanged === "function" ? modelChanged : null;
+          if (unsubscribe === null && access && typeof access.subscribe === "function") {
+            unsubscribe = access.subscribe(syncModel);
+          }
+          syncModel();
+        },
         send: send,
         acknowledge: function (id) {
+          if (closed || !current) return;
+          syncModel();
           if (!current || current.id !== id) return;
           current.acked = true;
           update({ optimistic: null });
           if (!current.inFlight) cancel();
         },
-        dispose: function () { closed = true; cancel(); },
+        dispose: function () {
+          closed = true;
+          onModelChange = null;
+          cancel();
+          if (unsubscribe !== null) {
+            try { unsubscribe(); } catch (error) { /* 退订失败不挡销毁 */ }
+            unsubscribe = null;
+          }
+        },
       };
     }

@@ -13,7 +13,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { BUNDLE_MARKERS } from "../lib/contract.js";
-import { check, section, finish, BUNDLE } from "./helpers.mjs";
+import { check, section, finish, BUNDLE, makeEl, makeSpan, FIVE_LEVELS } from "./helpers.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -148,11 +148,15 @@ const constantNames = [
   "PARTICLE_COUNT", "PARTICLE_SPRITE_SIZE", "PARTICLE_RADIUS",
   "HIGHLIGHT_PARTICLE_RADIUS", "HIGHLIGHT_PARTICLE_BLUR",
   "HIGHLIGHT_PARTICLE_INDICES", "PARTICLE_CHANNEL_TIMES",
+  // 跨 JS/CSS 共享常量（00-prologue；CSS 拼接与几何/钳制计算引用）
+  "THUMB_W_PX", "STOP_INSET_PX", "PARTICLE_FADE_MS",
+  // 气泡可配域（50-algorithms；normalizeTheme 与 bubblesFor 共用）
+  "BUBBLE_COUNT_MIN", "BUBBLE_COUNT_MAX", "BUBBLE_SPEED_MIN", "BUBBLE_SPEED_MAX",
 ];
 const C = extractConstants(BUNDLE, constantNames);
 const fns = [
   "normalizeThoughtText", "isNoThoughtLevel", "thoughtDisplay",
-  "sliderFraction", "fillWidthCss", "thumbLeftCss", "bubblesFor",
+  "sliderFraction", "fillWidthCss", "thumbLeftCss", "bubblesFor", "clampNumber",
   "modelOf", "levelsOf", "resolveLevels", "effectiveEffortId", "indexOfLevel",
   "seededUnit", "lerpNumber", "interpolateParticleChannel",
 ].map((name) => extractFunction(BUNDLE, name)).join("\n\n");
@@ -177,10 +181,7 @@ const lib = Function(`"use strict";\n${evalConsts}\n${particlesBlock}\n${fns}\nr
 /* ───────────────── 3. 关闭档语义 + Think 能量条 ───────────────── */
 
 section("关闭档语义 + Think 能量条");
-const LEVELS_5 = [
-  { id: "off", name: "Off" }, { id: "low", name: "Low" }, { id: "medium", name: "Medium" },
-  { id: "high", name: "High" }, { id: "max", name: "Max" },
-];
+const LEVELS_5 = FIVE_LEVELS;
 check("ZCode 关闭档词表（off/disabled/false/no/none/nothink/no-think/no_think）",
   JSON.stringify(lib.NO_THOUGHT_LEVEL_VALUES) === JSON.stringify(["disabled", "false", "no", "none", "nothink", "no-think", "no_think", "off"]));
 check("off / disabled / no-think 都是关闭档（大小写不敏感）",
@@ -310,8 +311,13 @@ section("设置 schema（主题模型 v3）");
     !keys.includes("menuSlider") && !keys.includes("stops") && !keys.includes("bubbles") &&
     !keys.includes("hsSeatGlow") && !keys.includes("hsComposerGlow") && !keys.includes("hsParticles"));
   check("seatThink 排第一（结构开关的显性位置）", keys[0] === "seatThink");
+  // normalizeTheme 引用 50-algorithms 的 clampNumber 与气泡域常量（跨模块共享一把尺）——注入声明
+  const bubbleConsts = ["BUBBLE_COUNT_MIN", "BUBBLE_COUNT_MAX", "BUBBLE_SPEED_MIN", "BUBBLE_SPEED_MAX"]
+    .map((n) => `var ${n} = ${JSON.stringify(C[n])};`).join("\n");
   const env = Function(`"use strict";
 var isValidHex = function (v) { return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v); };
+${extractFunction(BUNDLE, "clampNumber")}
+${bubbleConsts}
 ${settingsSrc}
 return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, visualDefaults, PRESET_THEMES, presetTheme, normalizeTheme, flatToTheme, themeToFlat, effectiveVisual, SETTINGS_VERSION, DEFAULT_THEME_ID, PRESET_ZCODE_ID, PRESET_HS_ID, resetSettings };`)();
   const out = env.normalizeSettings({ sliderOn: "yes", sliderStops: false, unknown: 1 });
@@ -385,7 +391,10 @@ section("CSS");
 {
   const start = BUNDLE.indexOf("var CSS = [");
   const end = BUNDLE.indexOf('].join("\\n");', start);
-  const css = Function(`"use strict";\nreturn ${BUNDLE.slice(start + "var CSS = ".length, end + '].join("\\n")'.length)};`)();
+  // CSS 数组引用 00-prologue 的共享常量拼接（与几何/淡出时长同源）——eval 前注入声明
+  const cssConsts = ["STOP_INSET_PX", "THUMB_W_PX", "PARTICLE_FADE_MS"]
+    .map((n) => `var ${n} = ${JSON.stringify(C[n])};`).join("\n");
+  const css = Function(`"use strict";\n${cssConsts}\nreturn ${BUNDLE.slice(start + "var CSS = ".length, end + '].join("\\n")'.length)};`)();
   check("CSS 求值成功且无拼接残留", typeof css === "string" && css.length > 3000 && !css.includes('" +'));
   // 孤儿 ( ) { } 不会报错,只会让声明乃至后续规则静默失效——竖条 transition 就这样
   // 带着多余右括号连发两版,肉眼与断言都没抓到。逐条规则机器校验,杜绝再犯。
@@ -420,21 +429,23 @@ section("CSS");
   check("能量竖条弹性回填（300ms 过冲曲线）",
     css.includes("transition:height 300ms cubic-bezier(0.34,1.56,0.64,1)"));
 
-  check("模型选框描边/辉光分体（组合选择器枚举三态，box-shadow 不互相盖）",
+  check("模型选框描边/辉光分体（组合选择器枚举三态，box-shadow 不互相盖；四层辉光串聚合为 --dts-seat-glow-shadow 单一来源）",
     css.includes("button[data-dts-seat='1']:not([data-dts-seat-glow='1']){box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff)") &&
-    css.includes("button[data-dts-seat-glow='1']:not([data-dts-seat='1']){box-shadow:0 0 3px var(--dts-seat-glow-01)") &&
-    css.includes("button[data-dts-seat='1'][data-dts-seat-glow='1']{box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff),0 0 3px var(--dts-seat-glow-01)") &&
-    css.includes("0 0 6.8px var(--dts-seat-glow-15)") && css.includes("0 0 12px var(--dts-seat-glow-26)") &&
+    css.includes("button[data-dts-seat-glow='1']:not([data-dts-seat='1']){box-shadow:var(--dts-seat-glow-shadow)") &&
+    css.includes("button[data-dts-seat='1'][data-dts-seat-glow='1']{box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff),var(--dts-seat-glow-shadow)") &&
+    css.includes("--dts-seat-glow-shadow:0 0 3px var(--dts-seat-glow-01),0 0 4px var(--dts-seat-glow-04),0 0 6.8px var(--dts-seat-glow-15),0 0 12px var(--dts-seat-glow-26)") &&
+    css.includes("--dts-z-glow-shadow:0 0 3px var(--dts-z-glow-01),0 0 4px var(--dts-z-glow-04),0 0 6.8px var(--dts-z-glow-15),0 0 12px var(--dts-z-glow-26)") &&
     css.includes("transition:box-shadow 1040ms ease"));
   check("亮/暗两套描边 token（#6041ff / #b392ff）；死变量 --dts-z-border / --dts-accent 已清除",
     css.includes("--dts-composer-border:#6041ff") && css.includes("--dts-seat-border:#b392ff") &&
     !css.includes("--dts-z-border") && !css.includes("--dts-accent"));
   check("席按钮迷你能量条在场", css.includes(".dts-seat__meter") && css.includes(".dts-seat__meterFill"));
-  check("能量竖条 = 镜像滑杆填充（MAX 整条渐变 / 非 MAX 采样纯色；经内联背景下发）",
+  check("能量竖条 = 镜像滑杆填充（MAX 整条渐变 / 非 MAX 采样纯色；经内联背景下发；height/background 同 display/color 一样先比较再写）",
     css.includes(".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success)") &&
     !css.includes(".dts-seat__meterFill[data-max") &&
     BUNDLE.includes("background: meterBackgroundFor(vc, display.meterPct >= vc.sliderGradientThreshold, display.fraction, meterPair)") &&
-    BUNDLE.includes('fill.style.background = typeof data.color === "string" ? data.color : ""'));
+    BUNDLE.includes('var wantBackground = typeof data.color === "string" ? data.color : "";') &&
+    BUNDLE.includes("if (fill.style.background !== wantBackground) fill.style.background = wantBackground;"));
   check("胶囊填充色同步颜色区间（用户设计）：非(MAX+渐变) = 采样纯色，思考档线性尺（与文字同源）",
     BUNDLE.includes("background: filled ? mixRgb(colorT, effortPair.from, effortPair.to) : undefined") &&
     BUNDLE.includes("var colorT = thought.fraction;") &&
@@ -445,7 +456,7 @@ section("CSS");
     BUNDLE.includes('var wantTextColor = typeof data.textColor === "string" ? data.textColor : ""') &&
     !BUNDLE.includes("tStyle.color = data.color"));
   check("会话切换（DSH 原地换 sessionId 不重挂组件）：目录按 sid 重建、三条视效与兜底档位都跟 sid/主实例走",
-    BUNDLE.includes("if (accessHolderRef.current.sid !== sessionId || accessHolderRef.current.access === null)") &&
+    BUNDLE.includes("return ctx && sessionId !== null ? createDirectoryAccess(ctx, sessionId, timers) : null;") &&
     BUNDLE.includes("}, [vc, levelCount, presentation, host, sessionId, isPrimary]);") &&
     BUNDLE.includes("[vc.composerBorderOn, vc.composerGlowOn, sessionId, isPrimary]") &&
     BUNDLE.includes("sessionId + \"\\u0000\" + String(vc.composerParticlesLight)") &&
@@ -524,67 +535,10 @@ section("共存守卫 + DOM 桥");
   const paddingDecl = /var ROW_PADDING_BLOCK = ([^;]+);/.exec(BUNDLE)?.[1]
     ?? (() => { throw new Error("产物里找不到 ROW_PADDING_BLOCK"); })();
   const inlineDecl = /var INLINE_CLASS = ([^;]+);/.exec(BUNDLE)?.[1] ?? '"dts-inline"';
+  const packageIdDecl = /var PACKAGE_ID = ([^;]+);/.exec(BUNDLE)?.[0]
+    ?? (() => { throw new Error("产物里找不到 PACKAGE_ID（告警前缀用）"); })();
   const warnedDecl = /var warnedRowMenus = [^;]+;/.exec(BUNDLE)?.[0]
     ?? (() => { throw new Error("产物里找不到 warnedRowMenus（失联告警去重）"); })();
-  const makeSpan = (text, className) => ({
-    textContent: text, className: className ?? "", style: {}, closest: () => null,
-    attributes: new Map(),
-    getAttribute(name) { return make_span_attr(this).has(name) ? make_span_attr(this).get(name) : null; },
-    setAttribute(name, value) { make_span_attr(this).set(name, String(value)); },
-    removeAttribute(name) { make_span_attr(this).delete(name); },
-  });
-  function make_span_attr(span) { return span.attributes; }
-
-  /** 够用的假元素：属性、样式、子件、按选择器给罐头答案。 */
-  function makeEl(tag, selectors = {}) {
-    const node = {
-      tagName: String(tag).toUpperCase(),
-      nodeType: 1,
-      style: {},
-      children: [],
-      parentNode: null,
-      attributes: new Map(),
-      selectors,
-      getAttribute(name) { return node.attributes.has(name) ? node.attributes.get(name) : null; },
-      setAttribute(name, value) { node.attributes.set(name, String(value)); },
-      removeAttribute(name) { node.attributes.delete(name); },
-      appendChild(child) { node.children.push(child); child.parentNode = node; },
-      /** 桥用 innerHTML 建竖条容器；桩件解析这段已知标记，验证真实 DOM 里的子件结构 */
-      get innerHTML() { return this.__html ?? ""; },
-      set innerHTML(html) {
-        this.__html = String(html);
-        if (String(html).includes("dts-seat__meter")) {
-          const meter = makeEl("span", {});
-          meter.className = "dts-seat__meter";
-          meter.setAttribute("aria-hidden", "true");
-          const fill = makeEl("span", {});
-          fill.className = "dts-seat__meterFill";
-          meter.appendChild(fill);
-          this.appendChild(meter);
-        }
-      },
-      insertBefore(child, ref) {
-        const at = ref ? node.children.indexOf(ref) : -1;
-        if (at < 0) node.children.push(child);
-        else node.children.splice(at, 0, child);
-        child.parentNode = node;
-      },
-      removeChild(child) {
-        const at = node.children.indexOf(child);
-        if (at >= 0) node.children.splice(at, 1);
-        child.parentNode = null;
-      },
-      contains(x) {
-        for (let cur = x; cur; cur = cur.parentNode) if (cur === node) return true;
-        return false;
-      },
-      get firstChild() { return node.children[0] ?? null; },
-      get lastChild() { return node.children[node.children.length - 1] ?? null; },
-      querySelector(sel) { return node.selectors[sel]?.[0] ?? null; },
-      querySelectorAll(sel) { return node.selectors[sel] ?? []; },
-    };
-    return node;
-  }
 
   function makeWorld(opts = {}) {
     const composer = makeEl("div", {});
@@ -630,7 +584,7 @@ section("共存守卫 + DOM 桥");
     };
     const win = { setInterval: () => 1, clearInterval: () => {} };
 
-    const bridgeNs = Function(`"use strict";\n${labels}\nvar ROW_PADDING_BLOCK = ${paddingDecl};\nvar INLINE_CLASS = ${inlineDecl};\n${warnedDecl}\n${bridgeFns}\nreturn { createMenuBridge, foreignSliderIn, findEffortRow };`)();
+    const bridgeNs = Function(`"use strict";\n${packageIdDecl}\n${labels}\nvar ROW_PADDING_BLOCK = ${paddingDecl};\nvar INLINE_CLASS = ${inlineDecl};\n${warnedDecl}\n${bridgeFns}\nreturn { createMenuBridge, foreignSliderIn, findEffortRow };`)();
     const bridge = bridgeNs.createMenuBridge({
       doc, win,
       anchor: () => anchorNode,

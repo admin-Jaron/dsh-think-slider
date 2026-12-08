@@ -57,7 +57,7 @@
       }
       try {
         console.warn(
-          "[dsh-think-slider] 菜单已展开但没认出「推理等级」行（锚点文案表可能过期，滑杆不注入）。" +
+          "[" + PACKAGE_ID + "] 菜单已展开但没认出「推理等级」行（锚点文案表可能过期，滑杆不注入）。" +
             "菜单现有行文案：" + (seenLabels || "—") +
             "。若菜单确有档位行，请反馈以上文案以便更新 EFFORT_ROW_LABELS。"
         );
@@ -79,10 +79,13 @@
       var items = menu.querySelectorAll('button[role="menuitem"]');
       var seen = [];
       for (var j = 0; j < items.length; j += 1) {
-        var label = firstSpanText(items[j]).trim();
-        if (label !== "" && seen.length < 8) seen.push(label);
+        var raw = firstSpanText(items[j]).trim();
+        // 行标签比较与席位/行值匹配（compactText）同一归一策略：多词语种标签里
+        // 出现双空格/NBSP 也不失联（fail-open 锚点是全插件最不能静默让位的一环）。
+        var label = compactText(raw);
+        if (raw !== "" && seen.length < 8) seen.push(raw);
         for (var k = 0; k < EFFORT_ROW_LABELS.length; k += 1) {
-          if (label === EFFORT_ROW_LABELS[k]) return items[j];
+          if (label !== "" && label === compactText(EFFORT_ROW_LABELS[k])) return items[j];
         }
       }
       if (seen.length > 0) warnRowAnchorLost(menu, seen.join(" / "));
@@ -290,9 +293,12 @@
           if (seatMeter.el.style.display !== wantMeterDisplay) seatMeter.el.style.display = wantMeterDisplay;
         }
         if (fill && fill.style) {
-          fill.style.height = Math.max(0, Math.min(100, data.pct)) + "%";
+          // 与本函数 display/color 的防护同一模式：值没变不写（scan 每帧重进，免付 CSSOM 解析）
+          var wantHeight = Math.max(0, Math.min(100, data.pct)) + "%";
+          if (fill.style.height !== wantHeight) fill.style.height = wantHeight;
           // 颜色 = 颜色区间在当前档位的采样色（随拖动实时变）
-          fill.style.background = typeof data.color === "string" ? data.color : "";
+          var wantBackground = typeof data.color === "string" ? data.color : "";
+          if (fill.style.background !== wantBackground) fill.style.background = wantBackground;
         }
         if (seatMeter.textEl && seatMeter.textEl.style) {
           // 文字颜色 = 颜色区间采样实色（未填充档为空 = 官方色）。
@@ -320,6 +326,16 @@
           try { syncSeatMeter(lastSeatData, composer); } catch (seatError) { /* fail-open */ }
           try { syncSeatLabel(lastSeatData && lastSeatData.labelOverride); } catch (seatError) { /* fail-open */ }
           if (active() !== true) { detach(); return; }
+
+          // 稳态快路径：容器已挂、行仍在文档里且未换节点（官方重渲染换节点后旧行
+          // isConnected 变 false）、无外来滑条进驻 → 跳过 findEffortRow 的子树扫描。
+          // 全 body MutationObserver 在宿主流式渲染期间每帧都进这里，省下的是常驻开销。
+          if (
+            current !== null &&
+            current.row.isConnected === true &&
+            current.row.contains(current.container) &&
+            !foreignSliderIn(current.row)
+          ) return;
 
           var row = findEffortRow(doc, composer);
           if (row === null) { detach(); return; }

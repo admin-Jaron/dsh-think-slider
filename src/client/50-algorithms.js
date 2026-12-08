@@ -3,6 +3,15 @@
     /* ── ZCode thoughtLevelOptions.ts 的关闭档语义（原表移植）── */
     var NO_THOUGHT_LEVEL_VALUES = ["disabled", "false", "no", "none", "nothink", "no-think", "no_think", "off"];
 
+    /** 气泡可配域：normalizeTheme（存储收口）与 bubblesFor（渲染）共用一把尺——
+     *  改域只改这里，保存值与实际渲染不会漂移。 */
+    var BUBBLE_COUNT_MIN = 1;
+    var BUBBLE_COUNT_MAX = 48;
+    var BUBBLE_SPEED_MIN = 0.5;
+    var BUBBLE_SPEED_MAX = 2;
+
+    function clampNumber(value, min, max) { return Math.max(min, Math.min(max, value)); }
+
     function normalizeThoughtText(value) {
       return String(value == null ? "" : value).trim().toLowerCase();
     }
@@ -66,7 +75,7 @@
       return { index: index, display: thoughtDisplay(levels, level ? level.id : null), isDefault: false };
     }
 
-    /** 菜单滑杆的几何（ZCode：fill 从圆心起算 14px，行进区宽 = 100% - 28px）。 */
+    /** 菜单滑杆的几何（ZCode：fill 从圆心起算 STOP_INSET_PX，行进区宽 = 100% - THUMB_W_PX；常量与 20-styles 同源）。 */
     function sliderFraction(index, count) {
       if (count <= 1) return count === 1 ? 1 : 0;
       var safe = Math.max(0, Math.min(count - 1, index));
@@ -74,24 +83,24 @@
     }
 
     function fillWidthCss(fraction) {
-      return "calc(14px + (100% - 28px) * " + fraction + ")";
+      return "calc(" + STOP_INSET_PX + "px + (100% - " + THUMB_W_PX + "px) * " + fraction + ")";
     }
 
     function thumbLeftCss(fraction) {
-      return "calc((100% - 28px) * " + fraction + ")";
+      return "calc((100% - " + THUMB_W_PX + "px) * " + fraction + ")";
     }
 
-    /** 指针 x → 最近档位下标（14px 圆心内缩、行进区 = 宽度 - 28px；与上面同一套几何；认不出 = -1）。 */
+    /** 指针 x → 最近档位下标（与上面同一套几何；认不出 = -1）。 */
     function indexFromClientX(rect, clientX, count) {
-      var trackWidth = rect.width - 28;
+      var trackWidth = rect.width - THUMB_W_PX;
       if (!(trackWidth > 0)) return -1;
-      return Math.max(0, Math.min(count - 1, Math.round(((clientX - rect.left - 14) / trackWidth) * (count - 1))));
+      return Math.max(0, Math.min(count - 1, Math.round(((clientX - rect.left - STOP_INSET_PX) / trackWidth) * (count - 1))));
     }
 
     /** 某档位圆心的页面 x（悬停命中判定：圆心 ±10px）。 */
     function stopCenterX(rect, index, count) {
-      var trackWidth = rect.width - 28;
-      return trackWidth > 0 ? rect.left + 14 + (trackWidth * index) / Math.max(1, count - 1) : 0;
+      var trackWidth = rect.width - THUMB_W_PX;
+      return trackWidth > 0 ? rect.left + STOP_INSET_PX + (trackWidth * index) / Math.max(1, count - 1) : 0;
     }
 
     /** 悬停的档位圆点（几何与拖动同一套；触屏不悬停放大；认不出 = -1）。
@@ -105,7 +114,7 @@
 
     /** 采样混色（给定色对；竖条 custom 模式用）。 */
     function mixRgb(t, from, to) {
-      var k = Math.max(0, Math.min(1, t));
+      var k = clampNumber(t, 0, 1);
       var a = hexToRgb(from);
       var b = hexToRgb(to);
       return "rgb(" + Math.round(a[0] + (b[0] - a[0]) * k) + ", " +
@@ -162,17 +171,17 @@
     ];
 
     /** 气泡动效原表（ZCode ComposerModelMenu.tsx 移植；固定种子错峰流动）。
-     *  cfg.count 覆盖数量（1~48，缺省 = 原表条数），cfg.speed 倍率缩放时长（0.5~2×，钳 0.4~6s）。 */
+     *  cfg.count 覆盖数量（BUBBLE_COUNT_MIN~MAX，缺省 = 原表条数），cfg.speed 倍率缩放时长（钳 0.4~6s）。 */
     function bubblesFor(cfg) {
-      var speed = cfg && typeof cfg.speed === "number" && cfg.speed > 0 ? Math.max(0.5, Math.min(2, cfg.speed)) : 1;
-      var count = cfg && typeof cfg.count === "number" && cfg.count > 0 ? Math.max(1, Math.min(48, Math.round(cfg.count))) : EFFORT_BUBBLES.length;
+      var speed = cfg && typeof cfg.speed === "number" && cfg.speed > 0 ? clampNumber(cfg.speed, BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX) : 1;
+      var count = cfg && typeof cfg.count === "number" && cfg.count > 0 ? clampNumber(Math.round(cfg.count), BUBBLE_COUNT_MIN, BUBBLE_COUNT_MAX) : EFFORT_BUBBLES.length;
       var out = [];
       for (var i = 0; i < count; i += 1) {
         var template = EFFORT_BUBBLES[i % EFFORT_BUBBLES.length];
         out.push({
           top: template.top,
           size: template.size,
-          duration: Math.max(0.4, Math.min(6, template.duration / speed)),
+          duration: clampNumber(template.duration / speed, 0.4, 6),
           delay: template.delay,
         });
       }

@@ -186,7 +186,7 @@
 | --- | --- | --- |
 | npm 包名 / Loader 行 / 模块 id / LOCALE_NS / ENTRY_ID | 同一字符串 `dsh-<kebab>` | `dsh-think-slider` |
 | CSS 类与 `data-` 前缀 | `<短前缀>-`（每插件唯一） | `dts-`（`dts-slider` / `data-dts-part` …） |
-| 模块级全局（测试隔离需要） | `__<短前缀><名>` | `__dtsLivePanels` / `__dtsInstanceSeq` |
+| 模块级全局（测试隔离需要） | `__<短前缀><名>` | `__dtsLivePanels`（主实例选举） / `__dtsParticleHosts`（宿主元素上的隔离计数） |
 | localStorage 配置键 | `<包名>.settings`（带版本号字段） | `dsh-think-slider.settings` |
 | 生效标签 / effect 名 | `<短名>.<域>` | `think-slider.locale` |
 | 用户可见标签（设置卡） | 名词式 `<对象><属性>`；分区标题给对象语境，子项不重复分区名 | 「能量竖条」「描边亮色」「气泡数量」 |

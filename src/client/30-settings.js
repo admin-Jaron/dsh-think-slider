@@ -55,8 +55,10 @@
     };
 
     function presetTheme(id) {
-      return JSON.parse(JSON.stringify(PRESET_THEMES[id] || PRESET_THEMES[DEFAULT_THEME_ID]));
+      return cloneTheme(PRESET_THEMES[id] || PRESET_THEMES[DEFAULT_THEME_ID]);
     }
+    /** 主题深拷贝（预设起步与补丁合并共用；主题是纯 JSON 数据）。 */
+    function cloneTheme(theme) { return JSON.parse(JSON.stringify(theme)); }
     function defaultTheme() { return presetTheme(DEFAULT_THEME_ID); }
 
     /* 结构开关（组件存在性）；视觉参数全部走 theme 字段（主题模型；纯配置插件，无自动切换） */
@@ -107,8 +109,8 @@
       }
       var b = raw.bubbles && typeof raw.bubbles === "object" ? raw.bubbles : null;
       if (b !== null) {
-        if (typeof b.count === "number") theme.bubbles.count = Math.max(1, Math.min(48, Math.round(b.count)));
-        if (typeof b.speed === "number") theme.bubbles.speed = Math.max(0.5, Math.min(2, b.speed));
+        if (typeof b.count === "number") theme.bubbles.count = clampNumber(Math.round(b.count), BUBBLE_COUNT_MIN, BUBBLE_COUNT_MAX);
+        if (typeof b.speed === "number") theme.bubbles.speed = clampNumber(b.speed, BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX);
         if (typeof b.threshold === "number") theme.bubbles.threshold = Math.max(0, Math.min(100, b.threshold));
       }
       var m = raw.meter && typeof raw.meter === "object" ? raw.meter : null;
@@ -259,7 +261,7 @@
     /** theme 段级深合并：currentTheme 深拷贝后按段（effort/maxGradient/…）Object.assign——
      *  局部补丁不丢其余字段。写侧（writeSettings）与草稿侧（patchTheme）共用同一语义。 */
     function mergeThemePatch(currentTheme, patch) {
-      var next = JSON.parse(JSON.stringify(currentTheme));
+      var next = cloneTheme(currentTheme);
       for (var section in patch) {
         if (patch[section] && typeof patch[section] === "object" && next[section]) {
           Object.assign(next[section], patch[section]);
@@ -270,8 +272,7 @@
 
     function writeSettings(patch) {
       var cur = readSettings();
-      var merged = {};
-      for (var k in cur) if (Object.prototype.hasOwnProperty.call(cur, k)) merged[k] = cur[k];
+      var merged = Object.assign({}, cur);
       if (patch && typeof patch === "object") {
         if (patch.theme && typeof patch.theme === "object") {
           merged.theme = mergeThemePatch(cur.theme, patch.theme);

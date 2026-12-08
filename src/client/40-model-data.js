@@ -9,6 +9,14 @@
       error: null,
     });
 
+    /** 当前模型身份键（provider + "\u0000" + model；目录未就绪 = null）。
+     *  全库唯一格式：levels 缓存键（95）与提交管道的模型切换判定（65）共用。 */
+    function modelKeyOf(state) {
+      var current = state && state.current;
+      if (!current || typeof current.provider !== "string" || typeof current.model !== "string") return null;
+      return current.provider + "\u0000" + current.model;
+    }
+
     /** 在目录快照里找到当前模型条目（groups[].models[]）。 */
     function modelOf(state) {
       var current = state && state.current;

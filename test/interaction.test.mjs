@@ -1,8 +1,8 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { check, section, finish, evaluateBundle, BUNDLE } from './helpers.mjs';
+import { check, section, finish, evaluateBundle, BUNDLE, makeEl, makeSpan } from './helpers.mjs';
 
-Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true });
+// navigator 已在 helpers 钉成无语言；DOM 桩（makeEl/makeSpan）与 bundle.test 共享同一份。
 
 function setup({ captureFails = false, initial = 'high', settings = null } = {}) {
   const listeners = new Map();
@@ -13,47 +13,23 @@ function setup({ captureFails = false, initial = 'high', settings = null } = {})
     removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
     dispatch(type, event) { for (const fn of [...(listeners.get(type) || [])]) fn(event); },
   };
-  function element(tag) {
-    return {
-      tagName: tag.toUpperCase(), nodeType: 1, style: {}, children: [], parentNode: null,
-      attributes: new Map(),
-      setAttribute(k, v) { this.attributes.set(k, String(v)); },
-      getAttribute(k) { return this.attributes.has(k) ? this.attributes.get(k) : null; },
-      removeAttribute(k) { this.attributes.delete(k); },
-      appendChild(child) { this.children.push(child); child.parentNode = this; return child; },
-      insertBefore(child, ref) { const i = this.children.indexOf(ref); this.children.splice(i < 0 ? this.children.length : i, 0, child); child.parentNode = this; },
-      removeChild(child) { const i = this.children.indexOf(child); if (i >= 0) this.children.splice(i, 1); child.parentNode = null; },
-      contains(child) { return this.children.includes(child); },
-      querySelector(selector) { return this.querySelectorAll(selector)[0] || null; },
-      get firstChild() { return this.children[0] || null; },
-      get lastChild() { return this.children[this.children.length - 1] || null; },
-      set innerHTML(value) {
-        if (value.includes('dts-seat__meter')) {
-          const meter = element('span'); meter.className = 'dts-seat__meter';
-          const fill = element('span'); fill.className = 'dts-seat__meterFill';
-          meter.appendChild(fill); this.appendChild(meter);
-        }
-      },
-      querySelectorAll() { return []; },
-    };
-  }
-  const composer = element('div'); composer.setAttribute('data-composer-card', '1');
-  const anchor = element('span'); anchor.parentNode = composer;
-  const seat = element('button'); seat.setAttribute('aria-controls', 'menu-1');
+  const composer = makeEl('div'); composer.setAttribute('data-composer-card', '1');
+  const anchor = makeEl('span'); anchor.parentNode = composer;
+  const seat = makeEl('button'); seat.setAttribute('aria-controls', 'menu-1');
   composer.querySelectorAll = selector => selector.includes('aria-haspopup') ? [seat] : [];
   const labelFor = id => ({ off: 'Off', low: 'Low', high: 'High', max: 'Max' }[id] || 'Default');
-  const seatModel = element('span'); seatModel.textContent = 'Model';
-  const seatValue = element('span'); seatValue.textContent = labelFor(initial); seatValue.closest = () => seat;
+  const seatModel = makeSpan('Model');
+  const seatValue = makeSpan(labelFor(initial)); seatValue.closest = () => seat;
   seat.appendChild(seatModel); seat.appendChild(seatValue);
   seat.querySelectorAll = selector => selector === 'span' ? seat.children.filter(node => node.tagName === 'SPAN') : [];
-  const row = element('button');
-  const rowLabel = element('span'); rowLabel.textContent = '推理等级';
-  const rowValue = element('span'); rowValue.textContent = labelFor(initial);
+  const row = makeEl('button');
+  const rowLabel = makeSpan('推理等级');
+  const rowValue = makeSpan(labelFor(initial));
   row.appendChild(rowLabel); row.appendChild(rowValue);
   row.querySelectorAll = selector => selector === 'span' ? [rowLabel, rowValue] : [];
-  const menu = element('div'); menu.querySelectorAll = () => [row];
-  const doc = { body: element('body'), head: element('head'), documentElement: { contains: () => true },
-    getElementById: id => id === 'menu-1' ? menu : null, createElement: element };
+  const menu = makeEl('div'); menu.querySelectorAll = () => [row];
+  const doc = { body: makeEl('body'), head: makeEl('head'), documentElement: { contains: () => true },
+    getElementById: id => id === 'menu-1' ? menu : null, createElement: tag => makeEl(tag) };
   const requireShim = name => {
     if (name === 'react') return React;
     if (name === 'react-dom') return { createPortal: children => children };
@@ -65,10 +41,11 @@ function setup({ captureFails = false, initial = 'high', settings = null } = {})
   globalThis.document = doc;
   globalThis.window = win;
   const levels = [{ id: 'off', name: 'Off' }, { id: 'low', name: 'Low' }, { id: 'high', name: 'High' }, { id: 'max', name: 'Max' }];
-  const snapshot = { current: { provider: 'p', model: 'm', reasoningEffort: initial },
+  let snapshot = { current: { provider: 'p', model: 'm', reasoningEffort: initial },
     groups: [{ id: 'p', models: [{ id: 'm', reasoning: { efforts: levels } }] }] };
   const calls = [];
-  const directory = { store: { getSnapshot: () => snapshot, subscribe: () => () => {} },
+  const storeListeners = new Set();
+  const directory = { store: { getSnapshot: () => snapshot, subscribe: listener => { storeListeners.add(listener); return () => storeListeners.delete(listener); } },
     load: () => Promise.resolve(), select: value => { calls.push(value); return new Promise(() => {}); } };
   const ctx = { modelDirectories: { directoryFor: () => directory } };
   const target = { getBoundingClientRect: () => ({ left: 0, width: 300 }),
@@ -84,6 +61,10 @@ function setup({ captureFails = false, initial = 'high', settings = null } = {})
   const event = (clientX, pointerId = 1) => ({ currentTarget: target, clientX, pointerId, button: 0,
     stopPropagation() {}, preventDefault() {} });
   return { renderer, range, fill, event, calls, target, win, listeners, rowValue, seatValue, seat,
+    changeModel(provider, model, effort) {
+      snapshot = { current: { provider, model, reasoningEffort: effort }, groups: [{ id: provider, models: [{ id: model, reasoning: { efforts: levels } }] }] };
+      for (const listener of storeListeners) listener();
+    },
     seatMeter() { return seat.children.find(node => node.className === 'dts-seat') || null; },
     seatFill() { return this.seatMeter()?.lastChild?.firstChild || null; },
     close() { TestRenderer.act(() => renderer.unmount()); delete globalThis.document; delete globalThis.window; } };
@@ -172,6 +153,35 @@ section('拖动显示与结束');
   check('宿主更新后继续拖动仍预览新的落点', s.rowValue.textContent === 'Max' && s.seatValue.textContent === 'Max');
   TestRenderer.act(() => s.range().props.onPointerCancel(s.event(286)));
   check('取消时恢复宿主更新后的读数', s.rowValue.textContent === 'Low' && s.seatValue.textContent === 'Low');
+  s.close();
+}
+section('界面模型切换');
+{
+  const s = setup();
+  TestRenderer.act(() => { s.range().props.onPointerDown(s.event(286)); s.range().props.onPointerUp(s.event(286)); });
+  check('请求发出后界面处于禁用状态', s.range().props['aria-disabled'] === 'true');
+  TestRenderer.act(() => s.changeModel('p', 'new-model', 'low'));
+  check('切换模型后解除旧请求禁用并显示新模型档位', s.range().props['aria-disabled'] === undefined && s.range().props['aria-valuetext'] === 'Low' && s.range().props.value === 1);
+  s.close();
+}
+section('拖动中切换模型');
+{
+  const s = setup();
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(286)));
+  TestRenderer.act(() => s.changeModel('p', 'new-model', 'low'));
+  TestRenderer.act(() => s.range().props.onPointerUp(s.event(286)));
+  check('切换模型后松手不向新模型提交旧草稿', s.calls.length === 0 && s.range().props['aria-valuetext'] === 'Low');
+  check('切换模型时恢复临时文字', s.rowValue.textContent === 'High' && s.seatValue.textContent === 'High');
+  s.close();
+}
+{
+  const s = setup({ captureFails: true });
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(286)));
+  TestRenderer.act(() => {
+    s.changeModel('other-provider', 'm', 'low');
+    s.win.dispatch('pointerup', s.event(286));
+  });
+  check('同批次切 provider 和窗口松手不提交并清理监听', s.calls.length === 0 && ['pointermove', 'pointerup', 'pointercancel'].every(k => !s.listeners.get(k)?.size));
   s.close();
 }
 section('模型按钮拖动预览与独立开关');

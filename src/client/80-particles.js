@@ -4,6 +4,9 @@
        不透明度/缩放都走同一套通道插值；辉光离屏 sprite 只画一次。 */
 
     var PARTICLE_FRAME_INTERVAL_MS = 1000 / 30;
+    // PARTICLE_FADE_MS（444ms）定义在 00-prologue：与 20-styles 的 .dts-canvas--particles
+    // 过渡时长同一常量（CSS 拼接引用），改一处亮暗两侧同步。
+    var PARTICLE_TEAR_MS = PARTICLE_FADE_MS + 16;   // 淡出完 + 一拍余量，之后才拆画布/释放宿主
     var PARTICLE_COUNT = 96;
     var PARTICLE_SPRITE_SIZE = 24;
     var PARTICLE_RADIUS = 1;
@@ -89,6 +92,26 @@
       return sprite;
     }
 
+    // 同一宿主可能同时存在淡出旧画布与新画布；最后一层退出后才恢复原样式。
+    // 计数挂在宿主元素上（而非本模块闭包）：产物被双份加载时两副本共享同一 DOM 宿主，
+    // 闭包计数会各自为政、互相拆对方的隔离（__dtsLivePanels 防的就是这类双加载）。
+    function acquireParticleHost(host) {
+      var entry = host.__dtsParticleHosts;
+      if (!entry) {
+        entry = { count: 0, isolation: host.style.isolation || "" };
+        host.__dtsParticleHosts = entry;
+      }
+      entry.count += 1;
+      host.style.isolation = "isolate";
+      return function () {
+        entry.count -= 1;
+        if (entry.count === 0) {
+          host.__dtsParticleHosts = null;
+          if (host.style.isolation === "isolate") host.style.isolation = entry.isolation;
+        }
+      };
+    }
+
     /**
      * 在 composer 矩形里撒 ZCode 同款 96 颗粒子。返回 stop()。
      * 粒子从底部 94%–100% 处升起 72–136px，升完即淡出——只在输入框下缘流动，不糊满整框。
@@ -102,19 +125,20 @@
         ? "dts-canvas dts-canvas--particles dts-canvas--layer dts-canvas--layer--deep"
         : "dts-canvas dts-canvas--particles";
       canvas.setAttribute("data-dts-part", "particles");
-      var hostPrevIsolation = "";
+      var releaseHost = null;
       if (inHost) {
         try {
-          hostPrevIsolation = host.style.isolation || "";
-          host.style.isolation = "isolate";
+          releaseHost = acquireParticleHost(host);
           host.insertBefore(canvas, host.firstChild);
-        } catch (error) { return function () {}; }
+        } catch (error) { if (releaseHost) releaseHost(); return function () {}; }
       } else {
         try { doc.body.appendChild(canvas); } catch (error) { return function () {}; }
       }
-      var ctx = canvas.getContext("2d", { alpha: true });
+      var ctx = null;
+      try { ctx = canvas.getContext("2d", { alpha: true }); } catch (error) { /* 无画布上下文 */ }
       if (!ctx) {
         try { if (canvas.parentNode) canvas.parentNode.removeChild(canvas); } catch (error) { /* 忽略 */ }
+        if (releaseHost) releaseHost();
         return function () {};
       }
       var raf = null;
@@ -127,47 +151,51 @@
       var lastTop = -1;
       var sprite = null;
       var highlightSprite = null;
+      var spriteDark = null;
 
       function cleanup() {
+        if (stopped) return;
         stopped = true;
         if (raf !== null) {
           try { win.cancelAnimationFrame(raf); } catch (error) { /* 忽略 */ }
           raf = null;
         }
-        // 淡出 444ms 后再拆（ZCode：合成层只剩 opacity 过渡，不硬切）。
+        // 淡出后再拆（ZCode：合成层只剩 opacity 过渡，不硬切）。
         try {
           canvas.style.opacity = "0";
         } catch (error) { /* 忽略 */ }
-        setTimeout(function () {
-          try {
-            if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
-            if (inHost && host && host.style) {
-              host.style.isolation = hostPrevIsolation;
-            }
-          } catch (error) { /* 忽略 */ }
-        }, 460);
+        (typeof win.setTimeout === "function" ? win.setTimeout : setTimeout)(function () {
+          try { if (canvas.parentNode) canvas.parentNode.removeChild(canvas); } catch (error) { /* 忽略 */ }
+          try { if (releaseHost) releaseHost(); } catch (error) { /* 忽略 */ }
+        }, PARTICLE_TEAR_MS);
       }
 
       // 首帧前一拍把透明度挂上：append 时是 0（CSS 初值），下一帧 → 1，走 444ms 过渡。
+      // 回调里的 stopped 守卫兜住「淡入还没跑就停了」的时序。
       try {
-        win.requestAnimationFrame(function () { try { canvas.style.opacity = "1"; } catch (error) { /* 忽略 */ } });
+        win.requestAnimationFrame(function () {
+          if (!stopped) { try { canvas.style.opacity = "1"; } catch (error) { /* 忽略 */ } }
+        });
       } catch (error) { /* 忽略 */ }
 
       function resize(rect) {
         var nextWidth = Math.max(1, Math.round(rect.width));
         var nextHeight = Math.max(1, Math.round(rect.height));
-        if (nextWidth === width && nextHeight === height) return;
+        var dark = false;
+        try { dark = !!(doc.body && doc.body.getAttribute("data-ds-dark-theme") !== null); } catch (error) { /* 默认亮色 */ }
+        var sizeChanged = nextWidth !== width || nextHeight !== height;
+        if (!sizeChanged && dark === spriteDark) return;
         width = nextWidth;
         height = nextHeight;
         var scale = Math.min((typeof win.devicePixelRatio === "number" && win.devicePixelRatio) || 1, 2);
-        canvas.width = Math.round(width * scale);
-        canvas.height = Math.round(height * scale);
-        ctx.setTransform(scale, 0, 0, scale, 0, 0);
-        // CSS 尺寸只在变化时写一次（帧循环不再每帧写 style）
-        canvas.style.width = width + "px";
-        canvas.style.height = height + "px";
-        var dark = false;
-        try { dark = !!(doc.body && doc.body.getAttribute("data-ds-dark-theme") !== null); } catch (error) { /* 默认亮色 */ }
+        if (sizeChanged) {
+          canvas.width = Math.round(width * scale);
+          canvas.height = Math.round(height * scale);
+          ctx.setTransform(scale, 0, 0, scale, 0, 0);
+          canvas.style.width = width + "px";
+          canvas.style.height = height + "px";
+        }
+        spriteDark = dark;
         // 缺省色板 = particlePaletteFrom(null) 的 ZCode 兜底紫（与有配置用户同一套派生）
         var palettes2 = palettes || particlePaletteFrom(null);
         var palette = dark ? palettes2.dark : palettes2.light;

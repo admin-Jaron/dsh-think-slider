@@ -38,4 +38,12 @@ window.__ModuleLoader__.load({
     var COMMIT_DEADLINE_MS = 10000;
     /** 目录解析失败时的退避重试序列（毫秒；之后保持末尾间隔）。 */
     var RETRY_DELAYS = [60, 240, 540, 960, 1500, 3000, 3000];
+    /* ── 跨 JS/CSS 共享的视觉常量（定义在首模块，20-styles 拼接 CSS 与
+       50-algorithms 的几何计算都引用这里——两侧天然同源，改一处全局生效）── */
+    /** 滑杆 thumb 直径（20-styles 的 thumb/range-thumb 宽高与 50-algorithms 的行进区宽度同源）。 */
+    var THUMB_W_PX = 28;
+    /** 首尾档位圆心内缩（= thumb 半径；CSS stops 左右内缩与拖拽/悬停命中判定同源）。 */
+    var STOP_INSET_PX = 14;
+    /** 粒子层淡入淡出时长（ZCode 444ms；20-styles 的过渡与 80-particles 的拆画布延迟同源）。 */
+    var PARTICLE_FADE_MS = 444;
 

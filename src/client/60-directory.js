@@ -67,12 +67,10 @@
       }
 
       return {
+        activate: function () { closed = false; },
         getSnapshot: function () {
           if (closed) return EMPTY_SNAPSHOT;
-          if (directory === null) {
-            resolve();
-            if (directory === null) scheduleRetry();
-          }
+          // 渲染期读取不得启动订阅、load 或定时器；首次解析由 subscribe 在提交后完成。
           if (directory !== null) {
             try {
               var value = directory.store.getSnapshot();

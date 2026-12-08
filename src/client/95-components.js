@@ -3,7 +3,6 @@
     /** 唯一实例守卫：插件可能被加载两份，两份 UI 会互相打架；同一时刻只允许一份渲染。 */
     var __dtsLivePanels = [];
 
-    /** 设置变更订阅（localStorage + CustomEvent 的读侧）。 */
     /** 气泡流速按轨道宽度归一（px/s 恒定）：预览舞台比会话菜单行宽，同一时长在宽轨道上
      *  视觉更快——按实测宽度缩放时长（参考宽 280px ≈ 会话菜单滑杆自然宽），两侧观感一致。 */
     var BUBBLE_NORM_REF_WIDTH = 280;
@@ -22,48 +21,31 @@
       }, [ref]);
     }
 
-    function useSettingsTick() {
-      var tickState = React.useState(0);
-      var setTick = tickState[1];
-      React.useEffect(function () {
-        if (typeof window === "undefined" || typeof window.addEventListener !== "function") return undefined;
-        var bump = function () { setTick(function (n) { return n + 1; }); };
-        window.addEventListener(SETTINGS_EVENT, bump);
-        return function () { window.removeEventListener(SETTINGS_EVENT, bump); };
+    /** 设置快照订阅（localStorage + CustomEvent 的读侧）。与目录快照同走
+     *  useSyncExternalStore（同一类外部状态一种范式）：settingsCache 保证同一份
+     *  设置恒返回同一引用（getSnapshot 契约天然满足），写入即广播换引用 → 重渲染。 */
+    function useSettings() {
+      var subscribe = React.useCallback(function (listener) {
+        if (typeof window === "undefined" || typeof window.addEventListener !== "function") return function () {};
+        window.addEventListener(SETTINGS_EVENT, listener);
+        return function () { window.removeEventListener(SETTINGS_EVENT, listener); };
       }, []);
-      return tickState[0];
+      return React.useSyncExternalStore(subscribe, readSettings, readSettings);
     }
 
     /** 漂浮粒子的统一启停（会话与详情页预览共用）：开关变化或 restartKey 变化
-     *  （换会话 / 调色板换色——sprite 烘色是一次性的）即停旧挂新；减动态效不启动；
-     *  卸载即拆。getRect/getHost/palette 只在 effect 真跑时才被读取。 */
+     *  （换会话 / 调色板换色——sprite 烘色是一次性的）即停旧挂新；减动态效不启动。
+     *  deps 变化时 React 先跑上次 cleanup 再跑新 body——停旧/挂新/卸载拆全由 effect
+     *  的 cleanup 语义承担。getRect/getHost/palette 只在 effect 真跑时才被读取。 */
     function useFloatingParticles(enabled, getRect, getHost, palette, restartKey) {
-      var stopRef = React.useRef(null);
-      var reduced = typeof window !== "undefined" && window.matchMedia &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       React.useEffect(function () {
-        if (stopRef.current !== null) {
-          try { stopRef.current(); } catch (error) { /* 忽略 */ }
-          stopRef.current = null;
-        }
-        if (enabled !== true || reduced || typeof document === "undefined") return undefined;
-        stopRef.current = playFloatingParticles(document, window, getRect, getHost(), palette);
-        return undefined;
+        if (enabled !== true || typeof document === "undefined") return undefined;
+        var reduced = typeof window !== "undefined" && window.matchMedia &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (reduced) return undefined;
+        var stop = playFloatingParticles(document, window, getRect, getHost(), palette);
+        return function () { try { stop(); } catch (error) { /* 忽略 */ } };
       }, [enabled, restartKey]);
-      React.useEffect(function () {
-        return function () {
-          if (stopRef.current !== null) {
-            try { stopRef.current(); } catch (error) { /* 忽略 */ }
-            stopRef.current = null;
-          }
-        };
-      }, []);
-    }
-
-    function errorTextOf(error) {
-      if (error && typeof error.message === "string" && error.message.length > 0) return error.message;
-      if (typeof error === "string" && error.length > 0) return error;
-      return t("档位切换失败");
     }
 
     /**
@@ -122,29 +104,15 @@
         };
       }, []);
 
-      /* 目录访问必须跟着会话走：DSH 切会话是原地换 sessionId（组件不重挂），
-         useState 初始化器只跑一次 → 旧目录被钉死 → 读到上个会话的档位、还会写串会话。
-         按 sessionId 建档：换会话即弃旧（dispose）建新。 */
-      var accessHolderRef = React.useRef({ sid: null, access: null });
-      var access = null;
-      if (ctx !== null && sessionId !== null) {
-        if (accessHolderRef.current.sid !== sessionId || accessHolderRef.current.access === null) {
-          if (accessHolderRef.current.access !== null) {
-            try { accessHolderRef.current.access.dispose(); } catch (error) { /* 旧目录退订失败不挡新路 */ }
-          }
-          accessHolderRef.current = { sid: sessionId, access: createDirectoryAccess(ctx, sessionId, timers) };
-        }
-        access = accessHolderRef.current.access;
-      }
+      // 构造访问对象不触发宿主调用；订阅与载入由提交后的 effect/subscribe 启动。
+      var access = React.useMemo(function () {
+        return ctx && sessionId !== null ? createDirectoryAccess(ctx, sessionId, timers) : null;
+      }, [ctx, sessionId, timers]);
       React.useEffect(function () {
-        return function () {
-          var held = accessHolderRef.current;
-          if (held.access !== null) {
-            try { held.access.dispose(); } catch (error) { /* 忽略 */ }
-          }
-          accessHolderRef.current = { sid: null, access: null };
-        };
-      }, []);
+        if (access === null) return undefined;
+        access.activate();
+        return function () { access.dispose(); };
+      }, [access]);
 
       var subscribe = React.useCallback(
         function (listener) { return access === null ? function () {} : access.subscribe(listener); },
@@ -156,17 +124,20 @@
       );
       var state = React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
-      var settingsTick = useSettingsTick();
-      var settings = readSettings();
+      var settings = useSettings();
 
       var levelsCacheRef = React.useRef({ key: null, levels: [] });
-      var liveLevels = levelsOf(state);
-      var liveLevelKey = (state && state.current && typeof state.current.provider === "string" && typeof state.current.model === "string")
-        ? state.current.provider + "\u0000" + state.current.model
-        : null;
+      // levels/model 按快照对象身份缓存（uSES 契约保证同一底层状态返回同一引用）：
+      // levelsOf 每渲染重建数组会让 levels 身份每渲染必变，击穿下方 presentation/seatNames
+      // 的 memo 与席位同步 effect 的「无关重渲染不抖」——缓存后派生链真正安定。
+      var live = React.useMemo(function () {
+        return { levels: levelsOf(state), model: modelOf(state) };
+      }, [state]);
+      var liveLevels = live.levels;
+      var liveLevelKey = modelKeyOf(state);
       var levels = resolveLevels(liveLevels, liveLevelKey, levelsCacheRef.current);
       var levelCount = levels.length;
-      var model = modelOf(state);
+      var model = live.model;
       var modelName = model ? (typeof model.name === "string" && model.name ? model.name : (model.id || "")) : "";
 
       // 生效视觉（纯配置插件）：恒为用户主题的扁平投影（无模型判定）。
@@ -234,6 +205,7 @@
         });
       }, [access, timers]);
       React.useEffect(function () {
+        commitController.start(cancelDragOnModelSwitch);
         return function () { commitController.dispose(); };
       }, [commitController]);
       var commitIndex = React.useCallback(function (index) {
@@ -266,6 +238,7 @@
       var draggingRef = React.useRef(false);
       var dragIndexRef = React.useRef(null);
       var dragPointerRef = React.useRef(null);
+      var dragModelRef = React.useRef(null);
       var dragTargetRef = React.useRef(null);
       var dragFallbackRef = React.useRef(null);
       var disabledRef = React.useRef(false);
@@ -291,7 +264,7 @@
           if (levels[n] && typeof levels[n].name === "string" && levels[n].name.length > 0) names.push(levels[n].name);
         }
         return names;
-      }, [levels, settingsTick]);
+      }, [levels]);
       seatNamesRef.current = seatNames;
 
       var menuSliderRef = React.useRef(null);
@@ -303,8 +276,7 @@
          labelOverride = 拖动草稿的档位名预览（桥统一应用/还原，与竖条同一数据通道）。 */
       React.useEffect(function () {
         // 能量竖条（seatThink）/档位名文字换色（seatTextColor）/选框描边（seatBorderOn → glow）
-        // 三者互相独立：竖条关了文字照常、文字关了竖条照常、都关了描边也照常挂。
-        // 选框三件事互相独立：能量竖条 / 文字换色 / 描边+辉光（辉光色由选框描边色派生，开关独立）
+        // 三者互相独立：能量竖条 / 文字换色 / 描边+辉光（辉光色由选框描边色派生，开关独立）。
         var seatColors = seatThinkColors(vc, display, meterPair);
         var seatData = {
           visible: (vc.seatThink === true || vc.seatTextColor === true || vc.seatBorderOn === true || vc.seatGlowOn === true) && levelCount > 0,
@@ -380,11 +352,23 @@
         draggingRef.current = false;
         dragIndexRef.current = null;
         dragPointerRef.current = null;
+        dragModelRef.current = null;
         dragTargetRef.current = null;
         removeDragFallback();
         if (target && target.releasePointerCapture && pointerId !== null) {
           try { target.releasePointerCapture(pointerId); } catch (error) { /* 捕获可能已丢失 */ }
         }
+      }
+      function cancelDragOnModelSwitch() {
+        if (!draggingRef.current) return;
+        if (bridgeRef.current !== null) bridgeRef.current.clearDraftText();
+        clearDragResources();
+        setDragIndex(null);
+        setHoveredStop(-1);
+      }
+      function dragModelStillCurrent() {
+        var currentKey = access ? modelKeyOf(access.getSnapshot()) : null;
+        return currentKey !== null && currentKey === dragModelRef.current;
       }
       // 容器消失或组件卸载时撤掉窗口监听；不提交未完成的拖动。
       React.useEffect(function () {
@@ -406,6 +390,7 @@
       }
       function finishDrag(event, commit) {
         if (!draggingRef.current || !matchesDragPointer(event)) return;
+        if (!dragModelStillCurrent()) { cancelDragOnModelSwitch(); return; }
         if (typeof event.stopPropagation === "function") event.stopPropagation();
         if (commit) updateDragPosition(event);
         var index = dragIndexRef.current;
@@ -418,7 +403,10 @@
       function installDragFallback() {
         if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
         var move = function (event) {
-          if (draggingRef.current && matchesDragPointer(event)) updateDragPosition(event);
+          if (draggingRef.current && matchesDragPointer(event)) {
+            if (!dragModelStillCurrent()) { cancelDragOnModelSwitch(); return; }
+            updateDragPosition(event);
+          }
         };
         var up = function (event) { finishDrag(event, true); };
         var cancel = function (event) { finishDrag(event, false); };
@@ -439,6 +427,9 @@
           // preventDefault：拦掉官方菜单行对 pointerdown 的默认处理，否则原生拖拽起不来
           event.preventDefault();
           if (sliderDisabled || draggingRef.current || (typeof event.button === "number" && event.button !== 0)) return;
+          var dragModel = access ? modelKeyOf(access.getSnapshot()) : null;
+          if (dragModel === null) return;
+          dragModelRef.current = dragModel;
           draggingRef.current = true;
           dragPointerRef.current = event.pointerId === undefined ? null : event.pointerId;
           dragTargetRef.current = event.currentTarget;
@@ -452,6 +443,7 @@
         var handlePointerMove = function (event) {
           if (draggingRef.current === true) {
             if (!matchesDragPointer(event)) return;
+            if (!dragModelStillCurrent()) { cancelDragOnModelSwitch(); return; }
             event.stopPropagation();
             updateDragPosition(event);
             return;

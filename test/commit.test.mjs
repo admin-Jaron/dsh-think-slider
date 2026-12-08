@@ -15,6 +15,24 @@ function deferred() {
   const promise = new Promise((a, b) => { resolve = a; reject = b; });
   return { promise, resolve, reject };
 }
+section('控制器订阅生命周期');
+{
+  let subscribed = 0, unsubscribed = 0;
+  const snapshot = { current: { provider: 'p', model: 'm', reasoningEffort: 'low' } };
+  const access = { getSnapshot: () => snapshot, subscribe() { subscribed++; return () => { unsubscribed++; }; } };
+  const controller = lib.createCommitController(access, clock(), () => {});
+  check('构造控制器不注册目录订阅', subscribed === 0);
+  controller.start();
+  check('启动后注册目录订阅', subscribed === 1);
+  controller.dispose();
+  check('停止后退订目录', unsubscribed === 1);
+  controller.start();
+  controller.dispose();
+  check('重复启动与停止能成对清理订阅', subscribed === 2 && unsubscribed === 2);
+  const empty = lib.createCommitController(null, clock(), () => {});
+  let ok = true; try { empty.start(); empty.send({ id: 'high' }); empty.acknowledge('high'); empty.dispose(); } catch { ok = false; }
+  check('空目录可安全启动和停止', ok);
+}
 section('提交超时与会话隔离');
 {
   const timers = clock(), updates = [], calls = [], requests = [];
@@ -79,6 +97,53 @@ section('模型默认与 Off 的显示');
   await flush();
   check('成功且宿主回报后撤销定时器', timers.size === 0 && updates.at(-1).busy === false);
   controller.dispose();
+}
+section('模型切换隔离');
+{
+  /** 提交管道测试台：目录快照 + 订阅通知 + select 桩。setModel = 换模型并广播（React 渲染之外）。 */
+  function pipeline() {
+    const timers = clock(), updates = [], calls = [], requests = [], listeners = new Set();
+    let snapshot = { current: { provider: 'p', model: 'A', reasoningEffort: 'low' } };
+    const dir = { select(value) { calls.push(value); const d = deferred(); requests.push(d); return d.promise; } };
+    const controller = lib.createCommitController(
+      { getSnapshot: () => snapshot, directory: () => dir,
+        subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); } },
+      timers, value => updates.push(value));
+    controller.start();
+    return { timers, updates, calls, requests, controller,
+      setModel(provider, model, effort = 'low') {
+        snapshot = { current: { provider, model, reasoningEffort: effort } };
+        for (const listener of [...listeners]) listener();
+      } };
+  }
+  {
+    const p = pipeline();
+    p.controller.send({ id: 'high' });
+    p.controller.send({ id: 'max' });
+    p.setModel('p', 'B', 'high');
+    p.controller.acknowledge('high');
+    check('切换模型立即释放旧请求状态与超时', p.updates.at(-1).busy === false && p.updates.at(-1).optimistic === null && p.timers.size === 0);
+    p.requests[0].resolve({ ok: true });
+    await flush();
+    check('旧模型成功后不把排队档位写给新模型', p.calls.length === 1 && p.calls[0].model === 'A');
+    p.controller.send({ id: 'max' });
+    check('新模型可独立提交', p.calls.length === 2 && p.calls[1].model === 'B');
+    p.requests[1].resolve({ ok: false, error: 'B failure' });
+    await flush();
+    p.setModel('p2', 'B');
+    check('只切换 provider 也会清除旧错误', p.updates.at(-1).error === null);
+    p.controller.dispose();
+  }
+  {
+    const p = pipeline();
+    p.controller.send({ id: 'high' });
+    p.controller.send({ id: 'max' });
+    p.setModel('p', 'B', 'high');
+    p.requests[0].reject(new Error('old failure'));
+    await flush();
+    check('目录已通知换模型（React 未渲染）时，迟到失败也不显示不补发', p.calls.length === 1 && p.updates.at(-1).error === null && p.updates.at(-1).busy === false);
+    p.controller.dispose();
+  }
 }
 section('目录延迟就绪');
 {

@@ -1,8 +1,10 @@
     /* ══════════════════════════ 样式（ZCode 一比一移植）═════════════════════════ */
 
     var CSS = [
-      /* 主题令牌：ZCode 的语义色映射到 DSH 的 token；HS 描边/辉光沿用 ZCode 紫。 */
-      ":root{--dts-blue:var(--dsw-alias-state-business-primary,#4d93f8);--dts-success:var(--dsw-alias-state-success-primary,#22c55e);--dts-fg-10:color-mix(in srgb,var(--dsw-alias-label-primary,#0f1115) 10%,transparent);--dts-fg-26:color-mix(in srgb,var(--dsw-alias-label-primary,#0f1115) 26%,transparent);--dts-max-grad:linear-gradient(270deg in oklch shorter hue,#a855f7 0%,#4d93f8 100%);--dts-z-glow-01:rgb(96 65 255 / 1%);--dts-z-glow-04:rgb(96 65 255 / 4%);--dts-z-glow-15:rgb(96 65 255 / 15%);--dts-z-glow-26:rgb(96 65 255 / 26%);--dts-seat-border:#6041ff;--dts-seat-glow-01:rgb(96 65 255 / 1%);--dts-seat-glow-04:rgb(96 65 255 / 4%);--dts-seat-glow-15:rgb(96 65 255 / 15%);--dts-seat-glow-26:rgb(96 65 255 / 26%);--dts-composer-border:#6041ff}",
+      /* 主题令牌：ZCode 的语义色映射到 DSH 的 token；HS 描边/辉光沿用 ZCode 紫。
+         四层辉光串聚合成 --dts-*-glow-shadow（引用底层 --dts-*-glow-01..26，
+         JS 侧 applyThemeVars 覆写底层变量时组合自动跟随），seat/composer/预览三处共用。 */
+      ":root{--dts-blue:var(--dsw-alias-state-business-primary,#4d93f8);--dts-success:var(--dsw-alias-state-success-primary,#22c55e);--dts-fg-10:color-mix(in srgb,var(--dsw-alias-label-primary,#0f1115) 10%,transparent);--dts-fg-26:color-mix(in srgb,var(--dsw-alias-label-primary,#0f1115) 26%,transparent);--dts-max-grad:linear-gradient(270deg in oklch shorter hue,#a855f7 0%,#4d93f8 100%);--dts-z-glow-01:rgb(96 65 255 / 1%);--dts-z-glow-04:rgb(96 65 255 / 4%);--dts-z-glow-15:rgb(96 65 255 / 15%);--dts-z-glow-26:rgb(96 65 255 / 26%);--dts-z-glow-shadow:0 0 3px var(--dts-z-glow-01),0 0 4px var(--dts-z-glow-04),0 0 6.8px var(--dts-z-glow-15),0 0 12px var(--dts-z-glow-26);--dts-seat-border:#6041ff;--dts-seat-glow-01:rgb(96 65 255 / 1%);--dts-seat-glow-04:rgb(96 65 255 / 4%);--dts-seat-glow-15:rgb(96 65 255 / 15%);--dts-seat-glow-26:rgb(96 65 255 / 26%);--dts-seat-glow-shadow:0 0 3px var(--dts-seat-glow-01),0 0 4px var(--dts-seat-glow-04),0 0 6.8px var(--dts-seat-glow-15),0 0 12px var(--dts-seat-glow-26);--dts-composer-border:#6041ff}",
       "body[data-ds-dark-theme]{--dts-z-glow-01:rgb(168 136 242 / 1%);--dts-z-glow-04:rgb(168 136 242 / 4%);--dts-z-glow-15:rgb(168 136 242 / 15%);--dts-z-glow-26:rgb(168 136 242 / 26%);--dts-seat-border:#b392ff;--dts-seat-glow-01:rgb(179 146 255 / 1%);--dts-seat-glow-04:rgb(179 146 255 / 4%);--dts-seat-glow-15:rgb(179 146 255 / 15%);--dts-seat-glow-26:rgb(179 146 255 / 26%);--dts-fg-26:color-mix(in srgb,var(--dsw-alias-label-primary,#e8e9ec) 30%,transparent)}",
       /* ── 模型选框 Think 样式（ZCode：能量竖条 + HS 高级描边挂在 model indicator 上）── */
       ".dts-seat{display:inline-flex;align-items:center;gap:4px}",
@@ -12,8 +14,8 @@
       /* 选框描边/辉光组合态：box-shadow 不叠加（后写的整条赢），用组合选择器显式枚举三种状态；
          会话（button）与详情页预览（.dts-preview__seat）同一组规则，逗号并列 */
       ".dts-preview__seat[data-dts-seat='1']:not([data-dts-seat-glow='1']),button[data-dts-seat='1']:not([data-dts-seat-glow='1']){box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff);transition:box-shadow 1040ms ease}",
-      ".dts-preview__seat[data-dts-seat-glow='1']:not([data-dts-seat='1']),button[data-dts-seat-glow='1']:not([data-dts-seat='1']){box-shadow:0 0 3px var(--dts-seat-glow-01),0 0 4px var(--dts-seat-glow-04),0 0 6.8px var(--dts-seat-glow-15),0 0 12px var(--dts-seat-glow-26);transition:box-shadow 1040ms ease}",
-      ".dts-preview__seat[data-dts-seat='1'][data-dts-seat-glow='1'],button[data-dts-seat='1'][data-dts-seat-glow='1']{box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff),0 0 3px var(--dts-seat-glow-01),0 0 4px var(--dts-seat-glow-04),0 0 6.8px var(--dts-seat-glow-15),0 0 12px var(--dts-seat-glow-26);transition:box-shadow 1040ms ease}",
+      ".dts-preview__seat[data-dts-seat-glow='1']:not([data-dts-seat='1']),button[data-dts-seat-glow='1']:not([data-dts-seat='1']){box-shadow:var(--dts-seat-glow-shadow);transition:box-shadow 1040ms ease}",
+      ".dts-preview__seat[data-dts-seat='1'][data-dts-seat-glow='1'],button[data-dts-seat='1'][data-dts-seat-glow='1']{box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff),var(--dts-seat-glow-shadow);transition:box-shadow 1040ms ease}",
       /* ── 律动（ZCode 只有静态辉光，这里补上动感）──
          conic 高光沿 1px 描边转圈：@property 角度动画 + 双 mask 留出环带。 */
       /* HS 刻度呼吸：已到达的圆点随律动呼吸（2.4s，与转圈同周期） */
@@ -33,20 +35,20 @@
       ".dts-slider__bubble{position:absolute;left:0;right:0;opacity:0;animation:dts-bubble-flow linear infinite}",
       ".dts-slider__bubbleDot{display:block;border-radius:9999px;background:#fff}",
       "@keyframes dts-bubble-flow{0%{transform:translateX(104%);opacity:0}15%,80%{opacity:0.4}100%{transform:translateX(-4%);opacity:0}}",
-      ".dts-slider__stops{position:absolute;left:14px;right:14px;top:0;bottom:0;display:flex;align-items:center;justify-content:space-between}",
+      ".dts-slider__stops{position:absolute;left:" + STOP_INSET_PX + "px;right:" + STOP_INSET_PX + "px;top:0;bottom:0;display:flex;align-items:center;justify-content:space-between}",
       ".dts-slider__stop{width:4px;height:4px;flex-shrink:0;border-radius:9999px;background:var(--dts-fg-26);transform:scale(1);transition:transform 120ms ease-out,opacity 120ms ease-out}",
       ".dts-slider__stop[data-filled='true']{background:#fff;opacity:0.3}",
       ".dts-slider__stop[data-hovered='true']{transform:scale(1.75);opacity:1}",
-      ".dts-slider__thumb{position:absolute;top:2px;width:28px;height:28px;border-radius:9999px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,0.12),0 0 0 0.5px rgba(0,0,0,0.06);transition:left 120ms ease-out}",
+      ".dts-slider__thumb{position:absolute;top:2px;width:" + THUMB_W_PX + "px;height:" + THUMB_W_PX + "px;border-radius:9999px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,0.12),0 0 0 0.5px rgba(0,0,0,0.06);transition:left 120ms ease-out}",
       /* 原生 range 透明覆盖：轨道/滑钮尺寸与可视层一致，首尾档位与点击坐标才对齐。
          拖拽由插件自己接管指针（preventDefault + setPointerCapture）——官方菜单行
          会吃掉/取消原生拖拽的默认行为， NATIVE range 在里面拖不动（实测教训）。 */
       ".dts-range{position:absolute;inset:0;margin:0;height:32px;width:100%;cursor:pointer;appearance:none;-webkit-appearance:none;background:transparent;outline:none;touch-action:none;user-select:none;-webkit-user-select:none}",
       ".dts-range[aria-disabled='true']{cursor:default}",
       ".dts-range::-webkit-slider-runnable-track{height:32px;background:transparent}",
-      ".dts-range::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:28px;height:28px;margin-top:2px;border:0;border-radius:50%;background:transparent}",
+      ".dts-range::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:" + THUMB_W_PX + "px;height:" + THUMB_W_PX + "px;margin-top:2px;border:0;border-radius:50%;background:transparent}",
       ".dts-range::-moz-range-track{height:32px;background:transparent}",
-      ".dts-range::-moz-range-thumb{width:28px;height:28px;border:0;border-radius:50%;background:transparent}",
+      ".dts-range::-moz-range-thumb{width:" + THUMB_W_PX + "px;height:" + THUMB_W_PX + "px;border:0;border-radius:50%;background:transparent}",
       ".dts-range::-moz-range-progress{background:transparent}",
       ".dts-error{margin-top:6px;font-size:11px;line-height:16px;color:var(--dsw-alias-state-error-primary,#e5484d)}",
       /* ── 席按钮迷你能量条（ComposerThoughtIndicator 的竖条）── */
@@ -55,9 +57,9 @@
       /* ── HS 输入框氛围（紫描边 + 四层辉光 + 1040ms cubic-bezier(0.45,0,0.55,1)；
           辉光色 = 描边色派生；底色跟宿主聊天框自身背景，不覆盖）── */
       "[data-composer-card][data-dts-backdrop='1']{border:1px solid var(--dts-composer-border,#6041ff) !important;transition:border-color 1040ms cubic-bezier(0.45,0,0.55,1)}",
-      "[data-composer-card][data-dts-glow='1']{box-shadow:0 0 3px var(--dts-z-glow-01),0 0 4px var(--dts-z-glow-04),0 0 6.8px var(--dts-z-glow-15),0 0 12px var(--dts-z-glow-26),inset 0 0 24px rgb(96 65 255 / 3%) !important;transition:box-shadow 1040ms cubic-bezier(0.45,0,0.55,1)}",
-      /* ── 漂浮粒子层：ZCode 用 444ms 淡入淡出（highspeed-particle-layer）── */
-      ".dts-canvas--particles{opacity:0;transition:opacity 444ms cubic-bezier(0.45,0,0.55,1)}",
+      "[data-composer-card][data-dts-glow='1']{box-shadow:var(--dts-z-glow-shadow),inset 0 0 24px rgb(96 65 255 / 3%) !important;transition:box-shadow 1040ms cubic-bezier(0.45,0,0.55,1)}",
+      /* ── 漂浮粒子层：ZCode 用 444ms 淡入淡出（highspeed-particle-layer；时长与 80-particles 的拆画布延迟同源共享 PARTICLE_FADE_MS）── */
+      ".dts-canvas--particles{opacity:0;transition:opacity " + PARTICLE_FADE_MS + "ms cubic-bezier(0.45,0,0.55,1)}",
       /* ── 漂浮粒子画布：非宿主模式回退为固定定位；宿主模式见 --layer（内容之下）── */
       ".dts-canvas{position:fixed;z-index:60;pointer-events:none}",
       /* ZCode：扩散/粒子是壳内背景材质层（内容浮在上面），不是盖住内容的浮层。
@@ -105,7 +107,7 @@
       /* 详情页预览的 HS 激活：舞台容器也吃同款紫描边，给「开了 HS」的直观印象 */
       /* 预览舞台 = composer 壳 mock（hsComposerGlow）；席位 mock = 模型选框（hsSeatGlow） */
       ".dts-preview__stage[data-dts-backdrop='1']{border:1px solid var(--dts-composer-border,#6041ff);transition:border-color 1040ms cubic-bezier(0.45,0,0.55,1)}",
-      ".dts-preview__stage[data-dts-glow='1']{box-shadow:0 0 3px var(--dts-z-glow-01),0 0 4px var(--dts-z-glow-04),0 0 6.8px var(--dts-z-glow-15),0 0 12px var(--dts-z-glow-26),inset 0 0 24px rgb(96 65 255 / 3%);transition:box-shadow 1040ms cubic-bezier(0.45,0,0.55,1)}",
+      ".dts-preview__stage[data-dts-glow='1']{box-shadow:var(--dts-z-glow-shadow),inset 0 0 24px rgb(96 65 255 / 3%);transition:box-shadow 1040ms cubic-bezier(0.45,0,0.55,1)}",
     ].join("\n");
 
     /** 把样式挂进文档。加载器会把它认领为「本插件产出的 style」（HMR 卸载时一并清理）。 */

@@ -29,7 +29,7 @@
           );
         });
       } catch (error) {
-        try { console.error("[dsh-think-slider] 详情页设置卡片注册失败：", error); } catch (e) { /* 忽略 */ }
+        try { console.error("[" + PACKAGE_ID + "] 详情页设置卡片注册失败：", error); } catch (e) { /* 忽略 */ }
       }
       try {
         ctx.slots.inject(SLOT_NAME, function () {
@@ -48,7 +48,7 @@
           );
         });
       } catch (error) {
-        try { console.error("[dsh-think-slider] 插槽注册失败，控件不会出现：", error); } catch (e) { /* 忽略 */ }
+        try { console.error("[" + PACKAGE_ID + "] 插槽注册失败，控件不会出现：", error); } catch (e) { /* 忽略 */ }
       }
     }
 
@@ -62,79 +62,25 @@
     exports.apply = apply;
     exports.inject = inject;
     // 离线测试用的接缝（纯函数 + 桥 + 组件本身）。运行时无副作用。
+    // 只导出测试真正访问的键（bundle.test 走产物文本抽取，不经这里）；
+    // 其余内部符号不加——接缝清单只增不减会让真正的测试契约埋在噪音里。
     exports.__internals = {
-      CSS: CSS,
-      SLOT_NAME: SLOT_NAME,
-      ENTRY_ID: ENTRY_ID,
-      ROW_PADDING_BLOCK: ROW_PADDING_BLOCK,
-      EFFORT_ROW_LABELS: EFFORT_ROW_LABELS,
-      INLINE_CLASS: INLINE_CLASS,
       HighSpeedPanel: HighSpeedPanel,
       PluginSettingsCard: PluginSettingsCard,
-      SliderPreview: SliderPreview,
-      createMenuBridge: createMenuBridge,
       createDirectoryAccess: createDirectoryAccess,
       createCommitController: createCommitController,
-      findEffortRow: findEffortRow,
-      foreignSliderIn: foreignSliderIn,
-      findSeatEffort: findSeatEffort,
-      firstSpanText: firstSpanText,
-      levelsOf: levelsOf,
-      resolveLevels: resolveLevels,
-      modelOf: modelOf,
       effectiveEffortId: effectiveEffortId,
-      indexOfLevel: indexOfLevel,
-      isNoThoughtLevel: isNoThoughtLevel,
-      thoughtDisplay: thoughtDisplay,
       effortPresentation: effortPresentation,
-      meterBackgroundFor: meterBackgroundFor,
-      gradientCss: gradientCss,
-      applyThemeVars: applyThemeVars,
-      glowLayersFromBase: glowLayersFromBase,
-      sliderFraction: sliderFraction,
-      fillWidthCss: fillWidthCss,
-      mixRgb: mixRgb,
+      levelsOf: levelsOf,
       makePreviewLevels: makePreviewLevels,
       maxPairOf: maxPairOf,
+      meterBackgroundFor: meterBackgroundFor,
       meterPairOf: meterPairOf,
-      spaceOf: spaceOf,
-      themeVarDecls: themeVarDecls,
-      mergeThemePatch: mergeThemePatch,
-      indexFromClientX: indexFromClientX,
-      stopCenterX: stopCenterX,
-      thumbLeftCss: thumbLeftCss,
-      bubblesFor: bubblesFor,
-      EFFORT_BUBBLES: EFFORT_BUBBLES,
       playFloatingParticles: playFloatingParticles,
-      seededUnit: seededUnit,
-      PARTICLES: PARTICLES,
-      PARTICLE_COUNT: PARTICLE_COUNT,
-      PARTICLE_RADIUS: PARTICLE_RADIUS,
-      HIGHLIGHT_PARTICLE_INDICES: HIGHLIGHT_PARTICLE_INDICES,
-      interpolateParticleChannel: interpolateParticleChannel,
       readSettings: readSettings,
       resetSettings: resetSettings,
-      writeSettings: writeSettings,
-      normalizeSettings: normalizeSettings,
-      schemaDefaults: schemaDefaults,
       visualDefaults: visualDefaults,
-      PRESET_THEMES: PRESET_THEMES,
-      PRESET_ZCODE_ID: PRESET_ZCODE_ID,
-      PRESET_HS_ID: PRESET_HS_ID,
-      DEFAULT_THEME_ID: DEFAULT_THEME_ID,
-      presetTheme: presetTheme,
-      normalizeTheme: normalizeTheme,
-      flatToTheme: flatToTheme,
-      themeToFlat: themeToFlat,
-      effectiveVisual: effectiveVisual,
-      SETTINGS_SCHEMA: SETTINGS_SCHEMA,
-      SETTINGS_VERSION: SETTINGS_VERSION,
-      SETTINGS_KEY: SETTINGS_KEY,
-      SETTINGS_EVENT: SETTINGS_EVENT,
-      installStyles: installStyles,
-      LOCALE_NS: LOCALE_NS,
-      DICTS: DICTS,
-      t: t,
+      writeSettings: writeSettings,
     };
 
     return module.exports;

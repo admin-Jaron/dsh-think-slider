@@ -15,7 +15,7 @@
 
     /** 预览里可拖的那根 ZCode 滑杆（与真实菜单滑杆同一渲染函数）。vc = 草稿配置的扁平投影。 */
     function SliderPreview(props) {
-      useSettingsTick();
+      // 无自订阅：刷新源是父级（PluginSettingsCard）传入的 vc prop，父重渲染即跟随。
       var vc = props.vc;
       var countState = React.useState(5);
       var count = countState[0];
@@ -217,8 +217,7 @@
      *  三键语义：保存 = 草稿写存储；放弃 = 只丢草稿回已保存值；恢复默认 = 立即清
      *  已保存配置回出厂观感（写存储，无需再保存）。 */
     function PluginSettingsCard() {
-      useSettingsTick();
-      var saved = readSettings();
+      var saved = useSettings();
       var draftState = React.useState(null);
       var draft = draftState[0] || saved;
       var setDraft = draftState[1];
@@ -230,46 +229,50 @@
       var vc = effectiveVisual(draft);   // 草稿的扁平投影（开关 + 主题）供预览与行条件
       var th = draft.theme;
 
-      /* 开关行（原生 checkbox；结构/触发开关定义在 SETTINGS_SCHEMA，data-dts-key 供测试/审计） */
-      var makeSwitch = function (key, depth) {
-        var label = key;
-        for (var s = 0; s < SETTINGS_SCHEMA.length; s += 1) {
-          if (SETTINGS_SCHEMA[s].key === key) { label = SETTINGS_SCHEMA[s].label; break; }
-        }
+      /* checkbox 行的统一构造：结构开关、主题字段开关、反语义开关（max-follow）
+         三者只有数据来源与 patch 通道不同，形状只此一份（data-dts-key 供测试/审计）。 */
+      var checkboxRow = function (key, checked, onChange, labelText, depth) {
         return React.createElement(
           "label",
           { key: key, className: "dts-card__opt", style: depth ? { marginLeft: depth * 16 + "px" } : undefined },
           React.createElement("input", {
             type: "checkbox",
-            checked: vc[key] === true,
-            onChange: function (event) {
-              var p = {};
-              p[key] = event.currentTarget.checked === true;
-              patch(p);
-            },
+            checked: checked,
+            onChange: function (event) { onChange(event.currentTarget.checked === true); },
             "data-dts-key": key,
-          }),
-          React.createElement("span", null, t(label)),
-        );
-      };
-      /* 主题字段的开关行（checkbox 同款；data-dts-key 用主题路径） */
-      var makeThemeSwitch = function (path, section, field, labelText, depth) {
-        return React.createElement(
-          "label",
-          { key: path, className: "dts-card__opt", style: depth ? { marginLeft: depth * 16 + "px" } : undefined },
-          React.createElement("input", {
-            type: "checkbox",
-            checked: th[section][field] === true,
-            onChange: function (event) {
-              var p = {};
-              p[section] = {};
-              p[section][field] = event.currentTarget.checked === true;
-              patchTheme(p);
-            },
-            "data-dts-key": path,
           }),
           React.createElement("span", null, t(labelText)),
         );
+      };
+      /* 开关行（原生 checkbox；结构/触发开关定义在 SETTINGS_SCHEMA） */
+      var makeSwitch = function (key, depth) {
+        var label = key;
+        for (var s = 0; s < SETTINGS_SCHEMA.length; s += 1) {
+          if (SETTINGS_SCHEMA[s].key === key) { label = SETTINGS_SCHEMA[s].label; break; }
+        }
+        return checkboxRow(key, vc[key] === true, function (checked) {
+          var p = {};
+          p[key] = checked;
+          patch(p);
+        }, label, depth);
+      };
+      /* 主题字段的开关行（checkbox 同款；data-dts-key 用主题路径） */
+      var makeThemeSwitch = function (path, section, field, labelText, depth) {
+        return checkboxRow(path, th[section][field] === true, function (checked) {
+          var p = {};
+          p[section] = {};
+          p[section][field] = checked;
+          patchTheme(p);
+        }, labelText, depth);
+      };
+      /** 描边亮/暗色行（模型选框与聊天框两段共用，仅主题段与 key 前缀不同）。 */
+      var borderPairRow = function (section, field, labelText, key) {
+        return themeFieldRow(labelText, themeColorInput(th[section][field], key, function (v) {
+          var p = {};
+          p[section] = {};
+          p[section][field] = v;
+          patchTheme(p);
+        }, key), key, 1);
       };
 
       /* 主题预设：二选一起步（点击 = 整份主题载入该预设；之后仍可逐项调整） */
@@ -349,13 +352,11 @@
         }),
         "max-threshold"));
       // 渐变色对联动隐藏：默认跟随颜色区间（不出现选择器），勾了自定义才显示色对
-      colorRows.push(React.createElement("label", { className: "dts-card__opt", key: "max-follow" },
-        React.createElement("input", {
-          type: "checkbox", checked: th.maxGradient.follow === false,
-          onChange: function (event) { patchTheme({ maxGradient: { follow: event.currentTarget.checked !== true } }); },
-          "data-dts-key": "theme.maxGradient.follow",
-        }),
-        React.createElement("span", null, t("自定义渐变色对")),
+      colorRows.push(checkboxRow(
+        "theme.maxGradient.follow",
+        th.maxGradient.follow === false,
+        function (checked) { patchTheme({ maxGradient: { follow: !checked } }); },
+        "自定义渐变色对",
       ));
       if (th.maxGradient.follow === false) {
         colorRows.push(themeFieldRow(t("渐变色对"),
@@ -392,10 +393,8 @@
       seatRows.push(makeSwitch("seatTextColor"));
       seatRows.push(makeThemeSwitch("theme.seat.borderOn", "seat", "borderOn", "描边"));
       if (th.seat.borderOn !== false) {
-        seatRows.push(themeFieldRow(t("描边亮色"),
-          themeColorInput(th.seat.borderLight, "seat-border-light", function (v) { patchTheme({ seat: { borderLight: v } }); }), "seat-border-light", 1));
-        seatRows.push(themeFieldRow(t("描边暗色"),
-          themeColorInput(th.seat.borderDark, "seat-border-dark", function (v) { patchTheme({ seat: { borderDark: v } }); }), "seat-border-dark", 1));
+        seatRows.push(borderPairRow("seat", "borderLight", t("描边亮色"), "seat-border-light"));
+        seatRows.push(borderPairRow("seat", "borderDark", t("描边暗色"), "seat-border-dark"));
       }
       seatRows.push(makeThemeSwitch("theme.seat.glowOn", "seat", "glowOn", "辉光"));
 
@@ -403,10 +402,8 @@
       var composerRows = [];
       composerRows.push(makeThemeSwitch("theme.composer.borderOn", "composer", "borderOn", "描边"));
       if (th.composer.borderOn !== false) {
-        composerRows.push(themeFieldRow(t("描边亮色"),
-          themeColorInput(th.composer.borderLight, "border-light", function (v) { patchTheme({ composer: { borderLight: v } }); }), "border-light", 1));
-        composerRows.push(themeFieldRow(t("描边暗色"),
-          themeColorInput(th.composer.borderDark, "border-dark", function (v) { patchTheme({ composer: { borderDark: v } }); }), "border-dark", 1));
+        composerRows.push(borderPairRow("composer", "borderLight", t("描边亮色"), "border-light"));
+        composerRows.push(borderPairRow("composer", "borderDark", t("描边暗色"), "border-dark"));
       }
       composerRows.push(makeThemeSwitch("theme.composer.glowOn", "composer", "glowOn", "辉光"));
       composerRows.push(makeThemeSwitch("theme.composer.particlesOn", "composer", "particlesOn", "悬浮粒子"));

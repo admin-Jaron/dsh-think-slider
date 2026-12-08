@@ -12,6 +12,83 @@ import { dirname, join } from "node:path";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
+// Node 22 的 navigator.language 会把离线回退词典推到 en；钉成无语言，
+// 断言按 zh 恒等键走，不随跑测试的机器变（导入 helpers 即生效）。
+Object.defineProperty(globalThis, "navigator", { value: {}, configurable: true });
+
+/** 通用五档表（off/low/medium/high/max；bundle 的档位解析与 render 的伪 ctx 共用）。 */
+export const FIVE_LEVELS = [
+  { id: "off", name: "Off" }, { id: "low", name: "Low" }, { id: "medium", name: "Medium" },
+  { id: "high", name: "High" }, { id: "max", name: "Max" },
+];
+
+/** 够用的假 span：文本 + 属性（tagName 供「子件里的 SPAN」过滤；closest 等由用例按需覆写）。 */
+export function makeSpan(text, className) {
+  return {
+    tagName: "SPAN", nodeType: 1,
+    textContent: text, className: className ?? "", style: {}, closest: () => null,
+    attributes: new Map(),
+    getAttribute(name) { return this.attributes.has(name) ? this.attributes.get(name) : null; },
+    setAttribute(name, value) { this.attributes.set(name, String(value)); },
+    removeAttribute(name) { this.attributes.delete(name); },
+  };
+}
+
+/** 够用的假元素（bundle / interaction 两套桥测试共用）：属性、样式、子件、
+ *  按选择器给罐头答案（selectors 表；覆写 querySelectorAll 即换答案）。
+ *  contains 沿 parentNode 上溯（真实 DOM 语义）；innerHTML 赋值时解析
+ *  dts-seat__meter 标记建竖条子树（桥建 Think 容器走的正是这段）。 */
+export function makeEl(tag, selectors = {}) {
+  const node = {
+    tagName: String(tag).toUpperCase(),
+    nodeType: 1,
+    style: {},
+    children: [],
+    parentNode: null,
+    attributes: new Map(),
+    selectors,
+    getAttribute(name) { return node.attributes.has(name) ? node.attributes.get(name) : null; },
+    setAttribute(name, value) { node.attributes.set(name, String(value)); },
+    removeAttribute(name) { node.attributes.delete(name); },
+    appendChild(child) { node.children.push(child); child.parentNode = node; },
+    /** 桥用 innerHTML 建竖条容器；桩件解析这段已知标记，验证真实 DOM 里的子件结构 */
+    get innerHTML() { return node.__html ?? ""; },
+    set innerHTML(html) {
+      node.__html = String(html);
+      if (String(html).includes("dts-seat__meter")) {
+        const meter = makeEl("span", {});
+        meter.className = "dts-seat__meter";
+        meter.setAttribute("aria-hidden", "true");
+        const fill = makeEl("span", {});
+        fill.className = "dts-seat__meterFill";
+        meter.appendChild(fill);
+        node.appendChild(meter);
+      }
+    },
+    insertBefore(child, ref) {
+      const at = ref ? node.children.indexOf(ref) : -1;
+      if (at < 0) node.children.push(child);
+      else node.children.splice(at, 0, child);
+      child.parentNode = node;
+    },
+    removeChild(child) {
+      const at = node.children.indexOf(child);
+      if (at >= 0) node.children.splice(at, 1);
+      child.parentNode = null;
+    },
+    contains(x) {
+      for (let cur = x; cur; cur = cur.parentNode) if (cur === node) return true;
+      return false;
+    },
+    get firstChild() { return node.children[0] ?? null; },
+    get lastChild() { return node.children[node.children.length - 1] ?? null; },
+    // querySelector 分派到 querySelectorAll：用例覆写 querySelectorAll 时两者一致（真实 DOM 语义）
+    querySelector(sel) { return node.querySelectorAll(sel)[0] ?? null; },
+    querySelectorAll(sel) { return node.selectors[sel] ?? []; },
+  };
+  return node;
+}
+
 /** 客户端产物原文（发布面：测试跑的就是 lib/client.js 本身）。 */
 export const BUNDLE = readFileSync(join(ROOT, "lib", "client.js"), "utf8");
 
