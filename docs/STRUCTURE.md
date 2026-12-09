@@ -52,7 +52,8 @@
 │   ├── render.test.mjs           # ⑧ 真 React 渲染冒烟（react-test-renderer）
 │   ├── interaction.test.mjs      #    拖动交互（草稿预览、指针接管、独立开关）
 │   ├── commit.test.mjs           #    提交与重试的异步行为
-│   └── helpers.mjs               #    共享断言脚手架 + 产物求值加载链
+│   ├── particles.test.mjs        #    漂浮粒子（画布桩件：调色板切换、宿主隔离计数、清理）
+│   └── helpers.mjs               #    共享断言脚手架 + 产物求值加载链 + 假 DOM 桩
 ├── locale/                       # ⑨ 八语种 meta（zh/en/ja/es/fr/de/ru/pt）
 ├── icon.svg                      # ⑩ 插件图标（原创，36×36 viewBox）
 ├── docs/
@@ -86,7 +87,7 @@
   "files": ["lib/index.js", "lib/client.js", "lib/contract.js", "cordis.patch.yml", "locale",
             "icon.svg", "test", "README.md", "LICENSE"],
   "scripts": { "build": "node scripts/build.mjs",
-               "test": "node scripts/build.mjs && node test/bundle.test.mjs && node test/render.test.mjs" },
+               "test": "node scripts/build.mjs && node test/bundle.test.mjs && node test/render.test.mjs && node test/commit.test.mjs && node test/interaction.test.mjs && node test/particles.test.mjs" },
   "engines": { "node": ">=22" },
   "dsh": {
     "displayName": "<包名>",
@@ -121,7 +122,7 @@
 - `scripts/build.mjs`（零依赖）：按序拼接 → `new Function` 解析校验 → 身份标志校验 →
   写 `lib/client.js`（幂等，内容不变时报「已是最新」）。
 - **`lib/` 是生成物但随仓库提交**：DSH 本地目录安装直接读文件，不依赖构建；
-  `npm test` 先跑 build 再测产物，保证提交的产物永远不落后于 src。
+  `npm test` 先跑 build 再依次跑 bundle/render/commit/interaction/particles 五套产物测试，保证提交的产物永远不落后于 src。
 - 模块边界跟分区 banner（`/* ════ 分区名 ════ */`）对齐；跨模块只有函数提升与
   声明顺序两种引用形态，禁止任何模块求值期调用后置模块的顶层初始化。
 
@@ -170,6 +171,9 @@
 | --- | --- | --- |
 | 离线断言 | `test/bundle.test.mjs` | 包形状（清单/patch/locale/icon 齐全）+ 从 `lib/client.js` **原样求值**抽取 CSS/词典/schema/纯函数断言硬不变量 + 桩件冒烟（挂载→加高→还原→席能量条） |
 | 渲染冒烟 | `test/render.test.mjs` | 用真 React `renderToString` / `react-test-renderer.act` 真跑组件——抓渲染期 ReferenceError、hook 误用、卸载毒化（纯函数测试抓不到的那类） |
+| 交互行为 | `test/interaction.test.mjs` | 拖动草稿预览/指针接管/窗口回退/模型切换隔离（真 React 事件流） |
+| 提交管道 | `test/commit.test.mjs` | 提交控制器：超时回滚、排队最新值、模型切换互不干扰、目录退避 |
+| 粒子 | `test/particles.test.mjs` | 漂浮粒子：亮暗调色板重建、宿主隔离计数、停止清理 |
 
 - 测试跑的是**发布产物本身**（`new Function("require","window", BUNDLE)` 真求值），不是复制品。
 - 每组断言用一次全新工厂求值（模块级状态隔离，如单实例守卫、设置缓存）。
@@ -216,7 +220,7 @@
 | 层 | 动作 | 通过标准 |
 | --- | --- | --- |
 | L0 静态 | `node scripts/build.mjs`；`node --check` 两个 lib 产物；八语种 JSON 解析；patch 行名=包名 | 语法/形状全过 |
-| L1 测试 | `npm test` | 离线断言 + 渲染冒烟全绿 |
+| L1 测试 | `npm test` | 离线断言 + 渲染冒烟 + 交互/提交/粒子五套全绿 |
 | L2 安装 | DSH「插件 → 添加插件」选本地目录；结果 `application: applied` | 行出现、无警告 |
 | L3 元信息 | 插件列表与详情页核对 zh/en 标题、描述、图标；详情页回退 README 属预期 | 无诊断 |
 | L4 行为 | 打开模型菜单 → 推理等级行下出现滑杆；拖动切档、松手提交、菜单触发按钮同步 | 符合 DESIGN.md 验收 |

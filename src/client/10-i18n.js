@@ -6,7 +6,6 @@
       "默认档位": "Default",
       "恢复默认": "Reset to defaults",
       "主题预设": "Theme preset",
-      "HighSpeed": "HighSpeed",
       "模型选框": "Model selector",
       "菜单滑杆": "Menu slider",
       "请选择模型": "Select model",

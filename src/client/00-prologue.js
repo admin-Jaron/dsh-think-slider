@@ -46,4 +46,6 @@ window.__ModuleLoader__.load({
     var STOP_INSET_PX = 14;
     /** 粒子层淡入淡出时长（ZCode 444ms；20-styles 的过渡与 80-particles 的拆画布延迟同源）。 */
     var PARTICLE_FADE_MS = 444;
+    /** 氛围（描边/辉光）过渡时长（ZCode stable 态 1040ms；20-styles 里席位三态与 composer/预览共 7 处同源引用）。 */
+    var AMBIENCE_MS = 1040;
 

@@ -1,12 +1,9 @@
     /* ══════════════════════ 纯函数（可离线单测）═════════════════════ */
 
+    /** 目录未就绪时的占位快照（仅组件实际消费的两字段；store 的错误态由各自快照携带）。 */
     var EMPTY_SNAPSHOT = Object.freeze({
       current: null,
       groups: [],
-      failures: [],
-      status: "idle",
-      pending: null,
-      error: null,
     });
 
     /** 当前模型身份键（provider + "\u0000" + model；目录未就绪 = null）。

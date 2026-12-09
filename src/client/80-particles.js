@@ -57,7 +57,7 @@
       for (var i = 0; i < PARTICLE_CHANNEL_TIMES.length; i += 1) {
         if (PARTICLE_CHANNEL_TIMES[i] > progress) { nextIndex = i; break; }
       }
-      var segment = Math.max(0, Math.min(PARTICLE_CHANNEL_TIMES.length - 2, nextIndex - 1));
+      var segment = clampNumber(nextIndex - 1, 0, PARTICLE_CHANNEL_TIMES.length - 2);
       var start = PARTICLE_CHANNEL_TIMES[segment] ?? 0;
       var end = PARTICLE_CHANNEL_TIMES[segment + 1] ?? 1;
       return lerpNumber(

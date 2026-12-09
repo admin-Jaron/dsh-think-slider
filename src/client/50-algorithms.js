@@ -78,8 +78,7 @@
     /** 菜单滑杆的几何（ZCode：fill 从圆心起算 STOP_INSET_PX，行进区宽 = 100% - THUMB_W_PX；常量与 20-styles 同源）。 */
     function sliderFraction(index, count) {
       if (count <= 1) return count === 1 ? 1 : 0;
-      var safe = Math.max(0, Math.min(count - 1, index));
-      return safe / (count - 1);
+      return clampNumber(index, 0, count - 1) / (count - 1);
     }
 
     function fillWidthCss(fraction) {
@@ -94,7 +93,7 @@
     function indexFromClientX(rect, clientX, count) {
       var trackWidth = rect.width - THUMB_W_PX;
       if (!(trackWidth > 0)) return -1;
-      return Math.max(0, Math.min(count - 1, Math.round(((clientX - rect.left - STOP_INSET_PX) / trackWidth) * (count - 1))));
+      return clampNumber(Math.round(((clientX - rect.left - STOP_INSET_PX) / trackWidth) * (count - 1)), 0, count - 1);
     }
 
     /** 某档位圆心的页面 x（悬停命中判定：圆心 ±10px）。 */
@@ -220,24 +219,11 @@
       return "linear-gradient(" + interp + ", " + from + " 0%, " + to + " 100%)";
     }
 
-    /** 辉光四层（1/4/15/26%）从基础色派生（ZCode 层级表）。 */
-    function glowLayersFromBase(base) {
-      return {
-        "01": rgbaFrom(base, 1),
-        "04": rgbaFrom(base, 4),
-        "15": rgbaFrom(base, 15),
-        "26": rgbaFrom(base, 26),
-      };
-    }
-
     /** 主题 → CSS 变量声明体（不带选择器）：会话（applyThemeVars）与详情页预览（previewVarsCss）
      *  共用的单一事实源——两处只差选择器前缀，改这里即可全局生效。
-     *  亮块含全套（采样色/渐变串）；暗块只含随亮暗切换的 token（辉光四层由描边色派生，底色跟宿主）。 */
+     *  亮块含全套（采样色/渐变串）；暗块只含随亮暗切换的 token；四层辉光不再经变量下发——
+     *  20-styles 在使用元素上以 color-mix 从 --dts-*-border 现场派生，这里只负责覆写描边色。 */
     function themeVarDecls(vc) {
-      var light = glowLayersFromBase(vc.composerBorderLight);
-      var dark = glowLayersFromBase(vc.composerBorderDark);
-      var seatLight = glowLayersFromBase(vc.seatBorderLight);
-      var seatDark = glowLayersFromBase(vc.seatBorderDark);
       var space = spaceOf(vc.effortSpace);
       var maxPair = maxPairOf(vc);
       return {
@@ -245,43 +231,26 @@
           "--dts-success:" + vc.effortFrom + ";" +
           "--dts-blue:" + vc.effortTo + ";" +
           "--dts-max-grad:" + gradientCss(maxPair.to, maxPair.from, space, "270deg") + ";" +
-          "--dts-z-glow-01:" + light["01"] + ";" +
-          "--dts-z-glow-04:" + light["04"] + ";" +
-          "--dts-z-glow-15:" + light["15"] + ";" +
-          "--dts-z-glow-26:" + light["26"] + ";" +
           "--dts-seat-border:" + vc.seatBorderLight + ";" +
-          "--dts-seat-glow-01:" + seatLight["01"] + ";" +
-          "--dts-seat-glow-04:" + seatLight["04"] + ";" +
-          "--dts-seat-glow-15:" + seatLight["15"] + ";" +
-          "--dts-seat-glow-26:" + seatLight["26"] + ";" +
           "--dts-composer-border:" + vc.composerBorderLight + ";",
         dark:
-          "--dts-z-glow-01:" + dark["01"] + ";" +
-          "--dts-z-glow-04:" + dark["04"] + ";" +
-          "--dts-z-glow-15:" + dark["15"] + ";" +
-          "--dts-z-glow-26:" + dark["26"] + ";" +
           "--dts-seat-border:" + vc.seatBorderDark + ";" +
-          "--dts-seat-glow-01:" + seatDark["01"] + ";" +
-          "--dts-seat-glow-04:" + seatDark["04"] + ";" +
-          "--dts-seat-glow-15:" + seatDark["15"] + ";" +
-          "--dts-seat-glow-26:" + seatDark["26"] + ";" +
           "--dts-composer-border:" + vc.composerBorderDark + ";",
       };
     }
 
     /** 样式变量覆盖层：扁平配置 → CSS 变量；原地更新 textContent（HMR 教训）。
      *  亮 :root + 暗 body[data-ds-dark-theme]；变量清单见 themeVarDecls。 */
-    function applyThemeVars(vc, doc) {
+    function applyThemeVars(vc) {
       if (typeof document === "undefined" || !document) return;
-      var d = doc || document;
       var decls = themeVarDecls(vc);
       var css = ":root{" + decls.light + "}" +
         "body[data-ds-dark-theme]{" + decls.dark + "}";
-      var style = d.getElementById("dts-theme-vars");
+      var style = document.getElementById("dts-theme-vars");
       if (!style) {
-        style = d.createElement("style");
+        style = document.createElement("style");
         style.id = "dts-theme-vars";
-        (d.head || d.documentElement).appendChild(style);
+        (document.head || document.documentElement).appendChild(style);
       }
       if (style.textContent !== css) style.textContent = css;
     }

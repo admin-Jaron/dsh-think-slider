@@ -12,7 +12,7 @@
         if (!root || typeof root.style === "undefined" || typeof ResizeObserver === "undefined") return undefined;
         var apply = function () {
           var w = root.getBoundingClientRect().width;
-          if (w > 0) root.style.setProperty("--dts-bubble-norm", String(Math.max(0.4, Math.min(3, w / BUBBLE_NORM_REF_WIDTH))));
+          if (w > 0) root.style.setProperty("--dts-bubble-norm", String(clampNumber(w / BUBBLE_NORM_REF_WIDTH, 0.4, 3)));
         };
         apply();
         var ro = new ResizeObserver(apply);
@@ -21,16 +21,18 @@
       }, [ref]);
     }
 
+    /** 设置快照订阅（模块级函数：引用恒稳定，uSES 的 subscribe 契约天然满足）。 */
+    function subscribeSettings(listener) {
+      if (typeof window === "undefined" || typeof window.addEventListener !== "function") return function () {};
+      window.addEventListener(SETTINGS_EVENT, listener);
+      return function () { window.removeEventListener(SETTINGS_EVENT, listener); };
+    }
+
     /** 设置快照订阅（localStorage + CustomEvent 的读侧）。与目录快照同走
      *  useSyncExternalStore（同一类外部状态一种范式）：settingsCache 保证同一份
      *  设置恒返回同一引用（getSnapshot 契约天然满足），写入即广播换引用 → 重渲染。 */
     function useSettings() {
-      var subscribe = React.useCallback(function (listener) {
-        if (typeof window === "undefined" || typeof window.addEventListener !== "function") return function () {};
-        window.addEventListener(SETTINGS_EVENT, listener);
-        return function () { window.removeEventListener(SETTINGS_EVENT, listener); };
-      }, []);
-      return React.useSyncExternalStore(subscribe, readSettings, readSettings);
+      return React.useSyncExternalStore(subscribeSettings, readSettings, readSettings);
     }
 
     /** 漂浮粒子的统一启停（会话与详情页预览共用）：开关变化或 restartKey 变化

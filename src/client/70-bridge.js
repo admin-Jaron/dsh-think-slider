@@ -1,5 +1,13 @@
     /* ════════ 官方菜单那一行的 DOM 桥（只动那一行；fail-open；共存让位）════════ */
 
+    /** 「元素还在文档里」的统一谓词：isConnected 优先（穿 shadow DOM），
+     *  无 isConnected 的环境（测试桩）回退 documentElement.contains。 */
+    function stillInDoc(doc, el) {
+      if (!el) return false;
+      if (el.isConnected !== undefined) return el.isConnected === true;
+      try { return !!(doc && doc.documentElement && doc.documentElement.contains(el)); } catch (error) { return false; }
+    }
+
     /** 档位名空白归一（官方渲染可能在名里加空格，按归一后文字认）。 */
     function compactText(value) {
       return typeof value === "string" ? value.replace(/\s+/g, "") : "";
@@ -65,11 +73,20 @@
     }
 
     /** 在自己所属的 composer 里找「打开的那颗席」对应的菜单，再找推理等级那一行。
-     *  菜单里有行却一条不认识 → warnRowAnchorLost 提醒一次（绝不静默）。 */
-    function findEffortRow(doc, composer) {
+     *  菜单里有行却一条不认识 → warnRowAnchorLost 提醒一次（绝不静默）。
+     *  knownSeat = 桥缓存的席按钮（syncSeatMeter 建立时捕获）：命中时以一次
+     *  getAttribute 判定菜单开关，免去 composer 全子树查询（菜单关闭的稳态下
+     *  MO 每帧都进这里，全子树遍历是纯常驻开销）。 */
+    function findEffortRow(doc, composer, knownSeat) {
       if (!doc || !composer || typeof composer.querySelectorAll !== "function") return null;
-      // 子树查询的第一个展开席就是本会话的席（全文档查再 contains 过滤等价但慢）
-      var seat = composer.querySelector('button[aria-haspopup="menu"][aria-expanded="true"]');
+      var seat;
+      if (knownSeat) {
+        if (knownSeat.getAttribute("aria-expanded") !== "true") return null;
+        seat = knownSeat;
+      } else {
+        // 子树查询的第一个展开席就是本会话的席（全文档查再 contains 过滤等价但慢）
+        seat = composer.querySelector('button[aria-haspopup="menu"][aria-expanded="true"]');
+      }
       if (seat === null) return null;
 
       var menuId = typeof seat.getAttribute === "function" ? seat.getAttribute("aria-controls") : null;
@@ -129,6 +146,7 @@
 
       var current = null;
       var seatMeter = null;   // 模型选框里的 Think 样式容器（竖条 + 文字/描边宿主引用）
+      var seatBtn = null;     // 席按钮缓存（findEffortRow 的快路径；失联即回子树查询）
       var lastSeatData = null;
       var draftTexts = { row: null, seat: null };
       var composerFlagHosts = {}; // data 属性 → 上次挂过的 composer 壳（换壳时摘旧挂新）
@@ -195,11 +213,13 @@
         } catch (error) { /* 找不到文字就保留官方显示 */ }
       }
       /** 席位档位名的草稿预览/还原：优先用已挂竖条的 textEl（免重扫），
-       *  竖条没挂（开关全关）才退回全子树查找。空值 = 还原官方文字。 */
-      function syncSeatLabel(override) {
+       *  竖条没挂（开关全关）才退回全子树查找。空值 = 还原官方文字。
+       *  composer 可由调用方传入（scan/setSeatThink 已算过，免重走祖先链）。 */
+      function syncSeatLabel(override, composer) {
         if (disposed) return;
         if (typeof override === "string" && override !== "") {
-          var el = seatMeter !== null && seatMeter.textEl ? seatMeter.textEl : findSeatEffort(doc, composerOf(), seatLabels());
+          var host = composer !== undefined ? composer : composerOf();
+          var el = seatMeter !== null && seatMeter.textEl ? seatMeter.textEl : findSeatEffort(doc, host, seatLabels());
           if (el !== null) writeDraftText("seat", el, override);
         } else {
           restoreDraftText("seat");
@@ -232,6 +252,15 @@
       var SEAT_GLOW_ATTR = "data-dts-seat";
       var SEAT_GLOW2_ATTR = "data-dts-seat-glow";
 
+      /** 下发字段的统一防护：值没变不写（scan 每帧重进，免付 CSSOM 解析与 attribute 失效检查）。 */
+      function setStyleIfChanged(style, prop, value) {
+        if (style[prop] !== value) style[prop] = value;
+      }
+      function setAttrIfChanged(el, attr, on) {
+        if (on) { if (el.getAttribute(attr) !== "1") el.setAttribute(attr, "1"); }
+        else if (el.getAttribute(attr) !== null) el.removeAttribute(attr);
+      }
+
       function releaseSeatMeter() {
         if (seatMeter === null) return;
         try {
@@ -246,6 +275,7 @@
           if (seatMeter.el && seatMeter.el.parentNode) seatMeter.el.parentNode.removeChild(seatMeter.el);
         } catch (error) { /* 元素可能已被官方卸载 */ }
         seatMeter = null;
+        seatBtn = null;
       }
 
       function syncSeatMeter(data, composer) {
@@ -256,10 +286,7 @@
           return;
         }
         // 官方重渲染会换节点：我们的容器/宿主不在文档里就整个重建
-        if (
-          seatMeter !== null &&
-          (!seatMeter.el || !seatMeter.el.parentNode || !doc.documentElement.contains(seatMeter.el))
-        ) {
+        if (seatMeter !== null && !stillInDoc(doc, seatMeter.el)) {
           releaseSeatMeter();
         }
         if (seatMeter === null) {
@@ -280,6 +307,7 @@
               textEl: textEl,
               button: button,
             };
+            seatBtn = button;   // 席按钮缓存：findEffortRow 的快路径用
           } catch (error) {
             return;
           }
@@ -289,29 +317,23 @@
         var fill = meterEl && meterEl.firstChild ? meterEl.firstChild : null;
         // 竖条与文字换色互相独立：只开文字换色时竖条整体隐藏（元素保留，切回开关零重建）
         if (seatMeter.el && seatMeter.el.style) {
-          var wantMeterDisplay = data.meter === false ? "none" : "";
-          if (seatMeter.el.style.display !== wantMeterDisplay) seatMeter.el.style.display = wantMeterDisplay;
+          setStyleIfChanged(seatMeter.el.style, "display", data.meter === false ? "none" : "");
         }
         if (fill && fill.style) {
-          // 与本函数 display/color 的防护同一模式：值没变不写（scan 每帧重进，免付 CSSOM 解析）
-          var wantHeight = Math.max(0, Math.min(100, data.pct)) + "%";
-          if (fill.style.height !== wantHeight) fill.style.height = wantHeight;
+          // 高度/颜色都走「值没变不写」（scan 每帧重进，免付 CSSOM 解析）
+          setStyleIfChanged(fill.style, "height", clampNumber(data.pct, 0, 100) + "%");
           // 颜色 = 颜色区间在当前档位的采样色（随拖动实时变）
-          var wantBackground = typeof data.color === "string" ? data.color : "";
-          if (fill.style.background !== wantBackground) fill.style.background = wantBackground;
+          setStyleIfChanged(fill.style, "background", typeof data.color === "string" ? data.color : "");
         }
         if (seatMeter.textEl && seatMeter.textEl.style) {
           // 文字颜色 = 颜色区间采样实色（未填充档为空 = 官方色）。
           // 别把竖条背景（color 字段，MAX 时是渐变串）写进 color：CSS 不认，整条失效。
-          var wantTextColor = typeof data.textColor === "string" ? data.textColor : "";
-          if (seatMeter.textEl.style.color !== wantTextColor) seatMeter.textEl.style.color = wantTextColor;
+          setStyleIfChanged(seatMeter.textEl.style, "color", typeof data.textColor === "string" ? data.textColor : "");
         }
         // 描边/辉光挂在模型选框按钮上（两件事两个属性，样式全在 CSS）
         if (seatMeter.button) {
-          if (data.seatBorder === true) seatMeter.button.setAttribute(SEAT_GLOW_ATTR, "1");
-          else seatMeter.button.removeAttribute(SEAT_GLOW_ATTR);
-          if (data.seatGlow === true) seatMeter.button.setAttribute(SEAT_GLOW2_ATTR, "1");
-          else seatMeter.button.removeAttribute(SEAT_GLOW2_ATTR);
+          setAttrIfChanged(seatMeter.button, SEAT_GLOW_ATTR, data.seatBorder === true);
+          setAttrIfChanged(seatMeter.button, SEAT_GLOW2_ATTR, data.seatGlow === true);
         }
       }
 
@@ -324,20 +346,20 @@
           // 只按组件给的 lastSeatData 重新同步（官方重渲染换节点时在这里重建，
           // 席位档位名的草稿预览也随重建的 textEl 重新落上）。
           try { syncSeatMeter(lastSeatData, composer); } catch (seatError) { /* fail-open */ }
-          try { syncSeatLabel(lastSeatData && lastSeatData.labelOverride); } catch (seatError) { /* fail-open */ }
+          try { syncSeatLabel(lastSeatData && lastSeatData.labelOverride, composer); } catch (seatError) { /* fail-open */ }
           if (active() !== true) { detach(); return; }
 
           // 稳态快路径：容器已挂、行仍在文档里且未换节点（官方重渲染换节点后旧行
-          // isConnected 变 false）、无外来滑条进驻 → 跳过 findEffortRow 的子树扫描。
+          // 脱离文档）、无外来滑条进驻 → 跳过 findEffortRow 的子树扫描。
           // 全 body MutationObserver 在宿主流式渲染期间每帧都进这里，省下的是常驻开销。
           if (
             current !== null &&
-            current.row.isConnected === true &&
+            stillInDoc(doc, current.row) &&
             current.row.contains(current.container) &&
             !foreignSliderIn(current.row)
           ) return;
 
-          var row = findEffortRow(doc, composer);
+          var row = findEffortRow(doc, composer, seatBtn !== null && seatBtn.isConnected === true ? seatBtn : null);
           if (row === null) { detach(); return; }
           if (foreignSliderIn(row)) { detach(); return; }
           if (current !== null && current.row === row && row.contains(current.container)) return;
@@ -413,8 +435,9 @@
         clearDraftText: clearDraftText,
         setSeatThink: function (data) {
           lastSeatData = data;
-          try { syncSeatMeter(data); } catch (error) { /* fail-open */ }
-          try { syncSeatLabel(data && data.labelOverride); } catch (error) { /* fail-open */ }
+          var composer = composerOf();
+          try { syncSeatMeter(data, composer); } catch (error) { /* fail-open */ }
+          try { syncSeatLabel(data && data.labelOverride, composer); } catch (error) { /* fail-open */ }
         },
         setComposerBackdrop: function (on) { setComposerFlag("data-dts-backdrop", on); },
         setComposerGlow: function (on) { setComposerFlag("data-dts-glow", on); },

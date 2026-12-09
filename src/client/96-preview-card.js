@@ -7,7 +7,7 @@
      *  模型没给 defaultEffort 时的「用模型默认推理」项，非自建档）——示例里不放它。 */
     var PREVIEW_LEVEL_NAMES = ["Low", "Medium", "High", "Max", "Ultra", "Extreme"];
     function makePreviewLevels(count) {
-      var total = Math.max(1, Math.min(6, count));
+      var total = clampNumber(count, 1, 6);
       var out = [{ id: "off", name: "Off" }];
       for (var i = 0; i < total; i += 1) out.push({ id: "lvl" + (i + 1), name: PREVIEW_LEVEL_NAMES[i] || ("L" + (i + 1)) });
       return out;
@@ -20,7 +20,7 @@
       var countState = React.useState(5);
       var count = countState[0];
       var setShape = function (n) {
-        var next = Math.max(1, Math.min(6, n));
+        var next = clampNumber(n, 1, 6);
         countState[1](next);
         indexState[1](next);   // 顶格：气泡（MAX 限定）与阈值渐变一眼可见
       };
@@ -180,13 +180,17 @@
     }
 
     /* ── 卡片控件助手 ── */
+    /** 子项缩进（depth 层 × 16px；全部行构造器共用同一刻度）。 */
+    function indentStyle(depth) {
+      return depth ? { marginLeft: depth * 16 + "px" } : undefined;
+    }
     function themeSectionTitle(text) {
       return React.createElement("div", { className: "dts-card__sectionTitle" }, text);
     }
     function themeFieldRow(label, control, key, depth) {
       return React.createElement("label", {
         className: "dts-card__field", key: key,
-        style: depth ? { marginLeft: depth * 16 + "px" } : undefined,
+        style: indentStyle(depth),
       },
       React.createElement("span", null, label), control);
     }
@@ -194,7 +198,7 @@
     function themeSliderRow(labelText, valueText, input, key, depth) {
       return React.createElement("div", {
         className: "dts-card__rowCol", key: key,
-        style: depth ? { marginLeft: depth * 16 + "px" } : undefined,
+        style: indentStyle(depth),
       },
       React.createElement(
         "div",
@@ -221,7 +225,9 @@
       var draftState = React.useState(null);
       var draft = draftState[0] || saved;
       var setDraft = draftState[1];
-      var dirty = draftState[0] !== null && JSON.stringify(draft) !== JSON.stringify(saved);
+      // saved 侧序列化按引用缓存（settingsCache 保证同一设置同一引用）：编辑草稿期间每个 input tick 只序列化 draft 一份
+      var savedJson = React.useMemo(function () { return JSON.stringify(saved); }, [saved]);
+      var dirty = draftState[0] !== null && JSON.stringify(draft) !== savedJson;
       var patch = function (p) { setDraft(Object.assign({}, draft, p)); };
       var patchTheme = function (p) {
         setDraft(Object.assign({}, draft, { theme: mergeThemePatch(draft.theme, p) }));
@@ -234,7 +240,7 @@
       var checkboxRow = function (key, checked, onChange, labelText, depth) {
         return React.createElement(
           "label",
-          { key: key, className: "dts-card__opt", style: depth ? { marginLeft: depth * 16 + "px" } : undefined },
+          { key: key, className: "dts-card__opt", style: indentStyle(depth) },
           React.createElement("input", {
             type: "checkbox",
             checked: checked,

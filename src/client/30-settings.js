@@ -61,6 +61,10 @@
     function cloneTheme(theme) { return JSON.parse(JSON.stringify(theme)); }
     function defaultTheme() { return presetTheme(DEFAULT_THEME_ID); }
 
+    /* 扁平视觉键全集：从 themeToFlat 派生（模块末尾赋值，运行时消费安全）——
+       flatToTheme 的 v2 数据判定与 themeToFlat 的投影共享同一清单。 */
+    var VISUAL_KEYS = Object.keys(themeToFlat(presetTheme(DEFAULT_THEME_ID)));
+
     /* 结构开关（组件存在性）；视觉参数全部走 theme 字段（主题模型；纯配置插件，无自动切换） */
     var SETTINGS_SCHEMA = [
       { key: "seatThink", kind: "switch", group: "模型选框", label: "能量竖条", default: true },
@@ -102,7 +106,7 @@
       }
       var mg = raw.maxGradient && typeof raw.maxGradient === "object" ? raw.maxGradient : null;
       if (mg !== null) {
-        if (typeof mg.threshold === "number") theme.maxGradient.threshold = Math.max(0, Math.min(100, mg.threshold));
+        if (typeof mg.threshold === "number") theme.maxGradient.threshold = clampNumber(mg.threshold, 0, 100);
         if (typeof mg.follow === "boolean") theme.maxGradient.follow = mg.follow;
         if (isValidHex(mg.from)) theme.maxGradient.from = mg.from;
         if (isValidHex(mg.to)) theme.maxGradient.to = mg.to;
@@ -111,7 +115,7 @@
       if (b !== null) {
         if (typeof b.count === "number") theme.bubbles.count = clampNumber(Math.round(b.count), BUBBLE_COUNT_MIN, BUBBLE_COUNT_MAX);
         if (typeof b.speed === "number") theme.bubbles.speed = clampNumber(b.speed, BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX);
-        if (typeof b.threshold === "number") theme.bubbles.threshold = Math.max(0, Math.min(100, b.threshold));
+        if (typeof b.threshold === "number") theme.bubbles.threshold = clampNumber(b.threshold, 0, 100);
       }
       var m = raw.meter && typeof raw.meter === "object" ? raw.meter : null;
       if (m !== null) {
@@ -149,18 +153,14 @@
     }
 
     /* v2 扁平视觉键 → 主题字段（一次性迁移；LEGACY_KEY_MAP 兼容 v1 键名）。
-     *  任一视觉键在场即视为 v2 数据；值原样搬运，normalizeTheme 负责校验收口。 */
+     *  任一视觉键在场即视为 v2 数据；值原样搬运，normalizeTheme 负责校验收口。
+     *  键全集 = VISUAL_KEYS（themeToFlat 的键集派生，单一事实源，不与投影手抄两份）。 */
     function flatToTheme(raw) {
       if (!raw || typeof raw !== "object") return null;
       var pick = function (key) { return pickWithLegacy(raw, key); };
-      var visualKeys = ["effortFrom", "effortTo", "effortSpace", "sliderGradientThreshold", "sliderGradientFollow",
-        "sliderGradientFrom", "sliderGradientTo", "sliderBubbleCount", "sliderBubbleSpeed", "sliderBubbleThreshold",
-        "seatMeterMode", "seatMeterFrom", "seatMeterTo", "seatBorderOn", "seatBorderLight", "seatBorderDark", "seatGlowOn",
-        "composerBorderOn", "composerBorderLight", "composerBorderDark", "composerGlowOn",
-        "composerParticlesOn", "composerParticlesLight", "composerParticlesDark"];
       var found = false;
-      for (var i = 0; i < visualKeys.length; i += 1) {
-        if (pick(visualKeys[i]) !== undefined) { found = true; break; }
+      for (var i = 0; i < VISUAL_KEYS.length; i += 1) {
+        if (pick(VISUAL_KEYS[i]) !== undefined) { found = true; break; }
       }
       if (!found) return null;
       return {
@@ -234,11 +234,13 @@
     var EFFECTIVE_MEMO = new WeakMap();
     function effectiveVisual(settings) {
       var key = settings && typeof settings === "object" ? settings : null;
-      var memo = key !== null ? EFFECTIVE_MEMO.get(key) : null;
-      if (memo && memo.out) return memo.out;
+      if (key !== null) {
+        var memo = EFFECTIVE_MEMO.get(key);
+        if (memo) return memo;
+      }
       var theme = settings && settings.theme ? settings.theme : defaultTheme();
       var out = Object.assign({}, switchView(settings), themeToFlat(theme));
-      if (key !== null) EFFECTIVE_MEMO.set(key, { out: out });
+      if (key !== null) EFFECTIVE_MEMO.set(key, out);
       return out;
     }
 

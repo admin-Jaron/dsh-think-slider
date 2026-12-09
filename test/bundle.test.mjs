@@ -97,7 +97,7 @@ section("包形状");
   // 结构性守卫：客户端半边绝不挂宿主事件监听（ctx.on）——消息注入整条路不存在
   check("bundle: 不挂宿主事件（无 ctx.on）", !BUNDLE.includes("ctx.on("));
   check("bundle: 拖拽自接管指针（preventDefault + setPointerCapture；原生 range 在官方菜单行里拖不动）",
-    BUNDLE.includes("setPointerCapture") && BUNDLE.includes("interpolateParticleChannel"));
+    BUNDLE.includes("setPointerCapture") && BUNDLE.includes("preventDefault"));
   check("bundle: 拖拽中本地草稿跟手、松手才提交（草稿经 effortPresentation 收口为显示意图）",
     BUNDLE.includes("draggingRef.current = true") && BUNDLE.includes("draggingRef.current = false") &&
     BUNDLE.includes("draftLevel ? draftLevel.id : null"));
@@ -142,14 +142,16 @@ function extractFunction(text, name) {
   throw new Error(`${name} 的函数体没有闭合`);
 }
 
+/* 词典源段（i18n 抽取的三处消费共用同一切片锚点，锚点字符串只此一份）。 */
+const DICT_SRC = BUNDLE.slice(BUNDLE.indexOf("var LOCALE_NS = "), BUNDLE.indexOf("function t(key, params)"));
+
 const constantNames = [
   "NO_THOUGHT_LEVEL_VALUES", "EFFORT_BUBBLES",
-  "INLINE_CLASS",
   "PARTICLE_COUNT", "PARTICLE_SPRITE_SIZE", "PARTICLE_RADIUS",
   "HIGHLIGHT_PARTICLE_RADIUS", "HIGHLIGHT_PARTICLE_BLUR",
   "HIGHLIGHT_PARTICLE_INDICES", "PARTICLE_CHANNEL_TIMES",
   // 跨 JS/CSS 共享常量（00-prologue；CSS 拼接与几何/钳制计算引用）
-  "THUMB_W_PX", "STOP_INSET_PX", "PARTICLE_FADE_MS",
+  "THUMB_W_PX", "STOP_INSET_PX", "PARTICLE_FADE_MS", "AMBIENCE_MS",
   // 气泡可配域（50-algorithms；normalizeTheme 与 bubblesFor 共用）
   "BUBBLE_COUNT_MIN", "BUBBLE_COUNT_MAX", "BUBBLE_SPEED_MIN", "BUBBLE_SPEED_MAX",
 ];
@@ -257,8 +259,6 @@ section("档位解析");
     lib.resolveLevels([], "p1\u0000m1", { key: "p1\u0000m1", levels }) === levels);
   check("模型真换了不复用旧缓存", lib.resolveLevels([], "p9\u0000m9", { key: "p1\u0000m1", levels }).length === 0);
 }
-
-/* ───────────────── 7. 扩散波数学（ZCode 原样）───────────────── */
 
 /* ───────────────── 8. 漂浮粒子（固定种子）───────────────── */
 
@@ -392,10 +392,16 @@ section("CSS");
   const start = BUNDLE.indexOf("var CSS = [");
   const end = BUNDLE.indexOf('].join("\\n");', start);
   // CSS 数组引用 00-prologue 的共享常量拼接（与几何/淡出时长同源）——eval 前注入声明
-  const cssConsts = ["STOP_INSET_PX", "THUMB_W_PX", "PARTICLE_FADE_MS"]
+  const cssConsts = ["STOP_INSET_PX", "THUMB_W_PX", "PARTICLE_FADE_MS", "AMBIENCE_MS"]
     .map((n) => `var ${n} = ${JSON.stringify(C[n])};`).join("\n");
   const css = Function(`"use strict";\n${cssConsts}\nreturn ${BUNDLE.slice(start + "var CSS = ".length, end + '].join("\\n")'.length)};`)();
   check("CSS 求值成功且无拼接残留", typeof css === "string" && css.length > 3000 && !css.includes('" +'));
+  check("辉光组合变量在使用元素计算，跟随暗色和预览局部颜色",
+    !/:root\{[^}]*--dts-(?:z|seat)-glow-shadow:/.test(css) &&
+    css.includes(".dts-preview__seat[data-dts-seat-glow='1'],button[data-dts-seat-glow='1']{--dts-seat-glow-shadow:") &&
+    css.includes("[data-composer-card][data-dts-glow='1'],.dts-preview__stage[data-dts-glow='1']{--dts-z-glow-shadow:"));
+  check("聊天框内层辉光也跟随当前描边色",
+    (css.match(/inset 0 0 24px color-mix\(in srgb,var\(--dts-composer-border,#6041ff\) 3%,transparent\)/g) || []).length === 2);
   // 孤儿 ( ) { } 不会报错,只会让声明乃至后续规则静默失效——竖条 transition 就这样
   // 带着多余右括号连发两版,肉眼与断言都没抓到。逐条规则机器校验,杜绝再犯。
   {
@@ -433,9 +439,10 @@ section("CSS");
     css.includes("button[data-dts-seat='1']:not([data-dts-seat-glow='1']){box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff)") &&
     css.includes("button[data-dts-seat-glow='1']:not([data-dts-seat='1']){box-shadow:var(--dts-seat-glow-shadow)") &&
     css.includes("button[data-dts-seat='1'][data-dts-seat-glow='1']{box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff),var(--dts-seat-glow-shadow)") &&
-    css.includes("--dts-seat-glow-shadow:0 0 3px var(--dts-seat-glow-01),0 0 4px var(--dts-seat-glow-04),0 0 6.8px var(--dts-seat-glow-15),0 0 12px var(--dts-seat-glow-26)") &&
-    css.includes("--dts-z-glow-shadow:0 0 3px var(--dts-z-glow-01),0 0 4px var(--dts-z-glow-04),0 0 6.8px var(--dts-z-glow-15),0 0 12px var(--dts-z-glow-26)") &&
-    css.includes("transition:box-shadow 1040ms ease"));
+    css.includes("--dts-seat-glow-shadow:0 0 3px color-mix(in srgb,var(--dts-seat-border,#6041ff) 1%,transparent),0 0 4px color-mix(in srgb,var(--dts-seat-border,#6041ff) 4%,transparent),0 0 6.8px color-mix(in srgb,var(--dts-seat-border,#6041ff) 15%,transparent),0 0 12px color-mix(in srgb,var(--dts-seat-border,#6041ff) 26%,transparent)") &&
+    css.includes("--dts-z-glow-shadow:0 0 3px color-mix(in srgb,var(--dts-composer-border,#6041ff) 1%,transparent),0 0 4px color-mix(in srgb,var(--dts-composer-border,#6041ff) 4%,transparent),0 0 6.8px color-mix(in srgb,var(--dts-composer-border,#6041ff) 15%,transparent),0 0 12px color-mix(in srgb,var(--dts-composer-border,#6041ff) 26%,transparent)") &&
+    !css.includes("--dts-z-glow-01:") && !css.includes("--dts-seat-glow-01:") &&
+    css.includes("transition:box-shadow " + C.AMBIENCE_MS + "ms ease"));
   check("亮/暗两套描边 token（#6041ff / #b392ff）；死变量 --dts-z-border / --dts-accent 已清除",
     css.includes("--dts-composer-border:#6041ff") && css.includes("--dts-seat-border:#b392ff") &&
     !css.includes("--dts-z-border") && !css.includes("--dts-accent"));
@@ -444,8 +451,8 @@ section("CSS");
     css.includes(".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success)") &&
     !css.includes(".dts-seat__meterFill[data-max") &&
     BUNDLE.includes("background: meterBackgroundFor(vc, display.meterPct >= vc.sliderGradientThreshold, display.fraction, meterPair)") &&
-    BUNDLE.includes('var wantBackground = typeof data.color === "string" ? data.color : "";') &&
-    BUNDLE.includes("if (fill.style.background !== wantBackground) fill.style.background = wantBackground;"));
+    BUNDLE.includes('setStyleIfChanged(fill.style, "background", typeof data.color === "string" ? data.color : "");') &&
+    BUNDLE.includes('setStyleIfChanged(fill.style, "height", clampNumber(data.pct, 0, 100) + "%");'));
   check("胶囊填充色同步颜色区间（用户设计）：非(MAX+渐变) = 采样纯色，思考档线性尺（与文字同源）",
     BUNDLE.includes("background: filled ? mixRgb(colorT, effortPair.from, effortPair.to) : undefined") &&
     BUNDLE.includes("var colorT = thought.fraction;") &&
@@ -453,7 +460,7 @@ section("CSS");
     (css.match(/background-color 200ms ease-out/g) ?? []).length >= 2);   // 滑杆 fill + 竖条 fill
   check("档位名文字换色：textColor 采样实色单独下发（独立开关 seatTextColor；渐变串绝不进 color）",
     BUNDLE.includes("textColor: mixRgb(display.fraction, vc.effortFrom, vc.effortTo)") &&
-    BUNDLE.includes('var wantTextColor = typeof data.textColor === "string" ? data.textColor : ""') &&
+    BUNDLE.includes('setStyleIfChanged(seatMeter.textEl.style, "color", typeof data.textColor === "string" ? data.textColor : "");') &&
     !BUNDLE.includes("tStyle.color = data.color"));
   check("会话切换（DSH 原地换 sessionId 不重挂组件）：目录按 sid 重建、三条视效与兜底档位都跟 sid/主实例走",
     BUNDLE.includes("return ctx && sessionId !== null ? createDirectoryAccess(ctx, sessionId, timers) : null;") &&
@@ -493,9 +500,7 @@ section("CSS");
 
 section("i18n 词典");
 {
-  const dictEnd = BUNDLE.indexOf("function t(key, params)");
-  const start = BUNDLE.indexOf("var LOCALE_NS = ");
-  const { LOCALE_NS, DICTS } = Function(`"use strict";\n${BUNDLE.slice(start, dictEnd)}\nreturn { LOCALE_NS, DICTS };`)();
+  const { LOCALE_NS, DICTS } = Function(`"use strict";\n${DICT_SRC}\nreturn { LOCALE_NS, DICTS };`)();
   check("命名空间常量化", LOCALE_NS === "dsh-think-slider");
   const codes = Object.keys(DICTS);
   check("8 语种齐全且与官方对齐", codes.length === 8 && ["zh", "en", "ja", "es", "fr", "de", "ru", "pt"].every((c) => codes.includes(c)));
@@ -509,9 +514,7 @@ section("i18n 词典");
     ["ja", "es", "fr", "de", "ru", "pt"].every((c) => DICTS[c]["菜单滑杆"] !== "菜单滑杆" && DICTS[c]["思考档位"] !== "思考档位"));
   check("词典无死键（每个键都在词典之外的源码里被引用；退役功能的翻译不残留）",
     (() => {
-      const dictStart = BUNDLE.indexOf("var LOCALE_NS = ");
-      const dictEndIdx = BUNDLE.indexOf("function t(key, params)");
-      const outside = BUNDLE.slice(0, dictStart) + BUNDLE.slice(dictEndIdx);
+      const outside = BUNDLE.slice(0, BUNDLE.indexOf("var LOCALE_NS = ")) + BUNDLE.slice(BUNDLE.indexOf("function t(key, params)"));
       const unused = Object.keys(DICTS.en)
         .filter((k) => k !== "locale.code" && !outside.includes('"' + k + '"'));
       return unused.length === 0 || (console.error("  死键:", unused.join("、")), false);
@@ -528,7 +531,7 @@ section("i18n 词典");
 section("共存守卫 + DOM 桥");
 {
   const bridgeFns = [
-    "compactText", "normalizedNames", "firstSpanText", "findSeatEffort", "findEffortRow", "warnRowAnchorLost", "foreignSliderIn", "createMenuBridge",
+    "stillInDoc", "compactText", "normalizedNames", "firstSpanText", "findSeatEffort", "findEffortRow", "warnRowAnchorLost", "foreignSliderIn", "createMenuBridge",
   ].map((name) => extractFunction(BUNDLE, name)).join("\n\n");
   const labels = new RegExp(`var EFFORT_ROW_LABELS = \\[[^\\]]+\\];`).exec(BUNDLE)?.[0]
     ?? (() => { throw new Error("产物里找不到 EFFORT_ROW_LABELS"); })();
@@ -584,7 +587,7 @@ section("共存守卫 + DOM 桥");
     };
     const win = { setInterval: () => 1, clearInterval: () => {} };
 
-    const bridgeNs = Function(`"use strict";\n${packageIdDecl}\n${labels}\nvar ROW_PADDING_BLOCK = ${paddingDecl};\nvar INLINE_CLASS = ${inlineDecl};\n${warnedDecl}\n${bridgeFns}\nreturn { createMenuBridge, foreignSliderIn, findEffortRow };`)();
+    const bridgeNs = Function(`"use strict";\n${packageIdDecl}\n${labels}\nvar ROW_PADDING_BLOCK = ${paddingDecl};\nvar INLINE_CLASS = ${inlineDecl};\n${warnedDecl}\n${extractFunction(BUNDLE, "clampNumber")}\n${bridgeFns}\nreturn { createMenuBridge, foreignSliderIn, findEffortRow };`)();
     const bridge = bridgeNs.createMenuBridge({
       doc, win,
       anchor: () => anchorNode,
@@ -747,9 +750,7 @@ section("共存守卫 + DOM 桥");
 
 section("离线回退");
 {
-  const dictEnd = BUNDLE.indexOf("function t(key, params)");
-  const start = BUNDLE.indexOf("var LOCALE_NS = ");
-  const dictSrc = BUNDLE.slice(start, dictEnd);
+  const dictSrc = DICT_SRC;
   const detectSrc = extractFunction(BUNDLE, "detectLang");
   const interpSrc = extractFunction(BUNDLE, "interpolate");
   const fbSrc = extractFunction(BUNDLE, "fallbackT");

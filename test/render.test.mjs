@@ -110,7 +110,7 @@ section("effect 执行冒烟（renderToString 不跑 effect，effect 里的漏�
     TestRenderer.act(() => {
       renderer = TestRenderer.create(React.createElement(lib2.__internals.HighSpeedPanel, { sessionId: "s1", __ctx: makeCtx("GLM-5.3-Flash") }));
     });
-    // 设置变更沿：writeSettings 广播 → useSettingsTick → 重渲染走一遍
+    // 设置变更沿：writeSettings 广播 → useSettings（uSES）→ 重渲染走一遍
     TestRenderer.act(() => {
       lib2.__internals.writeSettings({ theme: { bubbles: { count: 6 } } });
     });

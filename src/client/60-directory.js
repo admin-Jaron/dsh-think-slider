@@ -62,7 +62,7 @@
         lastLoadAt = now;
         var target = directory;
         try {
-          Promise.resolve(target.load()).catch(function () { /* 失败由 store 的 error 字段呈现 */ });
+          Promise.resolve(target.load()).catch(function () { /* 失败由 store 自身快照呈现 */ });
         } catch (error) { /* load 同步抛：交给 store 状态 */ }
       }
 

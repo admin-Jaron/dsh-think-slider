@@ -51,7 +51,7 @@
 ## 3. 关键机制
 
 - **单实例守卫**：插件可能被加载两份（HMR 边界），`__dtsLivePanels` 全局表 +
-  实例序号保证同一时刻只有一份 UI 渲染。
+  effect 期 token 选举（cleanup 末尾幸存者 recheck）保证同一时刻只有一份 UI 渲染。
 - **共存让位**：目标行已有 `.ces-inline` / `.sse-inline` 或任何不属于本插件的
   `[role="slider"]`（含 `.zshs-inline`）就让位——通用守卫使互让对称成立；
   视觉装饰不互让，同类插件建议只开一个。
