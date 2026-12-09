@@ -4,24 +4,27 @@
      * composer-thought-slider 可视层（aria-hidden）。几何与类名一比一：
      * fill 宽 calc(14px + (100% - 28px)*p)，thumb left calc((100% - 28px)*p)。
      * @param options.levels / options.index
-     * @param options.filled / options.disabled
+     * @param options.display thoughtDisplay 的产物（调用方已算好传入：filled 与采样进度同源，
+     *   不在内部重算——重算会与传入值静默不一致）
+     * @param options.disabled
      * @param options.vc 生效视觉投影（开关/阈值/气泡/色对全在其上；会话传 settings 的投影、预览传草稿的投影）
      * @param options.hoveredIndex number | null（悬停的档位圆点）
      */
     function sliderVisualNodes(options) {
       var levels = options.levels;
       var count = levels.length;
-      var index = Math.max(0, Math.min(count - 1, options.index));
+      var index = clampNumber(options.index, 0, count - 1);
       var fraction = sliderFraction(index, count);
-      var filled = options.filled === true;
-      var vc = options.vc || {};
-      var gradientThreshold = typeof vc.sliderGradientThreshold === "number" ? vc.sliderGradientThreshold : 100;
-      var sliderBubbleThreshold = typeof vc.sliderBubbleThreshold === "number" ? vc.sliderBubbleThreshold : 100;
+      var display = options.display;
+      var filled = display.filled === true;
+      var colorT = display.fraction;
+      var vc = options.vc;
+      // 两个调用方（会话/预览）都传 effectiveVisual 投影，阈值恒为 normalizeTheme 钳过的数
+      var gradientThreshold = vc.sliderGradientThreshold;
+      var sliderBubbleThreshold = vc.sliderBubbleThreshold;
       var effortPair = { from: vc.effortFrom, to: vc.effortTo };
       // 填充颜色与档位名文字同一把尺：思考档线性（off 不参与，无填充无颜色）。
       // 之前用全档位 fraction（把 off 算进去）导致胶囊与文字在中间档错位。
-      var thought = thoughtDisplay(levels, count > 0 ? levels[index].id : null);
-      var colorT = thought.fraction;
 
       var bubbles = null;
       if (filled && options.disabled !== true && vc.sliderBubbles && fraction * 100 >= sliderBubbleThreshold) {
@@ -34,12 +37,13 @@
             {
               key: i,
               className: "dts-slider__bubble",
-              // 时长 × 轨道宽归一系数（--dts-bubble-norm，由 useBubbleSpeedNorm 按实测宽设置）：
-              // 轨道越宽同样时长跑得越远 → 预览（宽）比会话菜单行（窄）视觉快；归一后 px/s 恒定。
+              // bubblesFor 先按主题速度倍率得到参考距离下的播放时长；
+              // 实际总移动距离随填充层宽度变化，所以时长和错峰延迟都乘同一距离因子，
+              // 让设置预览与会话的实际流动速度一致。
               style: {
                 top: spec.top,
-                animationDuration: "calc(" + spec.duration + "s * var(--dts-bubble-norm, 1))",
-                animationDelay: spec.delay + "s",
+                animationDuration: "calc(" + spec.duration + "s * var(--dts-bubble-distance, 1))",
+                animationDelay: "calc(" + spec.delay + "s * var(--dts-bubble-distance, 1))",
               },
             },
             React.createElement("span", {

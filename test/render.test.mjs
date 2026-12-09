@@ -15,7 +15,7 @@ import React from "react";
 import { renderToString } from "react-dom/server";
 import TestRenderer from "react-test-renderer";
 
-import { check, section, finish, evaluateBundle, BUNDLE, FIVE_LEVELS } from "./helpers.mjs";
+import { check, section, finish, evaluateBundle, BUNDLE, FIVE_LEVELS, makeSnapshot, makeDirectory } from "./helpers.mjs";
 
 // navigator 已在 helpers 钉成无语言（断言按 zh 恒等键走，不随跑测试的机器变）。
 
@@ -49,19 +49,12 @@ function renderCard(patch) {
 const LEVELS = FIVE_LEVELS;
 
 function makeCtx(modelName, efforts) {
-  const snapshot = {
-    current: { provider: "p1", model: "m1", reasoningEffort: "high" },
-    groups: [{ id: "p1", models: [{ id: "m1", name: modelName, reasoning: { efforts: efforts ?? LEVELS, defaultEffort: "medium" } }] }],
-  };
+  const snapshot = makeSnapshot({ name: modelName, levels: efforts ?? LEVELS, defaultEffort: "medium" });
   return {
     modelDirectories: {
       directoryFor(sessionId) {
         if (sessionId !== "s1") throw new Error("scope not ready");
-        return {
-          store: { getSnapshot: () => snapshot, subscribe: () => () => {} },
-          load: () => Promise.resolve(),
-          select: () => Promise.resolve({ ok: true }),
-        };
+        return makeDirectory(snapshot);
       },
     },
   };
@@ -139,10 +132,12 @@ section("effect 执行冒烟（renderToString 不跑 effect，effect 里的漏�
 section("空会话与渲染期资源");
 {
   const lib = loadBundle();
-  const snapshot = { current: { provider: "p", model: "m", reasoningEffort: "high" },
-    groups: [{ id: "p", models: [{ id: "m", reasoning: { efforts: LEVELS } }] }] };
+  const snapshot = makeSnapshot({ provider: "p", model: "m" });
   let resolves = 0, subscriptions = 0, unsubscriptions = 0, loads = 0;
-  const directory = { store: { getSnapshot: () => snapshot, subscribe: () => { subscriptions++; return () => { unsubscriptions++; }; } }, load: () => { loads++; } };
+  const directory = makeDirectory(snapshot, {
+    load: () => { loads++; },
+    subscribe: () => { subscriptions++; return () => { unsubscriptions++; }; },
+  });
   const ctx = { modelDirectories: { directoryFor() { resolves++; return directory; } } };
   let emptyOk = true;
   try {
@@ -165,9 +160,8 @@ section("会话切换隔离");
   const lib = loadBundle();
   const unsubscribed = [];
   const ctx = { modelDirectories: { directoryFor(sid) {
-    const snapshot = { current: { provider: "p", model: sid, reasoningEffort: "high" },
-      groups: [{ id: "p", models: [{ id: sid, reasoning: { efforts: LEVELS, defaultEffort: "high" } }] }] };
-    return { store: { getSnapshot: () => snapshot, subscribe: () => () => unsubscribed.push(sid) }, load: () => Promise.resolve() };
+    return makeDirectory(makeSnapshot({ provider: "p", model: sid, defaultEffort: "high" }),
+      { subscribe: () => () => unsubscribed.push(sid) });
   } } };
   let renderer;
   TestRenderer.act(() => { renderer = TestRenderer.create(React.createElement(lib.__internals.HighSpeedPanel, { sessionId: "s1", __ctx: ctx })); });
@@ -335,14 +329,20 @@ section("能量竖条背景（镜像滑杆填充；扁平配置签名）");
     f(vc, false, 1) === "rgb(168, 85, 247)");
   check("阈值语义：gradientOn 由调用方判定（过阈值 = 渐变，未过 = 采样纯色）",
     f(vc, true, 0.5) !== f(vc, false, 0.5));
-  check("竖条 custom 色对：纯色与渐变都走独立色对（follow = 缺省采样对）",
-    f(vc, false, 0.5, { from: "#ff0000", to: "#00ff00" }) === "rgb(128, 128, 0)" &&
-    f(vc, true, 0, { from: "#ff0000", to: "#00ff00" }).includes("oklab") &&
-    f(vc, true, 0, null).includes("oklab"));
+  check("竖条 custom 色对：纯色与渐变都走独立色对（follow = 缺省采样对；色对由 vc 的 seatMeter* 键自派生）",
+    (() => {
+      const vcCustom = Object.assign(lib.__internals.visualDefaults(), { seatMeterMode: "custom", seatMeterFrom: "#ff0000", seatMeterTo: "#00ff00" });
+      return f(vcCustom, false, 0.5) === "rgb(128, 128, 0)" &&
+        f(vcCustom, true, 0).includes("oklab") &&
+        f(vc, true, 0).includes("oklab");
+    })());
   check("竖条 solid = 固定纯色（to=from：采样恒同色，阈值态 = 退化渐变，一个色）",
-    f(vc, false, 0, { from: "#ff0000", to: "#ff0000" }) === "rgb(255, 0, 0)" &&
-    f(vc, false, 0.5, { from: "#ff0000", to: "#ff0000" }) === "rgb(255, 0, 0)" &&
-    f(vc, true, 0, { from: "#ff0000", to: "#ff0000" }) === "linear-gradient(0deg in oklab, #ff0000 0%, #ff0000 100%)");
+    (() => {
+      const vcSolid = Object.assign(lib.__internals.visualDefaults(), { seatMeterMode: "solid", seatMeterFrom: "#ff0000" });
+      return f(vcSolid, false, 0) === "rgb(255, 0, 0)" &&
+        f(vcSolid, false, 0.5) === "rgb(255, 0, 0)" &&
+        f(vcSolid, true, 0) === "linear-gradient(0deg in oklab, #ff0000 0%, #ff0000 100%)";
+    })());
   check("竖条色对三态单一来源（meterPairOf：custom 独立色对 / solid to=from / follow = null）",
     JSON.stringify(lib.__internals.meterPairOf(Object.assign(lib.__internals.visualDefaults(), { seatMeterMode: "custom", seatMeterFrom: "#ff0000", seatMeterTo: "#00ff00" }))) === JSON.stringify({ from: "#ff0000", to: "#00ff00" }) &&
     JSON.stringify(lib.__internals.meterPairOf(Object.assign(lib.__internals.visualDefaults(), { seatMeterMode: "solid", seatMeterFrom: "#ff0000" }))) === JSON.stringify({ from: "#ff0000", to: "#ff0000" }) &&

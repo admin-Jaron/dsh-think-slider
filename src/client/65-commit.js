@@ -55,7 +55,7 @@
         current = request;
         update({ optimistic: { id: level.id }, error: null, busy: true });
         request.timer = timers.set(function () {
-          if (closed || current !== request) return;
+          // syncModel 可能取消在飞请求（换模型）或关闭管道，其后必须重验存活
           syncModel();
           if (closed || current !== request) return;
           current = null;
@@ -66,7 +66,6 @@
         var result;
         try { result = directory.select(selection); } catch (error) { result = Promise.reject(error); }
         Promise.resolve(result).then(function (outcome) {
-          if (closed || current !== request) return;
           syncModel();
           if (closed || current !== request) return;
           if (outcome && outcome.ok === false) {
@@ -81,7 +80,6 @@
           if (queued && queued.id !== request.id) send(queued);
           else if (request.acked) cancel();
         }, function (error) {
-          if (closed || current !== request) return;
           syncModel();
           if (closed || current !== request) return;
           cancel();

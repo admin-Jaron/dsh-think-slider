@@ -58,7 +58,7 @@
       function kickLoad() {
         if (closed || directory === null || typeof directory.load !== "function") return;
         var now = Date.now();
-        if (now - lastLoadAt < 400) return;
+        if (now - lastLoadAt < DIRECTORY_LOAD_THROTTLE_MS) return;
         lastLoadAt = now;
         var target = directory;
         try {

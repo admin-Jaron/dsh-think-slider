@@ -3,22 +3,33 @@
     /** 唯一实例守卫：插件可能被加载两份，两份 UI 会互相打架；同一时刻只允许一份渲染。 */
     var __dtsLivePanels = [];
 
-    /** 气泡流速按轨道宽度归一（px/s 恒定）：预览舞台比会话菜单行宽，同一时长在宽轨道上
-     *  视觉更快——按实测宽度缩放时长（参考宽 280px ≈ 会话菜单滑杆自然宽），两侧观感一致。 */
-    var BUBBLE_NORM_REF_WIDTH = 280;
-    function useBubbleSpeedNorm(ref) {
+    /** 气泡的 animationDuration 是一轮播放时长，不存在独立的 CSS 流速属性。
+     *  气泡节点位于 .dts-slider__fill 内，translateX 的百分比基于该填充层宽度；
+     *  因此总移动距离约为「实际填充宽度 × 108%」。速度倍率先生成参考距离下的播放时长，
+     *  再按实际动画层宽度同比例调整时长和错峰延迟。 */
+    var BUBBLE_REF_WIDTH_PX = 280;
+    function useBubbleDistanceDuration(ref, active) {
       React.useEffect(function () {
+        if (active !== true) return undefined;
         var root = ref.current;
         if (!root || typeof root.style === "undefined" || typeof ResizeObserver === "undefined") return undefined;
+        var distanceNode = function () {
+          if (typeof root.querySelector !== "function") return root;
+          return root.querySelector('[data-dts-part="fill"]') || root;
+        };
         var apply = function () {
-          var w = root.getBoundingClientRect().width;
-          if (w > 0) root.style.setProperty("--dts-bubble-norm", String(clampNumber(w / BUBBLE_NORM_REF_WIDTH, 0.4, 3)));
+          var node = distanceNode();
+          var width = node && typeof node.getBoundingClientRect === "function"
+            ? node.getBoundingClientRect().width : 0;
+          if (width > 0) root.style.setProperty("--dts-bubble-distance", String(width / BUBBLE_REF_WIDTH_PX));
         };
         apply();
         var ro = new ResizeObserver(apply);
         ro.observe(root);
+        var fill = distanceNode();
+        if (fill !== root) ro.observe(fill);
         return function () { ro.disconnect(); };
-      }, [ref]);
+      }, [ref, active]);
     }
 
     /** 设置快照订阅（模块级函数：引用恒稳定，uSES 的 subscribe 契约天然满足）。 */
@@ -36,10 +47,13 @@
     }
 
     /** 漂浮粒子的统一启停（会话与详情页预览共用）：开关变化或 restartKey 变化
-     *  （换会话 / 调色板换色——sprite 烘色是一次性的）即停旧挂新；减动态效不启动。
+     *  即停旧挂新；减动态效不启动。restartKey = 调用方的作用域键（会话传 sessionId、
+     *  预览传空串）+ 调色板内容指纹——「什么输入影响 sprite 重烘（调色换色是一次性的）」
+     *  是启停机制的内生依赖，在 hook 内部派生，调用者不替机制记钥匙。
      *  deps 变化时 React 先跑上次 cleanup 再跑新 body——停旧/挂新/卸载拆全由 effect
      *  的 cleanup 语义承担。getRect/getHost/palette 只在 effect 真跑时才被读取。 */
-    function useFloatingParticles(enabled, getRect, getHost, palette, restartKey) {
+    function useFloatingParticles(enabled, getRect, getHost, palette, scopeKey) {
+      var paletteKey = palette.light.color + "\u0000" + palette.dark.color;
       React.useEffect(function () {
         if (enabled !== true || typeof document === "undefined") return undefined;
         var reduced = typeof window !== "undefined" && window.matchMedia &&
@@ -47,7 +61,7 @@
         if (reduced) return undefined;
         var stop = playFloatingParticles(document, window, getRect, getHost(), palette);
         return function () { try { stop(); } catch (error) { /* 忽略 */ } };
-      }, [enabled, restartKey]);
+      }, [enabled, scopeKey + "\u0000" + paletteKey]);
     }
 
     /**
@@ -129,23 +143,17 @@
       var settings = useSettings();
 
       var levelsCacheRef = React.useRef({ key: null, levels: [] });
-      // levels/model 按快照对象身份缓存（uSES 契约保证同一底层状态返回同一引用）：
+      // levels 按快照对象身份缓存（uSES 契约保证同一底层状态返回同一引用）：
       // levelsOf 每渲染重建数组会让 levels 身份每渲染必变，击穿下方 presentation/seatNames
       // 的 memo 与席位同步 effect 的「无关重渲染不抖」——缓存后派生链真正安定。
-      var live = React.useMemo(function () {
-        return { levels: levelsOf(state), model: modelOf(state) };
-      }, [state]);
-      var liveLevels = live.levels;
+      var liveLevels = React.useMemo(function () { return levelsOf(state); }, [state]);
       var liveLevelKey = modelKeyOf(state);
       var levels = resolveLevels(liveLevels, liveLevelKey, levelsCacheRef.current);
       var levelCount = levels.length;
-      var model = live.model;
-      var modelName = model ? (typeof model.name === "string" && model.name ? model.name : (model.id || "")) : "";
 
       // 生效视觉（纯配置插件）：恒为用户主题的扁平投影（无模型判定）。
       // 结构开关（sliderOn/seatThink/…）也在投影里——组件统一只读 vc。
       var vc = effectiveVisual(settings);
-      var meterPair = meterPairOf(vc);
 
       var effectiveId = effectiveEffortId(state);
       var committedIndex = indexOfLevel(levels, effectiveId);
@@ -270,7 +278,7 @@
       seatNamesRef.current = seatNames;
 
       var menuSliderRef = React.useRef(null);
-      useBubbleSpeedNorm(menuSliderRef);   // 会话滑杆气泡流速按轨道宽归一（预览同款 → 观感一致）
+      useBubbleDistanceDuration(menuSliderRef, host !== null && vc.sliderOn === true && levelCount > 1);
       /* 模型选框 Think 样式（能量竖条 + 文字换色/HS 描边）：
          桥负责建/更新（官方重渲染换节点时由 scan 重建）。
          color = 竖条背景（MAX 是渐变串，只能进 background）；
@@ -279,19 +287,13 @@
       React.useEffect(function () {
         // 能量竖条（seatThink）/档位名文字换色（seatTextColor）/选框描边（seatBorderOn → glow）
         // 三者互相独立：能量竖条 / 文字换色 / 描边+辉光（辉光色由选框描边色派生，开关独立）。
-        var seatColors = seatThinkColors(vc, display, meterPair);
-        var seatData = {
-          visible: (vc.seatThink === true || vc.seatTextColor === true || vc.seatBorderOn === true || vc.seatGlowOn === true) && levelCount > 0,
-          meter: vc.seatThink === true,
-          pct: display.meterPct,
-          seatBorder: vc.seatBorderOn === true,
-          seatGlow: vc.seatGlowOn === true,
-          color: vc.seatThink === true ? seatColors.background : "",
-          textColor: vc.seatTextColor === true ? seatColors.textColor : "",
-          labelOverride: draftLevel ? draftLevel.name : "",
-        };
+        // 开关→字段的映射收在 seatVisualModel（与详情页预览同一份），会话侧只补
+        // 档位数判定与拖动草稿通道。
+        var seatModel = seatVisualModel(vc, display);
+        seatModel.visible = seatModel.visible && levelCount > 0;
+        seatModel.labelOverride = draftLevel ? draftLevel.name : "";
         if (bridgeRef.current === null) return;
-        bridgeRef.current.setSeatThink(seatData);
+        bridgeRef.current.setSeatThink(seatModel);
         // sessionId/isPrimary 在 deps 里：换会话 = 桥被重建（lastSeatData 清零）；
         // 升为主实例 = 锚点门刚开。两者发生时即使派生值相同也必须重新下发，
         // 否则新会话竖条/文字换色全丢。
@@ -306,32 +308,32 @@
       }, [vc]);   // 变量串由多键拼成（采样/渐变对/色彩空间/描边色）——按对象整体跟，漏键 = 保存后样式不生效
 
       /* HS 输入框描边 / 辉光：两个独立开关、同一套「composer 壳挂布尔 data 属性」机制
-         （1040ms 过渡；摘掉即还原；桥的方法幂等，deps 变化即重新下发）。 */
+         （1040ms 过渡；摘掉即还原；桥的 setComposerAmbience 一次下发，deps 变化即重新下发）。
+         卸载时的还原由 bridge.dispose 统一承担（清册遍历 composerFlagHosts 摘全部标记），
+         组件层不重复兜底——桥 effect 的 cleanup 先把 bridgeRef 置 null，任何「卸载再下发」
+         的兜底 effect 都必然拿不到桥。 */
       React.useEffect(function () {
         if (bridgeRef.current === null) return;
-        bridgeRef.current.setComposerBackdrop(vc.composerBorderOn === true && isPrimary === true);
-        bridgeRef.current.setComposerGlow(vc.composerGlowOn === true && isPrimary === true);
+        bridgeRef.current.setComposerAmbience({
+          backdrop: vc.composerBorderOn === true && isPrimary === true,
+          glow: vc.composerGlowOn === true && isPrimary === true,
+        });
         // sessionId/isPrimary 在 deps 里：换会话 = 桥被重建、升为主实例 = 锚点门刚开，
         // 两者发生时即使开关值相同也必须重新下发，否则新会话氛围全丢。
       }, [vc.composerBorderOn, vc.composerGlowOn, sessionId, isPrimary]);
-      React.useEffect(function () {
-        return function () {
-          if (bridgeRef.current === null) return;
-          try { bridgeRef.current.setComposerBackdrop(false); } catch (error) { /* 忽略 */ }
-          try { bridgeRef.current.setComposerGlow(false); } catch (error) { /* 忽略 */ }
-        };
-      }, []);
 
 
       /* 漂浮粒子：HS 开着就常驻（ZCode stable 相位），关掉即淡出拆除。
          换会话 = 粒子层宿主（composer 卡片）换了；调色板烘进 sprite 是一次性的——
-         两者都进 restartKey，变了即停旧挂新（useFloatingParticles 统一管启停/清理）。 */
+         重烘指纹由 useFloatingParticles 从色板内容自派生（机制内生依赖），
+         这里只传会话作用域键（useFloatingParticles 统一管启停/清理）。 */
+      var particlePalette = React.useMemo(function () { return particlePaletteFrom(vc); }, [vc]);
       useFloatingParticles(
         vc.composerParticlesOn === true && isPrimary === true,
         function () { return bridgeRef.current !== null ? bridgeRef.current.composerRect() : null; },
         function () { return bridgeRef.current !== null ? bridgeRef.current.hostEl() : null; },
-        particlePaletteFrom(vc),
-        sessionId + "\u0000" + String(vc.composerParticlesLight) + "\u0000" + String(vc.composerParticlesDark),
+        particlePalette,
+        sessionId,
       );
 
       /* 非「主实例」不 return null：锚点恒渲染（隐形无副作用），
@@ -372,6 +374,13 @@
         var currentKey = access ? modelKeyOf(access.getSnapshot()) : null;
         return currentKey !== null && currentKey === dragModelRef.current;
       }
+      /** 拖动 move 的统一守卫链（React 事件与窗口兜底两条路径共用）：模型没换才落点，
+       *  换了即取消；stop = 是否拦官方菜单行的事件传播（窗口兜底不拦）。 */
+      function dragMove(event, stop) {
+        if (!dragModelStillCurrent()) { cancelDragOnModelSwitch(); return; }
+        if (stop && typeof event.stopPropagation === "function") event.stopPropagation();
+        updateDragPosition(event);
+      }
       // 容器消失或组件卸载时撤掉窗口监听；不提交未完成的拖动。
       React.useEffect(function () {
         return function () { clearDragResources(); };
@@ -405,10 +414,7 @@
       function installDragFallback() {
         if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
         var move = function (event) {
-          if (draggingRef.current && matchesDragPointer(event)) {
-            if (!dragModelStillCurrent()) { cancelDragOnModelSwitch(); return; }
-            updateDragPosition(event);
-          }
+          if (draggingRef.current && matchesDragPointer(event)) dragMove(event);
         };
         var up = function (event) { finishDrag(event, true); };
         var cancel = function (event) { finishDrag(event, false); };
@@ -445,15 +451,12 @@
         var handlePointerMove = function (event) {
           if (draggingRef.current === true) {
             if (!matchesDragPointer(event)) return;
-            if (!dragModelStillCurrent()) { cancelDragOnModelSwitch(); return; }
-            event.stopPropagation();
-            updateDragPosition(event);
+            dragMove(event, true);
             return;
           }
           var rect = event.currentTarget.getBoundingClientRect();
-          setHoveredStop(
-            sliderDisabled ? -1 : hoveredStopIndex(rect, event.clientX, event.pointerType, levelCount),
-          );
+          var next = sliderDisabled ? -1 : hoveredStopIndex(rect, event.clientX, event.pointerType, levelCount);
+          if (next !== hoveredStop) setHoveredStop(next);
         };
         menuUi = ReactDOM.createPortal(
           React.createElement(
@@ -465,7 +468,7 @@
               sliderVisualNodes({
                 levels: levels,
                 index: effectiveIndex,
-                filled: display.filled,
+                display: display,
                 disabled: sliderDisabled,
                 vc: vc,
                 hoveredIndex: hoveredStop,

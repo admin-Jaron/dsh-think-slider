@@ -51,18 +51,19 @@
 
     var PARTICLE_CHANNEL_TIMES = [0, 0.12, 0.38, 0.7, 1];
 
-    /** 五关键点通道插值（ZCode interpolateParticleChannel 原样）。 */
+    /** 五关键点通道插值（ZCode interpolateParticleChannel 原样）。
+     *  通道表与各 values 数组恒长 5（构建期固定），索引无需兜底。 */
     function interpolateParticleChannel(progress, values) {
       var nextIndex = -1;
       for (var i = 0; i < PARTICLE_CHANNEL_TIMES.length; i += 1) {
         if (PARTICLE_CHANNEL_TIMES[i] > progress) { nextIndex = i; break; }
       }
       var segment = clampNumber(nextIndex - 1, 0, PARTICLE_CHANNEL_TIMES.length - 2);
-      var start = PARTICLE_CHANNEL_TIMES[segment] ?? 0;
-      var end = PARTICLE_CHANNEL_TIMES[segment + 1] ?? 1;
+      var start = PARTICLE_CHANNEL_TIMES[segment];
+      var end = PARTICLE_CHANNEL_TIMES[segment + 1];
       return lerpNumber(
-        values[segment] ?? 0,
-        values[segment + 1] ?? 0,
+        values[segment],
+        values[segment + 1],
         (progress - start) / Math.max(end - start, Number.EPSILON),
       );
     }

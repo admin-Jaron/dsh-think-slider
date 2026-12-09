@@ -38,6 +38,8 @@ window.__ModuleLoader__.load({
     var COMMIT_DEADLINE_MS = 10000;
     /** 目录解析失败时的退避重试序列（毫秒；之后保持末尾间隔）。 */
     var RETRY_DELAYS = [60, 240, 540, 960, 1500, 3000, 3000];
+    /** 目录 load 的最小间隔（毫秒）：resolve 命中新目录与退避重试共用同一节流。 */
+    var DIRECTORY_LOAD_THROTTLE_MS = 400;
     /* ── 跨 JS/CSS 共享的视觉常量（定义在首模块，20-styles 拼接 CSS 与
        50-algorithms 的几何计算都引用这里——两侧天然同源，改一处全局生效）── */
     /** 滑杆 thumb 直径（20-styles 的 thumb/range-thumb 宽高与 50-algorithms 的行进区宽度同源）。 */
@@ -48,4 +50,8 @@ window.__ModuleLoader__.load({
     var PARTICLE_FADE_MS = 444;
     /** 氛围（描边/辉光）过渡时长（ZCode stable 态 1040ms；20-styles 里席位三态与 composer/预览共 7 处同源引用）。 */
     var AMBIENCE_MS = 1040;
+    /** 氛围过渡的完整时序串（时长 + 缓动）：20-styles 共 7 处引用（描边过渡 ease / 辉光过渡
+     *  cubic-bezier），调 easing 曲线只改这里（AMBIENCE_MS 仍是数值源）。 */
+    var AMBIENCE_EASE = AMBIENCE_MS + "ms ease";
+    var AMBIENCE_BEZIER = AMBIENCE_MS + "ms cubic-bezier(0.45,0,0.55,1)";
 

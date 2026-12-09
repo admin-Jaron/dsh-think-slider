@@ -92,6 +92,31 @@ export function makeEl(tag, selectors = {}) {
 /** 客户端产物原文（发布面：测试跑的就是 lib/client.js 本身）。 */
 export const BUNDLE = readFileSync(join(ROOT, "lib", "client.js"), "utf8");
 
+/** 官方目录快照的最小完整形状（组件/提交管道消费的契约面，render / interaction /
+ *  commit / bundle 四套测试共用一份）：levels 缺省 = FIVE_LEVELS；levels: null →
+ *  只有 current 的极简桩；effort: null → 不写 reasoningEffort（模型默认态）。 */
+export function makeSnapshot({ provider = "p1", model = "m1", effort = "high", levels = FIVE_LEVELS, name, defaultEffort } = {}) {
+  const current = { provider, model };
+  if (effort !== null) current.reasoningEffort = effort;
+  if (levels === null) return { current };
+  const entry = { id: model };
+  if (name !== undefined) entry.name = name;
+  const reasoning = {};
+  if (defaultEffort !== undefined) reasoning.defaultEffort = defaultEffort;
+  reasoning.efforts = levels;
+  entry.reasoning = reasoning;
+  return { current, groups: [{ id: provider, models: [entry] }] };
+}
+
+/** 官方目录桩：固定快照 + 可覆写的 load / select / subscribe（缺省 = 幂等空实现）。 */
+export function makeDirectory(snapshot, { load, select, subscribe } = {}) {
+  return {
+    store: { getSnapshot: () => snapshot, subscribe: subscribe ?? (() => () => {}) },
+    load: load ?? (() => Promise.resolve()),
+    select: select ?? (() => Promise.resolve({ ok: true })),
+  };
+}
+
 /** 求值产物：注入 __ModuleLoader__.load 捕获定义并跑工厂，返回工厂的 exports。
  *  win 不得自带 __ModuleLoader__（由这里注入）；requireShim 提供 react/react-dom。 */
 export function evaluateBundle(source, win, requireShim) {

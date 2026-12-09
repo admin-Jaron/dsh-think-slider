@@ -7,8 +7,9 @@
      *  改域只改这里，保存值与实际渲染不会漂移。 */
     var BUBBLE_COUNT_MIN = 1;
     var BUBBLE_COUNT_MAX = 48;
-    var BUBBLE_SPEED_MIN = 0.5;
-    var BUBBLE_SPEED_MAX = 2;
+    var BUBBLE_SPEED_MIN = 0.2;
+    var BUBBLE_SPEED_MAX = 4;
+    var BUBBLE_SPEED_STEP = 0.1;
 
     function clampNumber(value, min, max) { return Math.max(min, Math.min(max, value)); }
 
@@ -44,12 +45,31 @@
     }
 
     /** 席位 Think 配色（竖条背景 + 档位名文字色）：未填充档两值皆空（= 官方观感）。
-     *  会话（seatData 下发）与详情页预览共用——席位配色语义只此一份，改这里两处同生效。 */
-    function seatThinkColors(vc, display, meterPair) {
+     *  会话（seatData 下发）与详情页预览共用——席位配色语义只此一份，改这里两处同生效。
+     *  竖条色对（meterPair）从 vc 自派生：不存在「非 vc 投影来源」的色对，签名只收 vc。 */
+    function seatThinkColors(vc, display) {
       if (display.filled !== true) return { background: "", textColor: "" };
       return {
-        background: meterBackgroundFor(vc, display.meterPct >= vc.sliderGradientThreshold, display.fraction, meterPair),
+        background: meterBackgroundFor(vc, display.meterPct >= vc.sliderGradientThreshold, display.fraction),
         textColor: mixRgb(display.fraction, vc.effortFrom, vc.effortTo),
+      };
+    }
+
+    /** 席位（模型选框）Think 视觉的共享模型：会话（桥下发）与详情页预览（JSX）同一份——
+     *  开关 → 字段/属性的映射只此一份，两条渲染路径不再各自枚举（防「预览有、会话没有」
+     *  的静默漂移；data-on 最小高度兜底也经这里下发）。visible 不含档位数判定
+     *  （会话侧按需再 && levelCount > 0）；labelOverride 是会话专属的拖动草稿通道，不进模型。 */
+    function seatVisualModel(vc, display) {
+      var colors = seatThinkColors(vc, display);
+      return {
+        visible: vc.seatThink === true || vc.seatTextColor === true || vc.seatBorderOn === true || vc.seatGlowOn === true,
+        meter: vc.seatThink === true,
+        pct: display.meterPct,
+        on: display.meterPct > 0,
+        border: vc.seatBorderOn === true,
+        glow: vc.seatGlowOn === true,
+        color: vc.seatThink === true ? colors.background : "",
+        textColor: vc.seatTextColor === true ? colors.textColor : "",
       };
     }
 
@@ -129,17 +149,16 @@
     /**
      * @param gradientOn boolean  已过渐变阈值（调用方算：拉动条/竖条百分比 ≥ 主题阈值）
      * @param meterT number  思考档线性进度 0..1
-     * @param meterPair {{from,to}|null}  竖条专属色对（主题 meter.mode="custom"）；null = 跟随（颜色区间）配色
+     * 竖条色对从 vc 自派生（meterPairOf）：不存在非 vc 来源的色对。
+     * 先按模式收口色对（custom/solid 自定义对 → 渐变时顶格对 → 颜色区间对），
+     * 再按渐变开合二选一（gradientCss 渐变串 / mixRgb 采样混色）。
      */
-    function meterBackgroundFor(vc, gradientOn, meterT, meterPair) {
-      var space = spaceOf(vc.effortSpace);
-      if (gradientOn === true) {
-        if (meterPair) return gradientCss(meterPair.from, meterPair.to, space);
-        var mp = maxPairOf(vc);
-        return gradientCss(mp.from, mp.to, space);
-      }
-      if (meterPair) return mixRgb(typeof meterT === "number" ? meterT : 1, meterPair.from, meterPair.to);
-      return mixRgb(typeof meterT === "number" ? meterT : 1, vc.effortFrom, vc.effortTo);
+    function meterBackgroundFor(vc, gradientOn, meterT) {
+      var t = typeof meterT === "number" ? meterT : 1;
+      var pair = meterPairOf(vc) || (gradientOn === true ? maxPairOf(vc) : { from: vc.effortFrom, to: vc.effortTo });
+      return gradientOn === true
+        ? gradientCss(pair.from, pair.to, spaceOf(vc.effortSpace))
+        : mixRgb(t, pair.from, pair.to);
     }
 
     /** 顶格渐变色对：maxGradient.follow（默认开）= 跟随颜色区间；关掉才是独立 from/to。 */
@@ -170,7 +189,7 @@
     ];
 
     /** 气泡动效原表（ZCode ComposerModelMenu.tsx 移植；固定种子错峰流动）。
-     *  cfg.count 覆盖数量（BUBBLE_COUNT_MIN~MAX，缺省 = 原表条数），cfg.speed 倍率缩放时长（钳 0.4~6s）。 */
+     *  cfg.count 覆盖数量（BUBBLE_COUNT_MIN~MAX，缺省 = 原表条数），cfg.speed 倍率缩放时长（钳 0.4~18s）。 */
     function bubblesFor(cfg) {
       var speed = cfg && typeof cfg.speed === "number" && cfg.speed > 0 ? clampNumber(cfg.speed, BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX) : 1;
       var count = cfg && typeof cfg.count === "number" && cfg.count > 0 ? clampNumber(Math.round(cfg.count), BUBBLE_COUNT_MIN, BUBBLE_COUNT_MAX) : EFFORT_BUBBLES.length;
@@ -180,7 +199,7 @@
         out.push({
           top: template.top,
           size: template.size,
-          duration: clampNumber(template.duration / speed, 0.4, 6),
+          duration: clampNumber(template.duration / speed, 0.4, 18),
           delay: template.delay,
         });
       }
@@ -239,19 +258,22 @@
       };
     }
 
-    /** 样式变量覆盖层：扁平配置 → CSS 变量；原地更新 textContent（HMR 教训）。
+    /** 亮/暗两块变量声明的选择器包装（单一事实源）：会话挂 :root + body 暗属性，
+     *  预览挂舞台作用域前缀——暗色判定属性或组合方式变了只改这里。 */
+    function scopedThemeVarsCss(decls, scope) {
+      var darkScope = scope === ":root" ? "body[data-ds-dark-theme]" : "body[data-ds-dark-theme] " + scope;
+      return scope + "{" + decls.light + "}" + darkScope + "{" + decls.dark + "}";
+    }
+
+    /** 样式变量覆盖层：扁平配置 → CSS 变量；原地更新 textContent（HMR 教训，
+     *  upsert 语义与 installStyles 共用 ensureStyleEl）。
      *  亮 :root + 暗 body[data-ds-dark-theme]；变量清单见 themeVarDecls。 */
     function applyThemeVars(vc) {
       if (typeof document === "undefined" || !document) return;
-      var decls = themeVarDecls(vc);
-      var css = ":root{" + decls.light + "}" +
-        "body[data-ds-dark-theme]{" + decls.dark + "}";
-      var style = document.getElementById("dts-theme-vars");
-      if (!style) {
-        style = document.createElement("style");
-        style.id = "dts-theme-vars";
-        (document.head || document.documentElement).appendChild(style);
-      }
-      if (style.textContent !== css) style.textContent = css;
+      ensureStyleEl(
+        function () { return typeof document.getElementById === "function" ? document.getElementById("dts-theme-vars") : null; },
+        scopedThemeVarsCss(themeVarDecls(vc), ":root"),
+        function (style) { style.id = "dts-theme-vars"; },
+      );
     }
 

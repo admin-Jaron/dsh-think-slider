@@ -61,9 +61,59 @@
     function cloneTheme(theme) { return JSON.parse(JSON.stringify(theme)); }
     function defaultTheme() { return presetTheme(DEFAULT_THEME_ID); }
 
-    /* 扁平视觉键全集：从 themeToFlat 派生（模块末尾赋值，运行时消费安全）——
-       flatToTheme 的 v2 数据判定与 themeToFlat 的投影共享同一清单。 */
-    var VISUAL_KEYS = Object.keys(themeToFlat(presetTheme(DEFAULT_THEME_ID)));
+    /* 主题字段表（单一事实源：段 / 字段 / 扁平键 / 校验种类）——normalizeTheme（校验回落）、
+     *  flatToTheme（v2 扁平迁移）、themeToFlat（渲染投影）三处消费同一张表：加/改字段只动
+     *  这里一行（此前三处平行枚举曾漏改致「键名对不上恒走兜底」的真实 bug）。
+     *  扁平键 = 投影键 = 迁移键；v1 旧键名经 LEGACY_KEY_MAP 仍按扁平键层兼容。
+     *  校验种类见 THEME_VALIDATORS；hex/bool 等运行时符号是 50-algorithms 的跨前模块
+     *  引用（函数体在调用时才求值，模块声明顺序无碍——normalizeTheme 先例同款）。 */
+    var THEME_FIELDS = [
+      ["effort", "from", "effortFrom", "hex"],
+      ["effort", "to", "effortTo", "hex"],
+      ["effort", "space", "effortSpace", "space"],
+      ["maxGradient", "threshold", "sliderGradientThreshold", "pct"],
+      ["maxGradient", "follow", "sliderGradientFollow", "bool"],
+      ["maxGradient", "from", "sliderGradientFrom", "hex"],
+      ["maxGradient", "to", "sliderGradientTo", "hex"],
+      ["bubbles", "count", "sliderBubbleCount", "count"],
+      ["bubbles", "speed", "sliderBubbleSpeed", "speed"],
+      ["bubbles", "threshold", "sliderBubbleThreshold", "pct"],
+      ["meter", "mode", "seatMeterMode", "mode"],
+      ["meter", "from", "seatMeterFrom", "hex"],
+      ["meter", "to", "seatMeterTo", "hex"],
+      ["seat", "borderOn", "seatBorderOn", "bool"],
+      ["seat", "borderLight", "seatBorderLight", "hex"],
+      ["seat", "borderDark", "seatBorderDark", "hex"],
+      ["seat", "glowOn", "seatGlowOn", "bool"],
+      ["composer", "borderOn", "composerBorderOn", "bool"],
+      ["composer", "borderLight", "composerBorderLight", "hex"],
+      ["composer", "borderDark", "composerBorderDark", "hex"],
+      ["composer", "glowOn", "composerGlowOn", "bool"],
+      ["composer", "particlesOn", "composerParticlesOn", "bool"],
+      ["composer", "particlesLight", "composerParticlesLight", "hex"],
+      ["composer", "particlesDark", "composerParticlesDark", "hex"],
+    ];
+
+    /* 校验器（kind → 「校验通过才写」；不写 = 保持默认主题同名字段）：
+     *  hex = #rrggbb 色串；bool = 布尔；pct = 百分比钳 0..100；space/mode = 枚举
+     *  （非法值回落默认）；count = 气泡数量钳（取整）；speed = 气泡速度钳 + 步进取整。 */
+    var THEME_VALIDATORS = {
+      hex: function (value, theme, section, field) { if (isValidHex(value)) theme[section][field] = value; },
+      bool: function (value, theme, section, field) { if (typeof value === "boolean") theme[section][field] = value; },
+      pct: function (value, theme, section, field) { if (typeof value === "number") theme[section][field] = clampNumber(value, 0, 100); },
+      space: function (value, theme, section, field) { if (value === "oklab" || value === "oklch" || value === "srgb") theme[section][field] = value; },
+      mode: function (value, theme, section, field) { if (value === "solid" || value === "custom") theme[section][field] = value; },
+      count: function (value, theme, section, field) { if (typeof value === "number") theme[section][field] = clampNumber(Math.round(value), BUBBLE_COUNT_MIN, BUBBLE_COUNT_MAX); },
+      speed: function (value, theme, section, field) {
+        if (typeof value !== "number") return;
+        var bounded = clampNumber(value, BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX);
+        theme[section][field] = clampNumber(Number((Math.round(bounded / BUBBLE_SPEED_STEP) * BUBBLE_SPEED_STEP).toFixed(2)), BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX);
+      },
+    };
+
+    /* 扁平默认投影（themeToFlat 单次派生）：visualDefaults 的默认值单一事实源，
+       与 normalizeTheme 的回落值天然不漂移（同走默认主题）。 */
+    var VISUAL_DEFAULTS = themeToFlat(presetTheme(DEFAULT_THEME_ID));
 
     /* 结构开关（组件存在性）；视觉参数全部走 theme 字段（主题模型；纯配置插件，无自动切换） */
     var SETTINGS_SCHEMA = [
@@ -78,67 +128,30 @@
     function schemaDefaults() {
       var schema = SETTINGS_SCHEMA;
       var out = {};
-      for (var i = 0; i < schema.length; i += 1) {
-        var item = schema[i];
-        if (item.default !== undefined) { out[item.key] = item.default; continue; }
-        out[item.key] = item.kind === "switch" ? true : null;
-      }
+      for (var i = 0; i < schema.length; i += 1) out[schema[i].key] = schema[i].default;
       out.activeThemeId = DEFAULT_THEME_ID;
       out.theme = defaultTheme();
       return out;
     }
 
-    /* 视觉默认（扁平视图）= 默认主题（HighSpeed 预设）的投影：单一事实源，不再手抄一份表。
-     *  命名规范：<组件><含义>：slider*（菜单滑杆）/ seat*（模型选框）/ composer*（聊天框）/ effort*（采样色尺）。
-     *  sliderStopsHoverGrow 是结构开关（SETTINGS_SCHEMA），不在此表。 */
-    var VISUAL_DEFAULTS = themeToFlat(presetTheme(DEFAULT_THEME_ID));
+    /* 视觉默认（扁平视图）= 默认主题（HighSpeed 预设）的投影（定义见上方 VISUAL_DEFAULTS）：
+     *  单一事实源，不再手抄一份表。命名规范：<组件><含义>：slider*（菜单滑杆）/ seat*（模型选框）/
+     *  composer*（聊天框）/ effort*（采样色尺）。sliderStopsHoverGrow 是结构开关（SETTINGS_SCHEMA），不在此表。 */
     function visualDefaults() { return Object.assign({}, VISUAL_DEFAULTS); }
 
-    /* 主题规范化：逐字段校验（类型/范围/十六进制），坏值回落默认主题同名字段。 */
+    /* 主题规范化：逐字段校验（类型/范围/十六进制），坏值回落默认主题同名字段。
+     *  字段清单与校验种类 = THEME_FIELDS / THEME_VALIDATORS（与迁移、投影同一张表）；
+     *  段不是对象时整段跳过（同 v3 语义）。 */
     function normalizeTheme(raw) {
       var theme = defaultTheme();
       if (!raw || typeof raw !== "object") return theme;
-      var e = raw.effort && typeof raw.effort === "object" ? raw.effort : null;
-      if (e !== null) {
-        if (isValidHex(e.from)) theme.effort.from = e.from;
-        if (isValidHex(e.to)) theme.effort.to = e.to;
-        theme.effort.space = e.space === "oklab" || e.space === "oklch" || e.space === "srgb" ? e.space : theme.effort.space;
-      }
-      var mg = raw.maxGradient && typeof raw.maxGradient === "object" ? raw.maxGradient : null;
-      if (mg !== null) {
-        if (typeof mg.threshold === "number") theme.maxGradient.threshold = clampNumber(mg.threshold, 0, 100);
-        if (typeof mg.follow === "boolean") theme.maxGradient.follow = mg.follow;
-        if (isValidHex(mg.from)) theme.maxGradient.from = mg.from;
-        if (isValidHex(mg.to)) theme.maxGradient.to = mg.to;
-      }
-      var b = raw.bubbles && typeof raw.bubbles === "object" ? raw.bubbles : null;
-      if (b !== null) {
-        if (typeof b.count === "number") theme.bubbles.count = clampNumber(Math.round(b.count), BUBBLE_COUNT_MIN, BUBBLE_COUNT_MAX);
-        if (typeof b.speed === "number") theme.bubbles.speed = clampNumber(b.speed, BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX);
-        if (typeof b.threshold === "number") theme.bubbles.threshold = clampNumber(b.threshold, 0, 100);
-      }
-      var m = raw.meter && typeof raw.meter === "object" ? raw.meter : null;
-      if (m !== null) {
-        theme.meter.mode = m.mode === "solid" || m.mode === "custom" ? m.mode : "follow";
-        if (isValidHex(m.from)) theme.meter.from = m.from;
-        if (isValidHex(m.to)) theme.meter.to = m.to;
-      }
-      var s = raw.seat && typeof raw.seat === "object" ? raw.seat : null;
-      if (s !== null) {
-        if (typeof s.borderOn === "boolean") theme.seat.borderOn = s.borderOn;
-        if (isValidHex(s.borderLight)) theme.seat.borderLight = s.borderLight;
-        if (isValidHex(s.borderDark)) theme.seat.borderDark = s.borderDark;
-        if (typeof s.glowOn === "boolean") theme.seat.glowOn = s.glowOn;
-      }
-      var c = raw.composer && typeof raw.composer === "object" ? raw.composer : null;
-      if (c !== null) {
-        if (typeof c.borderOn === "boolean") theme.composer.borderOn = c.borderOn;
-        if (isValidHex(c.borderLight)) theme.composer.borderLight = c.borderLight;
-        if (isValidHex(c.borderDark)) theme.composer.borderDark = c.borderDark;
-        if (typeof c.glowOn === "boolean") theme.composer.glowOn = c.glowOn;
-        if (typeof c.particlesOn === "boolean") theme.composer.particlesOn = c.particlesOn;
-        if (isValidHex(c.particlesLight)) theme.composer.particlesLight = c.particlesLight;
-        if (isValidHex(c.particlesDark)) theme.composer.particlesDark = c.particlesDark;
+      for (var i = 0; i < THEME_FIELDS.length; i += 1) {
+        var spec = THEME_FIELDS[i];
+        var section = raw[spec[0]];
+        if (!section || typeof section !== "object") continue;
+        var value = section[spec[1]];
+        if (value === undefined) continue;
+        THEME_VALIDATORS[spec[3]](value, theme, spec[0], spec[1]);
       }
       return theme;
     }
@@ -154,26 +167,22 @@
 
     /* v2 扁平视觉键 → 主题字段（一次性迁移；LEGACY_KEY_MAP 兼容 v1 键名）。
      *  任一视觉键在场即视为 v2 数据；值原样搬运，normalizeTheme 负责校验收口。
-     *  键全集 = VISUAL_KEYS（themeToFlat 的键集派生，单一事实源，不与投影手抄两份）。 */
+     *  键路径 = THEME_FIELDS 的扁平键（与投影同一张表，不手抄第二份）。 */
     function flatToTheme(raw) {
       if (!raw || typeof raw !== "object") return null;
       var pick = function (key) { return pickWithLegacy(raw, key); };
       var found = false;
-      for (var i = 0; i < VISUAL_KEYS.length; i += 1) {
-        if (pick(VISUAL_KEYS[i]) !== undefined) { found = true; break; }
+      for (var i = 0; i < THEME_FIELDS.length; i += 1) {
+        if (pick(THEME_FIELDS[i][2]) !== undefined) { found = true; break; }
       }
       if (!found) return null;
-      return {
-        effort: { from: pick("effortFrom"), to: pick("effortTo"), space: pick("effortSpace") },
-        maxGradient: { threshold: pick("sliderGradientThreshold"), follow: pick("sliderGradientFollow"),
-          from: pick("sliderGradientFrom"), to: pick("sliderGradientTo") },
-        bubbles: { count: pick("sliderBubbleCount"), speed: pick("sliderBubbleSpeed"), threshold: pick("sliderBubbleThreshold") },
-        meter: { mode: pick("seatMeterMode"), from: pick("seatMeterFrom"), to: pick("seatMeterTo") },
-        seat: { borderOn: pick("seatBorderOn"), borderLight: pick("seatBorderLight"), borderDark: pick("seatBorderDark"), glowOn: pick("seatGlowOn") },
-        composer: { borderOn: pick("composerBorderOn"), borderLight: pick("composerBorderLight"), borderDark: pick("composerBorderDark"),
-          glowOn: pick("composerGlowOn"), particlesOn: pick("composerParticlesOn"),
-          particlesLight: pick("composerParticlesLight"), particlesDark: pick("composerParticlesDark") },
-      };
+      var theme = {};
+      for (var j = 0; j < THEME_FIELDS.length; j += 1) {
+        var spec = THEME_FIELDS[j];
+        if (!theme[spec[0]]) theme[spec[0]] = {};
+        theme[spec[0]][spec[1]] = pick(spec[2]);
+      }
+      return theme;
     }
 
     function normalizeSettings(raw) {
@@ -200,22 +209,15 @@
     }
 
     /* 主题 → 扁平视觉视图（渲染层的派生形状：变量层/滑杆/席位/粒子等已验证管线不改，
-     *  主题是唯一事实源，扁平只是渲染接缝的投影——见 CONFIG-DESIGN.md 生效链）。 */
+     *  主题是唯一事实源，扁平只是渲染接缝的投影——见 CONFIG-DESIGN.md 生效链）。
+     *  键 = THEME_FIELDS 的扁平键同序投影（表即键序的单一事实源）。 */
     function themeToFlat(theme) {
       var t = theme && typeof theme === "object" ? theme : defaultTheme();
-      return {
-        effortFrom: t.effort.from, effortTo: t.effort.to, effortSpace: t.effort.space,
-        sliderGradientThreshold: t.maxGradient.threshold, sliderGradientFollow: t.maxGradient.follow,
-        sliderGradientFrom: t.maxGradient.from, sliderGradientTo: t.maxGradient.to,
-        sliderBubbleCount: t.bubbles.count, sliderBubbleSpeed: t.bubbles.speed, sliderBubbleThreshold: t.bubbles.threshold,
-        seatMeterMode: t.meter.mode, seatMeterFrom: t.meter.from, seatMeterTo: t.meter.to,
-        seatBorderOn: t.seat.borderOn, seatBorderLight: t.seat.borderLight, seatBorderDark: t.seat.borderDark,
-        seatGlowOn: t.seat.glowOn,
-        composerBorderOn: t.composer.borderOn, composerBorderLight: t.composer.borderLight,
-        composerBorderDark: t.composer.borderDark, composerGlowOn: t.composer.glowOn,
-        composerParticlesOn: t.composer.particlesOn,
-        composerParticlesLight: t.composer.particlesLight, composerParticlesDark: t.composer.particlesDark,
-      };
+      var out = {};
+      for (var i = 0; i < THEME_FIELDS.length; i += 1) {
+        out[THEME_FIELDS[i][2]] = t[THEME_FIELDS[i][0]][THEME_FIELDS[i][1]];
+      }
+      return out;
     }
 
     /* 结构开关的扁平投影：settings → { 开关键: 布尔 }。 */

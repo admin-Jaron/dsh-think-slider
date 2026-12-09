@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { check, section, finish, evaluateBundle, BUNDLE } from './helpers.mjs';
+import { check, section, finish, evaluateBundle, BUNDLE, makeSnapshot } from './helpers.mjs';
 
 const require = createRequire(import.meta.url);
 const lib = evaluateBundle(BUNDLE, {}, require).__internals;
@@ -18,7 +18,7 @@ function deferred() {
 section('控制器订阅生命周期');
 {
   let subscribed = 0, unsubscribed = 0;
-  const snapshot = { current: { provider: 'p', model: 'm', reasoningEffort: 'low' } };
+  const snapshot = makeSnapshot({ provider: 'p', model: 'm', effort: 'low', levels: null });
   const access = { getSnapshot: () => snapshot, subscribe() { subscribed++; return () => { unsubscribed++; }; } };
   const controller = lib.createCommitController(access, clock(), () => {});
   check('构造控制器不注册目录订阅', subscribed === 0);
@@ -36,7 +36,7 @@ section('控制器订阅生命周期');
 section('提交超时与会话隔离');
 {
   const timers = clock(), updates = [], calls = [], requests = [];
-  let snapshot = { current: { provider: 'p', model: 'm', reasoningEffort: 'low' } };
+  let snapshot = makeSnapshot({ provider: 'p', model: 'm', effort: 'low', levels: null });
   const dir = { select(selection) { calls.push(selection); const d = deferred(); requests.push(d); return d.promise; } };
   const access = { getSnapshot: () => snapshot, directory: () => dir };
   const controller = lib.createCommitController(access, timers, (v) => updates.push(v));
@@ -52,7 +52,7 @@ section('提交超时与会话隔离');
   await flush();
   check('会话销毁后旧结果不更新状态', updates.length === n && timers.size === 0);
 
-  snapshot = { current: { provider: 'p', model: 'm', reasoningEffort: 'low' } };
+  snapshot = makeSnapshot({ provider: 'p', model: 'm', effort: 'low', levels: null });
   const ctrl2 = lib.createCommitController(access, timers, (v) => updates.push(v));
   ctrl2.send({ id: 'high' });
   ctrl2.acknowledge('high');
@@ -62,7 +62,8 @@ section('提交超时与会话隔离');
 }
 section('模型默认与 Off 的显示');
 {
-  const snapshot = { current: { provider: 'p', model: 'm' }, groups: [{ id: 'p', models: [{ id: 'm', reasoning: { defaultEffort: 'high', efforts: [{ id: 'low', name: 'Low' }, { id: 'off', name: 'Off' }, { id: 'high', name: 'High' }] } }] }] };
+  const snapshot = makeSnapshot({ provider: 'p', model: 'm', effort: null, defaultEffort: 'high',
+    levels: [{ id: 'low', name: 'Low' }, { id: 'off', name: 'Off' }, { id: 'high', name: 'High' }] });
   const levels = lib.levelsOf(snapshot);
   const id = lib.effectiveEffortId(snapshot);
   const view = lib.effortPresentation(levels, id, null, 2);
@@ -82,7 +83,7 @@ section('模型默认与 Off 的显示');
 }
 {
   const timers = clock(), updates = [], calls = [], requests = [];
-  const snapshot = { current: { provider: 'p', model: 'm', reasoningEffort: 'low' } };
+  const snapshot = makeSnapshot({ provider: 'p', model: 'm', effort: 'low', levels: null });
   const controller = lib.createCommitController({ getSnapshot: () => snapshot, directory: () => ({ select(selection) {
     calls.push(selection); const d = deferred(); requests.push(d); return d.promise;
   } }) }, timers, v => updates.push(v));
@@ -103,7 +104,7 @@ section('模型切换隔离');
   /** 提交管道测试台：目录快照 + 订阅通知 + select 桩。setModel = 换模型并广播（React 渲染之外）。 */
   function pipeline() {
     const timers = clock(), updates = [], calls = [], requests = [], listeners = new Set();
-    let snapshot = { current: { provider: 'p', model: 'A', reasoningEffort: 'low' } };
+    let snapshot = makeSnapshot({ provider: 'p', model: 'A', effort: 'low', levels: null });
     const dir = { select(value) { calls.push(value); const d = deferred(); requests.push(d); return d.promise; } };
     const controller = lib.createCommitController(
       { getSnapshot: () => snapshot, directory: () => dir,
@@ -112,7 +113,7 @@ section('模型切换隔离');
     controller.start();
     return { timers, updates, calls, requests, controller,
       setModel(provider, model, effort = 'low') {
-        snapshot = { current: { provider, model, reasoningEffort: effort } };
+        snapshot = makeSnapshot({ provider, model, effort, levels: null });
         for (const listener of [...listeners]) listener();
       } };
   }

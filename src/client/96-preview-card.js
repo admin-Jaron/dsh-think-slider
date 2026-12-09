@@ -6,8 +6,11 @@
      *  注：官方选框列表还会在 efforts[] 前插 provider-default 兜底行（文案 "Default"，
      *  模型没给 defaultEffort 时的「用模型默认推理」项，非自建档）——示例里不放它。 */
     var PREVIEW_LEVEL_NAMES = ["Low", "Medium", "High", "Max", "Ultra", "Extreme"];
+    /** 预览档位数的可配域：makePreviewLevels 的钳制与设置卡拖动条边界同一把尺。 */
+    var PREVIEW_LEVELS_MIN = 1;
+    var PREVIEW_LEVELS_MAX = 6;
     function makePreviewLevels(count) {
-      var total = clampNumber(count, 1, 6);
+      var total = clampNumber(count, PREVIEW_LEVELS_MIN, PREVIEW_LEVELS_MAX);
       var out = [{ id: "off", name: "Off" }];
       for (var i = 0; i < total; i += 1) out.push({ id: "lvl" + (i + 1), name: PREVIEW_LEVEL_NAMES[i] || ("L" + (i + 1)) });
       return out;
@@ -20,7 +23,7 @@
       var countState = React.useState(5);
       var count = countState[0];
       var setShape = function (n) {
-        var next = clampNumber(n, 1, 6);
+        var next = clampNumber(n, PREVIEW_LEVELS_MIN, PREVIEW_LEVELS_MAX);
         countState[1](next);
         indexState[1](next);   // 顶格：气泡（MAX 限定）与阈值渐变一眼可见
       };
@@ -37,23 +40,22 @@
       var layerRef = React.useRef(null);
       var stageRef = React.useRef(null);
       var previewSliderRef = React.useRef(null);
-      useBubbleSpeedNorm(previewSliderRef);
+      useBubbleDistanceDuration(previewSliderRef, true);
 
-      var previewMeterPair = meterPairOf(vc);
       var display = thoughtDisplay(levels, levels[index].id);
-      var seatColors = seatThinkColors(vc, display, previewMeterPair);
+      var seatModel = seatVisualModel(vc, display);
 
       // 草稿变量只作用于预览舞台：作用域 <style> 同时给亮/暗两套（暗色跟宿主
       // body[data-ds-dark-theme] 切换）——不能内联 style 设变量（内联恒赢，暗色块会被
-      // 亮色值压死，症状就是「预览的亮暗模式失效」）。变量清单与 applyThemeVars 同源
-      // （themeVarDecls），只差选择器前缀：预览与会话观感永不漂移。
+      // 亮色值压死，症状就是「预览的亮暗模式失效」）。变量清单与选择器包装都与会话
+      // 侧同源（themeVarDecls + scopedThemeVarsCss）：预览与会话观感永不漂移。
       var previewDecl = themeVarDecls(vc);
-      var previewVarsCss =
-        ".dts-preview__stage{" + previewDecl.light + "}" +
-        "body[data-ds-dark-theme] .dts-preview__stage{" + previewDecl.dark + "}";
+      var previewVarsCss = scopedThemeVarsCss(previewDecl, ".dts-preview__stage");
 
       // 漂浮粒子：开关开时直接在预览舞台上跑同一套 96 颗粒子；
-      // 颜色烘进 sprite 是一次性的 → 调色板变化必须停旧挂新（否则改色无反应）。
+      // 颜色烘进 sprite 是一次性的 → 调色板变化必须停旧挂新（否则改色无反应；
+      // 重烘指纹由 useFloatingParticles 从色板内容自派生，这里只传空作用域键）。
+      var particlePalette = React.useMemo(function () { return particlePaletteFrom(vc); }, [vc]);
       useFloatingParticles(
         vc.composerParticlesOn === true,
         function () {
@@ -63,8 +65,8 @@
           return rect && rect.width > 0 ? rect : null;
         },
         function () { return layerRef.current; },
-        particlePaletteFrom(vc),
-        String(vc.composerParticlesLight) + "\u0000" + String(vc.composerParticlesDark),
+        particlePalette,
+        "",
       );
 
       return React.createElement(
@@ -96,7 +98,7 @@
             sliderVisualNodes({
               levels: levels,
               index: index,
-              filled: display.filled,
+              display: display,
               disabled: false,
               vc: vc,
               hoveredIndex: hovered,
@@ -113,8 +115,10 @@
               // 受控 range 无 preventDefault：拖动/键盘的值变化都由 onChange 提交
               onChange: function (event) { setIndex(Number(event.currentTarget.value)); },
               onPointerMove: function (event) {
-                // 悬停判定与真实菜单滑杆同一套几何（50-algorithms）
-                setHovered(hoveredStopIndex(event.currentTarget.getBoundingClientRect(), event.clientX, event.pointerType, levelCount));
+                // 悬停判定与真实菜单滑杆同一套几何（50-algorithms）；同值不 setState
+                // （悬停空白区时 pointermove 高频触发，别白跑整次渲染）
+                var next = hoveredStopIndex(event.currentTarget.getBoundingClientRect(), event.clientX, event.pointerType, levelCount);
+                if (next !== hovered) setHovered(next);
               },
               onPointerLeave: function () { setHovered(-1); },
             }),
@@ -124,11 +128,11 @@
             {
               className: "dts-preview__seat",
               "data-dts-part": "preview-seat",
-              "data-dts-seat": vc.seatBorderOn === true ? "1" : undefined,
-              "data-dts-seat-glow": vc.seatGlowOn === true ? "1" : undefined,
+              "data-dts-seat": seatModel.border ? "1" : undefined,
+              "data-dts-seat-glow": seatModel.glow ? "1" : undefined,
             },
             t("请选择模型"),
-            vc.seatThink === true ? React.createElement(
+            seatModel.meter ? React.createElement(
               "span",
               { className: "dts-seat", "data-dts-part": "preview-seat-think", "aria-hidden": "true" },
               React.createElement(
@@ -136,10 +140,10 @@
                 { className: "dts-seat__meter" },
                 React.createElement("span", {
                   className: "dts-seat__meterFill",
-                  "data-on": display.meterPct > 0 ? "1" : "0",
+                  "data-on": seatModel.on ? "1" : "0",
                   style: {
-                    height: display.meterPct + "%",
-                    background: display.filled ? seatColors.background : undefined,
+                    height: seatModel.pct + "%",
+                    background: display.filled ? seatModel.color : undefined,
                   },
                 }),
               ),
@@ -148,9 +152,7 @@
               "span",
               {
                 className: "dts-preview__seatEffort",
-                style: vc.seatTextColor === true && display.filled === true
-                  ? { color: seatColors.textColor }
-                  : undefined,
+                style: seatModel.textColor !== "" ? { color: seatModel.textColor } : undefined,
               },
               levels[index].name,
             ),
@@ -171,7 +173,7 @@
             React.createElement("span", { className: "dts-card__val" }, String(count)),
           ),
           React.createElement("input", {
-            type: "range", className: "dts-card__range", min: 1, max: 6, step: 1, value: count,
+            type: "range", className: "dts-card__range", min: PREVIEW_LEVELS_MIN, max: PREVIEW_LEVELS_MAX, step: 1, value: count,
             "aria-label": t("档位数"),
             onChange: function (event) { setShape(Number(event.currentTarget.value)); },
           }),
@@ -250,6 +252,35 @@
           React.createElement("span", null, t(labelText)),
         );
       };
+      /* ── 主题字段的行构造器（新主题字段 = 一行数据声明，不再整块手装）── */
+      /** 单段单字段补丁通道（mergeThemePatch 保证段级深合并、不丢其余字段）。 */
+      var patchField = function (section, field, value) {
+        var p = {};
+        p[section] = {};
+        p[section][field] = value;
+        patchTheme(p);
+      };
+      var colorPairBox = function (inputs) {
+        return React.createElement("span", { style: { display: "flex", gap: "6px", alignItems: "center" } }, inputs);
+      };
+      /** 单色行（标签 + 一个 color input）。 */
+      var themeColorRow = function (section, field, labelText, key, depth) {
+        return themeFieldRow(t(labelText), themeColorInput(th[section][field], key, function (v) { patchField(section, field, v); }, key), key, depth);
+      };
+      /** 色对行（fields = [{ field, key }]；flex 包裹的两个 color input）。 */
+      var themeColorPairRow = function (section, fields, labelText, key, depth) {
+        return themeFieldRow(t(labelText), colorPairBox(fields.map(function (f) {
+          return themeColorInput(th[section][f.field], f.key, function (v) { patchField(section, f.field, v); }, f.key);
+        })), key, depth);
+      };
+      /** 数值行（标签 + fmt 实时值同行，整行原生拖动条在下；min/max/step 与 patch 都走 section.field）。 */
+      var themeRangeRow = function (section, field, labelText, min, max, step, fmt, key, depth) {
+        return themeSliderRow(t(labelText), fmt(th[section][field]), React.createElement("input", {
+          type: "range", className: "dts-card__range", min: min, max: max, step: step, value: th[section][field],
+          "aria-label": t(labelText),
+          onChange: function (event) { patchField(section, field, Number(event.currentTarget.value)); },
+        }), key, depth);
+      };
       /* 开关行（原生 checkbox；结构/触发开关定义在 SETTINGS_SCHEMA） */
       var makeSwitch = function (key, depth) {
         var label = key;
@@ -265,20 +296,8 @@
       /* 主题字段的开关行（checkbox 同款；data-dts-key 用主题路径） */
       var makeThemeSwitch = function (path, section, field, labelText, depth) {
         return checkboxRow(path, th[section][field] === true, function (checked) {
-          var p = {};
-          p[section] = {};
-          p[section][field] = checked;
-          patchTheme(p);
+          patchField(section, field, checked);
         }, labelText, depth);
-      };
-      /** 描边亮/暗色行（模型选框与聊天框两段共用，仅主题段与 key 前缀不同）。 */
-      var borderPairRow = function (section, field, labelText, key) {
-        return themeFieldRow(labelText, themeColorInput(th[section][field], key, function (v) {
-          var p = {};
-          p[section] = {};
-          p[section][field] = v;
-          patchTheme(p);
-        }, key), key, 1);
       };
 
       /* 主题预设：二选一起步（点击 = 整份主题载入该预设；之后仍可逐项调整） */
@@ -310,37 +329,19 @@
         if (vc.sliderStops !== false) sliderRows.push(makeSwitch("sliderStopsHoverGrow", 2));
         sliderRows.push(makeSwitch("sliderBubbles", 1));
         if (vc.sliderBubbles !== false) {
-          sliderRows.push(themeSliderRow(t("气泡数量"), String(th.bubbles.count),
-            React.createElement("input", {
-              type: "range", className: "dts-card__range", min: 1, max: 48, step: 1, value: th.bubbles.count,
-              "aria-label": t("气泡数量"),
-              onChange: function (event) { patchTheme({ bubbles: { count: Number(event.currentTarget.value) } }); },
-            }),
-            "bubble-count", 2));
-          sliderRows.push(themeSliderRow(t("气泡速度"), th.bubbles.speed.toFixed(1) + "×",
-            React.createElement("input", {
-              type: "range", className: "dts-card__range", min: 0.5, max: 2, step: 0.1, value: th.bubbles.speed,
-              "aria-label": t("气泡速度"),
-              onChange: function (event) { patchTheme({ bubbles: { speed: Number(event.currentTarget.value) } }); },
-            }),
-            "bubble-speed", 2));
-          sliderRows.push(themeSliderRow(t("气泡阈值"), String(th.bubbles.threshold),
-            React.createElement("input", {
-              type: "range", className: "dts-card__range", min: 0, max: 100, step: 5, value: th.bubbles.threshold,
-              "aria-label": t("气泡阈值"),
-              onChange: function (event) { patchTheme({ bubbles: { threshold: Number(event.currentTarget.value) } }); },
-            }),
-            "bubble-threshold", 2));
+          sliderRows.push(themeRangeRow("bubbles", "count", "气泡数量", BUBBLE_COUNT_MIN, BUBBLE_COUNT_MAX, 1,
+            function (v) { return String(v); }, "bubble-count", 2));
+          sliderRows.push(themeRangeRow("bubbles", "speed", "气泡速度", BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX, BUBBLE_SPEED_STEP,
+            function (v) { return v.toFixed(2).replace(/(\.\d)0$/, "$1") + "×"; }, "bubble-speed", 2));
+          sliderRows.push(themeRangeRow("bubbles", "threshold", "气泡阈值", 0, 100, 5,
+            function (v) { return String(v); }, "bubble-threshold", 2));
         }
       }
 
       /* 颜色：滑杆胶囊/档位名文字/竖条（跟随态）共用同一把采样尺（主题 effort 段） */
       var colorRows = [];
-      colorRows.push(themeFieldRow(t("颜色区间"),
-        React.createElement("span", { style: { display: "flex", gap: "6px", alignItems: "center" } }, [
-          themeColorInput(th.effort.from, "effort-from", function (v) { patchTheme({ effort: { from: v } }); }, "effort-from"),
-          themeColorInput(th.effort.to, "effort-to", function (v) { patchTheme({ effort: { to: v } }); }, "effort-to"),
-        ]), "effort"));
+      colorRows.push(themeColorPairRow("effort",
+        [{ field: "from", key: "effort-from" }, { field: "to", key: "effort-to" }], "颜色区间", "effort"));
       colorRows.push(themeFieldRow(t("渐变色彩空间"),
         React.createElement("select", {
           className: "dts-card__select", value: th.effort.space,
@@ -350,13 +351,8 @@
           React.createElement("option", { key: "oklch", value: "oklch" }, "OKLCH"),
           React.createElement("option", { key: "srgb", value: "srgb" }, "sRGB"),
         ]), "space"));
-      colorRows.push(themeSliderRow(t("渐变阈值"), String(th.maxGradient.threshold),
-        React.createElement("input", {
-          type: "range", className: "dts-card__range", min: 0, max: 100, step: 5, value: th.maxGradient.threshold,
-          "aria-label": t("渐变阈值"),
-          onChange: function (event) { patchTheme({ maxGradient: { threshold: Number(event.currentTarget.value) } }); },
-        }),
-        "max-threshold"));
+      colorRows.push(themeRangeRow("maxGradient", "threshold", "渐变阈值", 0, 100, 5,
+        function (v) { return String(v); }, "max-threshold"));
       // 渐变色对联动隐藏：默认跟随颜色区间（不出现选择器），勾了自定义才显示色对
       colorRows.push(checkboxRow(
         "theme.maxGradient.follow",
@@ -365,11 +361,8 @@
         "自定义渐变色对",
       ));
       if (th.maxGradient.follow === false) {
-        colorRows.push(themeFieldRow(t("渐变色对"),
-          React.createElement("span", { style: { display: "flex", gap: "6px", alignItems: "center" } }, [
-            themeColorInput(th.maxGradient.from, "max-from", function (v) { patchTheme({ maxGradient: { from: v } }); }, "max-from"),
-            themeColorInput(th.maxGradient.to, "max-to", function (v) { patchTheme({ maxGradient: { to: v } }); }, "max-to"),
-          ]), "max", 1));
+        colorRows.push(themeColorPairRow("maxGradient",
+          [{ field: "from", key: "max-from" }, { field: "to", key: "max-to" }], "渐变色对", "max", 1));
       }
 
       /* 模型选框：Think 样式（竖条）/文字换色/描边/辉光 互相独立 */
@@ -386,21 +379,17 @@
             React.createElement("option", { key: "custom", value: "custom" }, t("渐变")),
           ]), "meter-mode", 1));
         if (th.meter.mode === "solid") {
-          seatRows.push(themeFieldRow(t("竖条颜色"),
-            themeColorInput(th.meter.from, "meter-from", function (v) { patchTheme({ meter: { from: v } }); }, "meter-from"), "meter-color"));
+          seatRows.push(themeColorRow("meter", "from", "竖条颜色", "meter-color"));
         } else if (th.meter.mode === "custom") {
-          seatRows.push(themeFieldRow(t("竖条色对"),
-            React.createElement("span", { style: { display: "flex", gap: "6px", alignItems: "center" } }, [
-              themeColorInput(th.meter.from, "meter-from", function (v) { patchTheme({ meter: { from: v } }); }, "meter-from"),
-              themeColorInput(th.meter.to, "meter-to", function (v) { patchTheme({ meter: { to: v } }); }, "meter-to"),
-            ]), "meter-colors", 2));
+          seatRows.push(themeColorPairRow("meter",
+            [{ field: "from", key: "meter-from" }, { field: "to", key: "meter-to" }], "竖条色对", "meter-colors", 2));
         }
       }
       seatRows.push(makeSwitch("seatTextColor"));
       seatRows.push(makeThemeSwitch("theme.seat.borderOn", "seat", "borderOn", "描边"));
       if (th.seat.borderOn !== false) {
-        seatRows.push(borderPairRow("seat", "borderLight", t("描边亮色"), "seat-border-light"));
-        seatRows.push(borderPairRow("seat", "borderDark", t("描边暗色"), "seat-border-dark"));
+        seatRows.push(themeColorRow("seat", "borderLight", "描边亮色", "seat-border-light", 1));
+        seatRows.push(themeColorRow("seat", "borderDark", "描边暗色", "seat-border-dark", 1));
       }
       seatRows.push(makeThemeSwitch("theme.seat.glowOn", "seat", "glowOn", "辉光"));
 
@@ -408,16 +397,14 @@
       var composerRows = [];
       composerRows.push(makeThemeSwitch("theme.composer.borderOn", "composer", "borderOn", "描边"));
       if (th.composer.borderOn !== false) {
-        composerRows.push(borderPairRow("composer", "borderLight", t("描边亮色"), "border-light"));
-        composerRows.push(borderPairRow("composer", "borderDark", t("描边暗色"), "border-dark"));
+        composerRows.push(themeColorRow("composer", "borderLight", "描边亮色", "border-light", 1));
+        composerRows.push(themeColorRow("composer", "borderDark", "描边暗色", "border-dark", 1));
       }
       composerRows.push(makeThemeSwitch("theme.composer.glowOn", "composer", "glowOn", "辉光"));
       composerRows.push(makeThemeSwitch("theme.composer.particlesOn", "composer", "particlesOn", "悬浮粒子"));
       if (th.composer.particlesOn !== false) {
-        composerRows.push(themeFieldRow(t("粒子亮色"),
-          themeColorInput(th.composer.particlesLight, "particle-light", function (v) { patchTheme({ composer: { particlesLight: v } }); }), "particle-light", 1));
-        composerRows.push(themeFieldRow(t("粒子暗色"),
-          themeColorInput(th.composer.particlesDark, "particle-dark", function (v) { patchTheme({ composer: { particlesDark: v } }); }), "particle-dark", 1));
+        composerRows.push(themeColorRow("composer", "particlesLight", "粒子亮色", "particle-light", 1));
+        composerRows.push(themeColorRow("composer", "particlesDark", "粒子暗色", "particle-dark", 1));
       }
 
       var presetSection = React.createElement("div", { className: "dts-card__section", key: "sec-preset" },

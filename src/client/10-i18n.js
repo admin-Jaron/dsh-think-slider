@@ -394,7 +394,7 @@
       var lang = detectLang();
       var dict = DICTS[lang];
       if (!dict || !Object.prototype.hasOwnProperty.call(dict, key)) dict = DICTS.en;
-      var value = dict && Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : key;
+      var value = Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : key;
       return params ? interpolate(value, params) : value;
     }
     function t(key, params) {

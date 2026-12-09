@@ -38,7 +38,7 @@
     /** 收起态模型席按钮里「档位名」那段文字：按文字认（官方用哈希 class）。 */
     function findSeatEffort(doc, composer, expectedLabels) {
       if (!doc || !composer || typeof composer.querySelectorAll !== "function") return null;
-      var wanted = normalizedNames(typeof expectedLabels === "string" ? [expectedLabels] : expectedLabels);
+      var wanted = normalizedNames(expectedLabels);
       if (wanted.length === 0) return null;
       try {
         // 只扫 composer 子树（比全文档再 contains 过滤小几个数量级）
@@ -77,6 +77,11 @@
      *  knownSeat = 桥缓存的席按钮（syncSeatMeter 建立时捕获）：命中时以一次
      *  getAttribute 判定菜单开关，免去 composer 全子树查询（菜单关闭的稳态下
      *  MO 每帧都进这里，全子树遍历是纯常驻开销）。 */
+    /** 行标签的预归一表：compactText 是本模块的函数声明（提升可用），表在模块求值期
+     *  算一次——行重建期（菜单刚开/官方换节点/失联重试）不再对每个 menuitem × 10 个
+     *  标签现场跑正则归一，内层只剩比较。 */
+    var EFFORT_ROW_LABELS_COMPACT = EFFORT_ROW_LABELS.map(compactText);
+
     function findEffortRow(doc, composer, knownSeat) {
       if (!doc || !composer || typeof composer.querySelectorAll !== "function") return null;
       var seat;
@@ -101,8 +106,8 @@
         // 出现双空格/NBSP 也不失联（fail-open 锚点是全插件最不能静默让位的一环）。
         var label = compactText(raw);
         if (raw !== "" && seen.length < 8) seen.push(raw);
-        for (var k = 0; k < EFFORT_ROW_LABELS.length; k += 1) {
-          if (label !== "" && label === compactText(EFFORT_ROW_LABELS[k])) return items[j];
+        for (var k = 0; k < EFFORT_ROW_LABELS_COMPACT.length; k += 1) {
+          if (label !== "" && label === EFFORT_ROW_LABELS_COMPACT[k]) return items[j];
         }
       }
       if (seen.length > 0) warnRowAnchorLost(menu, seen.join(" / "));
@@ -112,14 +117,16 @@
     /**
      * **共存守卫**：目标行里若已有别的滑条（别家 effort 滑杆的 `.sse-inline` /
      * `.ces-inline` 类名、或任何不属于本插件的 slider 轨道）→ 本插件让位。
+     * 一趟复合选择器完成三查：scan 的稳态快路径每帧都进，三趟独立子树遍历是常驻开销。
      */
     function foreignSliderIn(row) {
       try {
-        if (row.querySelector(".ces-inline")) return true;
-        if (row.querySelector(".sse-inline")) return true;
-        var sliders = row.querySelectorAll('[role="slider"]');
-        for (var i = 0; i < sliders.length; i += 1) {
-          if (!sliders[i].closest || !sliders[i].closest(".dts-inline")) return true;
+        var candidates = row.querySelectorAll(".ces-inline, .sse-inline, [role=\"slider\"]");
+        for (var i = 0; i < candidates.length; i += 1) {
+          var el = candidates[i];
+          var cls = typeof el.className === "string" ? el.className : "";
+          if (cls.indexOf("ces-inline") >= 0 || cls.indexOf("sse-inline") >= 0) return true;
+          if (!el.closest || !el.closest(".dts-inline")) return true;
         }
       } catch (error) { /* 认不出就不拦 */ }
       return false;
@@ -214,16 +221,22 @@
       }
       /** 席位档位名的草稿预览/还原：优先用已挂竖条的 textEl（免重扫），
        *  竖条没挂（开关全关）才退回全子树查找。空值 = 还原官方文字。
-       *  composer 可由调用方传入（scan/setSeatThink 已算过，免重走祖先链）。 */
+       *  composer 由调用方传入（scan/setSeatThink 已算过，免重走祖先链）。 */
       function syncSeatLabel(override, composer) {
         if (disposed) return;
         if (typeof override === "string" && override !== "") {
-          var host = composer !== undefined ? composer : composerOf();
-          var el = seatMeter !== null && seatMeter.textEl ? seatMeter.textEl : findSeatEffort(doc, host, seatLabels());
+          var el = seatMeter !== null && seatMeter.textEl ? seatMeter.textEl : findSeatEffort(doc, composer, seatLabels());
           if (el !== null) writeDraftText("seat", el, override);
         } else {
           restoreDraftText("seat");
         }
+      }
+
+      /** 席位两通道（竖条容器 + 档位名文字）的统一下发：scan 重建路径与
+       *  setSeatThink 直发路径共用——给席位再加同步步骤时只改这里，两条路径不再各自记。 */
+      function applySeatData(data, composer) {
+        try { syncSeatMeter(data, composer); } catch (seatError) { /* fail-open */ }
+        try { syncSeatLabel(data && data.labelOverride, composer); } catch (seatError) { /* fail-open */ }
       }
 
       function detach() {
@@ -280,7 +293,6 @@
 
       function syncSeatMeter(data, composer) {
         if (disposed) return;
-        if (composer === undefined) composer = composerOf();
         if (composer === null || !data || data.visible !== true) {
           releaseSeatMeter();
           return;
@@ -316,16 +328,19 @@
         var meterEl = seatMeter.el.lastChild;
         var fill = meterEl && meterEl.firstChild ? meterEl.firstChild : null;
         // 竖条与文字换色互相独立：只开文字换色时竖条整体隐藏（元素保留，切回开关零重建）
-        if (seatMeter.el && seatMeter.el.style) {
+        if (seatMeter.el.style) {
           setStyleIfChanged(seatMeter.el.style, "display", data.meter === false ? "none" : "");
         }
         if (fill && fill.style) {
+          // data-on：有值时最小高度兜底（20-styles 的 meterFill[data-on='1']），判定与
+          // 预览同源（seatVisualModel.on）——会话与预览不再一边有一边没有。
+          setAttrIfChanged(fill, "data-on", data.on === true);
           // 高度/颜色都走「值没变不写」（scan 每帧重进，免付 CSSOM 解析）
           setStyleIfChanged(fill.style, "height", clampNumber(data.pct, 0, 100) + "%");
           // 颜色 = 颜色区间在当前档位的采样色（随拖动实时变）
           setStyleIfChanged(fill.style, "background", typeof data.color === "string" ? data.color : "");
         }
-        if (seatMeter.textEl && seatMeter.textEl.style) {
+        if (seatMeter.textEl.style) {
           // 文字颜色 = 颜色区间采样实色（未填充档为空 = 官方色）。
           // 别把竖条背景（color 字段，MAX 时是渐变串）写进 color：CSS 不认，整条失效。
           setStyleIfChanged(seatMeter.textEl.style, "color", typeof data.textColor === "string" ? data.textColor : "");
@@ -345,8 +360,7 @@
           // 菜单没开/没档位只影响滑杆行；模型选框的 Think 样式在收起态也要活着，
           // 只按组件给的 lastSeatData 重新同步（官方重渲染换节点时在这里重建，
           // 席位档位名的草稿预览也随重建的 textEl 重新落上）。
-          try { syncSeatMeter(lastSeatData, composer); } catch (seatError) { /* fail-open */ }
-          try { syncSeatLabel(lastSeatData && lastSeatData.labelOverride, composer); } catch (seatError) { /* fail-open */ }
+          applySeatData(lastSeatData, composer);
           if (active() !== true) { detach(); return; }
 
           // 稳态快路径：容器已挂、行仍在文档里且未换节点（官方重渲染换节点后旧行
@@ -362,7 +376,8 @@
           var row = findEffortRow(doc, composer, seatBtn !== null && seatBtn.isConnected === true ? seatBtn : null);
           if (row === null) { detach(); return; }
           if (foreignSliderIn(row)) { detach(); return; }
-          if (current !== null && current.row === row && row.contains(current.container)) return;
+          // 复挂同一行只可能经上面的稳态快路径（findEffortRow 只会返回文档树内的行，
+          // 旧行若还在文档里且未换外来滑条，快路径早已 return）——这里直接 detach 重挂。
           detach();
 
           var previous = {
@@ -413,7 +428,9 @@
       }
 
       /** 聊天框氛围的统一机制：给 composer 壳挂/摘一个布尔 data 属性（样式全在 CSS）。
-       *  描边（data-dts-backdrop）与辉光（data-dts-glow）是两个独立开关、同一套挂摘逻辑。 */
+       *  描边（data-dts-backdrop）与辉光（data-dts-glow）是两个独立开关、同一套挂摘逻辑，
+       *  对外收成 setComposerAmbience 一个数据对象式入口：新增第三个氛围标记 =
+       *  加一个字段，不加方法不加调用点。 */
       function setComposerFlag(attr, on) {
         var composer = composerOf();
         if (composer === null) return;
@@ -423,8 +440,7 @@
         }
         composerFlagHosts[attr] = composer;
         try {
-          if (on === true) composer.setAttribute(attr, "1");
-          else composer.removeAttribute(attr);
+          setAttrIfChanged(composer, attr, on === true);
         } catch (error) { /* 忽略 */ }
       }
 
@@ -435,12 +451,13 @@
         clearDraftText: clearDraftText,
         setSeatThink: function (data) {
           lastSeatData = data;
-          var composer = composerOf();
-          try { syncSeatMeter(data, composer); } catch (error) { /* fail-open */ }
-          try { syncSeatLabel(data && data.labelOverride, composer); } catch (error) { /* fail-open */ }
+          applySeatData(data, composerOf());
         },
-        setComposerBackdrop: function (on) { setComposerFlag("data-dts-backdrop", on); },
-        setComposerGlow: function (on) { setComposerFlag("data-dts-glow", on); },
+        setComposerAmbience: function (data) {
+          var flags = data || {};
+          setComposerFlag("data-dts-backdrop", flags.backdrop === true);
+          setComposerFlag("data-dts-glow", flags.glow === true);
+        },
         /** 粒子的宿主：composer 卡元素（画布挂进去、z-index:-2 落到内容之下）。 */
         hostEl: function () {
           return composerOf();

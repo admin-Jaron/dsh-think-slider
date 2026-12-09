@@ -1,5 +1,14 @@
     /* ══════════════════════════ 样式（ZCode 一比一移植）═════════════════════════ */
 
+    /** 四层辉光串（3/4/6.8/12px × 1/4/15/26%）：席位与聊天框（composer）同一派生，
+     *  只差描边色变量——调层只改这里，两侧观感不漂移。 */
+    function fourLayerGlow(borderVar) {
+      return "0 0 3px color-mix(in srgb," + borderVar + " 1%,transparent)," +
+        "0 0 4px color-mix(in srgb," + borderVar + " 4%,transparent)," +
+        "0 0 6.8px color-mix(in srgb," + borderVar + " 15%,transparent)," +
+        "0 0 12px color-mix(in srgb," + borderVar + " 26%,transparent)";
+    }
+
     var CSS = [
       /* 主题令牌：ZCode 的语义色映射到 DSH 的 token；HS 描边/辉光沿用 ZCode 紫。
          四层辉光不设静态层变量——在使用元素上以 color-mix 从描边色按 1/4/15/26% 现场派生
@@ -7,8 +16,8 @@
       ":root{--dts-blue:var(--dsw-alias-state-business-primary,#4d93f8);--dts-success:var(--dsw-alias-state-success-primary,#22c55e);--dts-fg-10:color-mix(in srgb,var(--dsw-alias-label-primary,#0f1115) 10%,transparent);--dts-fg-26:color-mix(in srgb,var(--dsw-alias-label-primary,#0f1115) 26%,transparent);--dts-max-grad:linear-gradient(270deg in oklch shorter hue,#a855f7 0%,#4d93f8 100%);--dts-seat-border:#6041ff;--dts-composer-border:#6041ff}",
       "body[data-ds-dark-theme]{--dts-seat-border:#b392ff;--dts-composer-border:#b392ff;--dts-fg-26:color-mix(in srgb,var(--dsw-alias-label-primary,#e8e9ec) 30%,transparent)}",
       // 在实际使用元素组合辉光：CSS 变量在声明元素计算，根节点组合会锁定亮色。
-      ".dts-preview__seat[data-dts-seat-glow='1'],button[data-dts-seat-glow='1']{--dts-seat-glow-shadow:0 0 3px color-mix(in srgb,var(--dts-seat-border,#6041ff) 1%,transparent),0 0 4px color-mix(in srgb,var(--dts-seat-border,#6041ff) 4%,transparent),0 0 6.8px color-mix(in srgb,var(--dts-seat-border,#6041ff) 15%,transparent),0 0 12px color-mix(in srgb,var(--dts-seat-border,#6041ff) 26%,transparent)}",
-      "[data-composer-card][data-dts-glow='1'],.dts-preview__stage[data-dts-glow='1']{--dts-z-glow-shadow:0 0 3px color-mix(in srgb,var(--dts-composer-border,#6041ff) 1%,transparent),0 0 4px color-mix(in srgb,var(--dts-composer-border,#6041ff) 4%,transparent),0 0 6.8px color-mix(in srgb,var(--dts-composer-border,#6041ff) 15%,transparent),0 0 12px color-mix(in srgb,var(--dts-composer-border,#6041ff) 26%,transparent)}",
+      ".dts-preview__seat[data-dts-seat-glow='1'],button[data-dts-seat-glow='1']{--dts-seat-glow-shadow:" + fourLayerGlow("var(--dts-seat-border,#6041ff)") + "}",
+      "[data-composer-card][data-dts-glow='1'],.dts-preview__stage[data-dts-glow='1']{--dts-z-glow-shadow:" + fourLayerGlow("var(--dts-composer-border,#6041ff)") + "}",
       /* ── 模型选框 Think 样式（ZCode：能量竖条 + HS 高级描边挂在 model indicator 上）── */
       ".dts-seat{display:inline-flex;align-items:center;gap:4px}",
       /* 能量竖条：w-1 (4px) + 300ms 弹性回填（spring 过冲曲线来自 ThoughtLevelCycleControl） */
@@ -16,9 +25,9 @@
       /* HS 高级描边：挂在模型选框按钮上（HighspeedModelIndicator 的 stable 态），1040ms 过渡 */
       /* 选框描边/辉光组合态：box-shadow 不叠加（后写的整条赢），用组合选择器显式枚举三种状态；
          会话（button）与详情页预览（.dts-preview__seat）同一组规则，逗号并列 */
-      ".dts-preview__seat[data-dts-seat='1']:not([data-dts-seat-glow='1']),button[data-dts-seat='1']:not([data-dts-seat-glow='1']){box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff);transition:box-shadow " + AMBIENCE_MS + "ms ease}",
-      ".dts-preview__seat[data-dts-seat-glow='1']:not([data-dts-seat='1']),button[data-dts-seat-glow='1']:not([data-dts-seat='1']){box-shadow:var(--dts-seat-glow-shadow);transition:box-shadow " + AMBIENCE_MS + "ms ease}",
-      ".dts-preview__seat[data-dts-seat='1'][data-dts-seat-glow='1'],button[data-dts-seat='1'][data-dts-seat-glow='1']{box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff),var(--dts-seat-glow-shadow);transition:box-shadow " + AMBIENCE_MS + "ms ease}",
+      ".dts-preview__seat[data-dts-seat='1']:not([data-dts-seat-glow='1']),button[data-dts-seat='1']:not([data-dts-seat-glow='1']){box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff);transition:box-shadow " + AMBIENCE_EASE + "}",
+      ".dts-preview__seat[data-dts-seat-glow='1']:not([data-dts-seat='1']),button[data-dts-seat-glow='1']:not([data-dts-seat='1']){box-shadow:var(--dts-seat-glow-shadow);transition:box-shadow " + AMBIENCE_EASE + "}",
+      ".dts-preview__seat[data-dts-seat='1'][data-dts-seat-glow='1'],button[data-dts-seat='1'][data-dts-seat-glow='1']{box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff),var(--dts-seat-glow-shadow);transition:box-shadow " + AMBIENCE_EASE + "}",
       /* ── 律动（ZCode 只有静态辉光，这里补上动感）──
          conic 高光沿 1px 描边转圈：@property 角度动画 + 双 mask 留出环带。 */
       /* HS 刻度呼吸：已到达的圆点随律动呼吸（2.4s，与转圈同周期） */
@@ -59,8 +68,8 @@
       ".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success);transition:height 300ms cubic-bezier(0.34,1.56,0.64,1),background-color 200ms ease-out}",
       /* ── HS 输入框氛围（紫描边 + 四层辉光 + AMBIENCE_MS 的 cubic-bezier(0.45,0,0.55,1)；
           辉光色 = 描边色派生；底色跟宿主聊天框自身背景，不覆盖）── */
-      "[data-composer-card][data-dts-backdrop='1']{border:1px solid var(--dts-composer-border,#6041ff) !important;transition:border-color " + AMBIENCE_MS + "ms cubic-bezier(0.45,0,0.55,1)}",
-      "[data-composer-card][data-dts-glow='1']{box-shadow:var(--dts-z-glow-shadow),inset 0 0 24px color-mix(in srgb,var(--dts-composer-border,#6041ff) 3%,transparent) !important;transition:box-shadow " + AMBIENCE_MS + "ms cubic-bezier(0.45,0,0.55,1)}",
+      "[data-composer-card][data-dts-backdrop='1']{border:1px solid var(--dts-composer-border,#6041ff) !important;transition:border-color " + AMBIENCE_BEZIER + "}",
+      "[data-composer-card][data-dts-glow='1']{box-shadow:var(--dts-z-glow-shadow),inset 0 0 24px color-mix(in srgb,var(--dts-composer-border,#6041ff) 3%,transparent) !important;transition:box-shadow " + AMBIENCE_BEZIER + "}",
       /* ── 漂浮粒子层：ZCode 用 444ms 淡入淡出（highspeed-particle-layer；时长与 80-particles 的拆画布延迟同源共享 PARTICLE_FADE_MS）── */
       ".dts-canvas--particles{opacity:0;transition:opacity " + PARTICLE_FADE_MS + "ms cubic-bezier(0.45,0,0.55,1)}",
       /* ── 漂浮粒子画布：非宿主模式回退为固定定位；宿主模式见 --layer（内容之下）── */
@@ -109,26 +118,35 @@
       ".dts-preview__seat{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 8px;border:0;border-radius:8px;background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,0.12));color:var(--dsw-alias-label-primary,#1b1c20);font:inherit;font-size:13px;cursor:default;align-self:flex-start}",
       /* 详情页预览的 HS 激活：舞台容器也吃同款紫描边，给「开了 HS」的直观印象 */
       /* 预览舞台 = composer 壳 mock（hsComposerGlow）；席位 mock = 模型选框（hsSeatGlow） */
-      ".dts-preview__stage[data-dts-backdrop='1']{border:1px solid var(--dts-composer-border,#6041ff);transition:border-color " + AMBIENCE_MS + "ms cubic-bezier(0.45,0,0.55,1)}",
-      ".dts-preview__stage[data-dts-glow='1']{box-shadow:var(--dts-z-glow-shadow),inset 0 0 24px color-mix(in srgb,var(--dts-composer-border,#6041ff) 3%,transparent);transition:box-shadow " + AMBIENCE_MS + "ms cubic-bezier(0.45,0,0.55,1)}",
+      ".dts-preview__stage[data-dts-backdrop='1']{border:1px solid var(--dts-composer-border,#6041ff);transition:border-color " + AMBIENCE_BEZIER + "}",
+      ".dts-preview__stage[data-dts-glow='1']{box-shadow:var(--dts-z-glow-shadow),inset 0 0 24px color-mix(in srgb,var(--dts-composer-border,#6041ff) 3%,transparent);transition:box-shadow " + AMBIENCE_BEZIER + "}",
     ].join("\n");
+
+    /** 幂等样式挂载（找旧 → 变了才写 → 没有则建 + 挂）：CSS 与主题变量层共用同一套
+     *  语义（HMR 教训：原地更新，绝不沿用上一版规则）。find 定位既有元素（找不到
+     *  返回 null/undefined）；prepare 只在新元素上打标记（认领属性 / id）。 */
+    function ensureStyleEl(find, css, prepare) {
+      var style = find();
+      if (style) {
+        if (style.textContent !== css) style.textContent = css;
+        return style;
+      }
+      style = document.createElement("style");
+      if (prepare) prepare(style);
+      style.textContent = css;
+      (document.head || document.documentElement).appendChild(style);
+      return style;
+    }
 
     /** 把样式挂进文档。加载器会把它认领为「本插件产出的 style」（HMR 卸载时一并清理）。 */
     function installStyles() {
       try {
         if (typeof document === "undefined" || !document.head) return null;
-        var existing = document.querySelector('style[data-plugin-css="' + PACKAGE_ID + '"]');
-        if (existing) {
-          // 热载/重载时旧 <style> 还挂在文档里：**原地更新内容**，绝不沿用上一版规则
-          // （否则新 CSS（定位/颜色修正）永远换不掉旧 CSS，症状是"位置不对/颜色不对"）。
-          if (existing.textContent !== CSS) existing.textContent = CSS;
-          return existing;
-        }
-        var style = document.createElement("style");
-        style.setAttribute("data-plugin-css", PACKAGE_ID);
-        style.textContent = CSS;
-        document.head.appendChild(style);
-        return style;
+        return ensureStyleEl(
+          function () { return document.querySelector('style[data-plugin-css="' + PACKAGE_ID + '"]'); },
+          CSS,
+          function (style) { style.setAttribute("data-plugin-css", PACKAGE_ID); },
+        );
       } catch (error) {
         return null;
       }

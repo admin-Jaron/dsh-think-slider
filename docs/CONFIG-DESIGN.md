@@ -54,7 +54,7 @@ theme = {
   glow:    { enabled: true, light: "#6041ff", dark: "#a888f2" },   // 辉光基础色（四层 alpha 1/4/15/26% 派生）
   surface: { light: "#ffffff", dark: "#151515" },
   meter:   { mode: "follow", from: "#22c55e", to: "#4d93f8" },   // 竖条配色：follow=跟随胶囊采样区间 / custom=独立 from,to
-  bubbles: { speed: 1, count: 12 }       // speed 0.5~2×；count 覆盖默认（普通 12 / HS 32，上限 48）
+  bubbles: { speed: 1, count: 12 }       // speed 0.2~4×，step 0.1×；count 覆盖默认（普通 12 / HS 32，上限 48）
 }
 
 settings 扩展 = {

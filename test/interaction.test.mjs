@@ -1,8 +1,12 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { check, section, finish, evaluateBundle, BUNDLE, makeEl, makeSpan } from './helpers.mjs';
+import { check, section, finish, evaluateBundle, BUNDLE, makeEl, makeSpan, makeSnapshot } from './helpers.mjs';
 
 // navigator 已在 helpers 钉成无语言；DOM 桩（makeEl/makeSpan）与 bundle.test 共享同一份。
+
+/** 拖拽窗口兜底监听集（多处「结束后监听已清空」断言共用同一契约）。 */
+const WINDOW_POINTER_EVENTS = ['pointermove', 'pointerup', 'pointercancel'];
+const pointerListenersCleared = (listeners) => WINDOW_POINTER_EVENTS.every((k) => !listeners.get(k)?.size);
 
 function setup({ captureFails = false, initial = 'high', settings = null } = {}) {
   const listeners = new Map();
@@ -23,6 +27,7 @@ function setup({ captureFails = false, initial = 'high', settings = null } = {})
   seat.appendChild(seatModel); seat.appendChild(seatValue);
   seat.querySelectorAll = selector => selector === 'span' ? seat.children.filter(node => node.tagName === 'SPAN') : [];
   const row = makeEl('button');
+  row.isConnected = true;
   const rowLabel = makeSpan('推理等级');
   const rowValue = makeSpan(labelFor(initial));
   row.appendChild(rowLabel); row.appendChild(rowValue);
@@ -41,8 +46,7 @@ function setup({ captureFails = false, initial = 'high', settings = null } = {})
   globalThis.document = doc;
   globalThis.window = win;
   const levels = [{ id: 'off', name: 'Off' }, { id: 'low', name: 'Low' }, { id: 'high', name: 'High' }, { id: 'max', name: 'Max' }];
-  let snapshot = { current: { provider: 'p', model: 'm', reasoningEffort: initial },
-    groups: [{ id: 'p', models: [{ id: 'm', reasoning: { efforts: levels } }] }] };
+  let snapshot = makeSnapshot({ provider: 'p', model: 'm', effort: initial, levels });
   const calls = [];
   const storeListeners = new Set();
   const directory = { store: { getSnapshot: () => snapshot, subscribe: listener => { storeListeners.add(listener); return () => storeListeners.delete(listener); } },
@@ -53,7 +57,10 @@ function setup({ captureFails = false, initial = 'high', settings = null } = {})
   let renderer;
   TestRenderer.act(() => {
     renderer = TestRenderer.create(React.createElement(lib.HighSpeedPanel, { sessionId: 's', __ctx: ctx }), {
-      createNodeMock: node => node.props['data-dts-part'] === 'anchor' ? anchor : null,
+      createNodeMock: node => {
+        if (node.props['data-dts-part'] === 'anchor') return anchor;
+        return null;
+      },
     });
   });
   const range = () => renderer.root.findByProps({ 'data-dts-part': 'range' });
@@ -62,7 +69,7 @@ function setup({ captureFails = false, initial = 'high', settings = null } = {})
     stopPropagation() {}, preventDefault() {} });
   return { renderer, range, fill, event, calls, target, win, listeners, rowValue, seatValue, seat,
     changeModel(provider, model, effort) {
-      snapshot = { current: { provider, model, reasoningEffort: effort }, groups: [{ id: provider, models: [{ id: model, reasoning: { efforts: levels } }] }] };
+      snapshot = makeSnapshot({ provider, model, effort, levels });
       for (const listener of storeListeners) listener();
     },
     seatMeter() { return seat.children.find(node => node.className === 'dts-seat') || null; },
@@ -112,7 +119,7 @@ section('拖动显示与结束');
   TestRenderer.act(() => s.win.dispatch('pointermove', s.event(286)));
   TestRenderer.act(() => s.win.dispatch('pointerup', s.event(286)));
   check('捕获失败时窗口外松手仍提交正确落点', s.calls.length === 1 && s.calls[0].reasoningEffort === 'max');
-  check('结束后窗口指针监听已移除', ['pointermove', 'pointerup', 'pointercancel'].every(k => !s.listeners.get(k)?.size));
+  check('结束后窗口指针监听已移除', pointerListenersCleared(s.listeners));
   s.close();
 }
 {
@@ -127,7 +134,7 @@ section('拖动显示与结束');
   const s = setup({ captureFails: true });
   TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
   TestRenderer.act(() => s.win.dispatch('pointercancel', s.event(286)));
-  check('捕获失败时窗口取消不提交且移除监听', s.calls.length === 0 && s.range().props.value === 2 && ['pointermove', 'pointerup', 'pointercancel'].every(k => !s.listeners.get(k)?.size));
+  check('捕获失败时窗口取消不提交且移除监听', s.calls.length === 0 && s.range().props.value === 2 && pointerListenersCleared(s.listeners));
   s.close();
 }
 {
@@ -181,7 +188,7 @@ section('拖动中切换模型');
     s.changeModel('other-provider', 'm', 'low');
     s.win.dispatch('pointerup', s.event(286));
   });
-  check('同批次切 provider 和窗口松手不提交并清理监听', s.calls.length === 0 && ['pointermove', 'pointerup', 'pointercancel'].every(k => !s.listeners.get(k)?.size));
+  check('同批次切 provider 和窗口松手不提交并清理监听', s.calls.length === 0 && pointerListenersCleared(s.listeners));
   s.close();
 }
 section('模型按钮拖动预览与独立开关');
@@ -220,6 +227,6 @@ section('模型按钮拖动预览与独立开关');
   const s = setup({ captureFails: true });
   TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
   s.close();
-  check('卸载期间取消拖动并清除窗口监听', s.calls.length === 0 && ['pointermove', 'pointerup', 'pointercancel'].every(k => !s.listeners.get(k)?.size));
+  check('卸载期间取消拖动并清除窗口监听', s.calls.length === 0 && pointerListenersCleared(s.listeners));
 }
 finish();
