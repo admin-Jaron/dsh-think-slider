@@ -48,12 +48,12 @@
 
     /** 漂浮粒子的统一启停（会话与详情页预览共用）：开关变化或 restartKey 变化
      *  即停旧挂新；减动态效不启动。restartKey = 调用方的作用域键（会话传 sessionId、
-     *  预览传常量）+ 调色板内容指纹——「什么输入影响 sprite 重烘（调色换色是一次性的）」
+     *  预览传常量）、宿主节点 + 调色板内容指纹——「什么输入影响 sprite 重烘（调色换色是一次性的）」
      *  是启停机制的内生依赖，在 hook 内部派生，调用者不替机制记钥匙；明暗切换走
      *  getDark（80-particles 的 resize 每帧轮询、无重启换色），不进钥匙。
      *  deps 变化时 React 先跑上次 cleanup 再跑新 body——停旧/挂新/卸载拆全由 effect
      *  的 cleanup 语义承担。getRect/getHost/palette/getDark 只在 effect 真跑时才被读取。 */
-    function useFloatingParticles(enabled, getRect, getHost, palette, scopeKey, getDark) {
+    function useFloatingParticles(enabled, getRect, getHost, palette, scopeKey, getDark, hostKey) {
       var paletteKey = palette.light.color + "\u0000" + palette.dark.color;
       React.useEffect(function () {
         if (enabled !== true || typeof document === "undefined") return undefined;
@@ -62,7 +62,7 @@
         if (reduced) return undefined;
         var stop = playFloatingParticles(document, window, getRect, getHost(), palette, getDark);
         return function () { try { stop(); } catch (error) { /* 忽略 */ } };
-      }, [enabled, scopeKey + "\u0000" + paletteKey]);
+      }, [enabled, scopeKey, paletteKey, hostKey]);
     }
 
     /** 宿主 body 暗色标记。粒子帧本身已经受 30fps 节流，单次属性读取比维护全局
@@ -179,6 +179,9 @@
       var busyState = React.useState(false);
       var busy = busyState[0];
       var setBusy = busyState[1];
+      var composerState = React.useState(null);
+      var composerHost = composerState[0];
+      var setComposerHost = composerState[1];
       var hostState = React.useState(null);
       var host = hostState[0];
       var setHost = hostState[1];
@@ -202,6 +205,7 @@
           anchor: function () { return isPrimaryRef.current === true ? anchorRef.current : null; },
           active: function () { return menuActiveRef.current === true; },
           onChange: function (next) { setHost(next); },
+          onComposerChange: function (next) { setComposerHost(next); },
           seatLabels: function () { return seatNamesRef.current; },
         });
         if (bridge === null) return undefined;
@@ -338,15 +342,16 @@
       /* 漂浮粒子：HS 开着就常驻（ZCode stable 相位），关掉即淡出拆除。
          换会话 = 粒子层宿主（composer 卡片）换了；调色板烘进 sprite 是一次性的——
          重烘指纹由 useFloatingParticles 从色板内容自派生（机制内生依赖），
-         明暗切换由 getDark 的帧轮询无重启跟随，这里只传会话作用域键。 */
+         明暗切换由 getDark 的帧轮询无重启跟随；宿主变化触发迁移。 */
       var particlePalette = React.useMemo(function () { return particlePaletteFrom(vc); }, [vc]);
       useFloatingParticles(
-        vc.composerParticlesOn === true && isPrimary === true,
+        vc.composerParticlesOn === true && isPrimary === true && composerHost !== null,
         function () { return bridgeRef.current !== null ? bridgeRef.current.composerRect() : null; },
-        function () { return bridgeRef.current !== null ? bridgeRef.current.hostEl() : null; },
+        function () { return composerHost; },
         particlePalette,
         sessionId,
         bodyDark,
+        composerHost,
       );
 
       /* 非「主实例」不 return null：锚点恒渲染（隐形无副作用），

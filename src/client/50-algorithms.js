@@ -35,7 +35,7 @@
 
     /**
      * 能量竖条进度（ZCode：只数「会思考」的档位，关闭档 = 0%）。
-     * 返回 { label, meterPct, filled, fraction }。
+     * 返回 { label, meterPct, sliderPct, filled, fraction }。
      */
     function thoughtDisplay(levels, valueId) {
       var index = indexOfLevel(levels, valueId);
@@ -50,6 +50,8 @@
       return {
         label: current !== null ? current.name : "—",
         meterPct: meterPct,
+        // 渐变阈值对应滑杆位置，不受竖条只统计思考档的高度影响。
+        sliderPct: index >= 0 ? sliderFraction(index, levels.length) * 100 : 0,
         filled: filled,
         // 思考档线性分数 0..1（off/未填充 = 0；单思考档 = 1）：竖条/文字/胶囊采样共用的一把尺
         fraction: filled ? (thinking.length > 1 ? thinking.indexOf(current) / (thinking.length - 1) : 1) : 0,
@@ -62,7 +64,7 @@
     function seatThinkColors(vc, display) {
       if (display.filled !== true) return { background: "", textColor: "" };
       return {
-        background: meterBackgroundFor(vc, display.meterPct >= vc.sliderGradientThreshold, display.fraction),
+        background: meterBackgroundFor(vc, display.sliderPct >= vc.sliderGradientThreshold, display.fraction),
         textColor: vc.seatTextMode === "solid" ? vc.seatTextFixedColor : mixRgb(display.fraction, vc.effortFrom, vc.effortTo),
       };
     }

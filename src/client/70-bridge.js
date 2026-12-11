@@ -150,6 +150,7 @@
      * @param options.active   () => boolean（没档位或开关关闭就不注入）
      * @param options.onChange (host | null) => void
      * @param options.seatLabels () => string[]，全部已知档位名（席上找文字用）
+     * @param options.onComposerChange (element | null) => void（宿主变化时迁移粒子）
      */
     function createMenuBridge(options) {
       var doc = options.doc;
@@ -158,12 +159,15 @@
       var active = options.active;
       var onChange = options.onChange;
       var seatLabels = options.seatLabels;
+      var onComposerChange = options.onComposerChange;
       if (!doc || typeof doc.createElement !== "function") return null;
 
       var current = null;
       var seatMeter = null;   // 模型选框里的 Think 样式容器（竖条 + 文字/描边宿主引用）
       var seatBtn = null;     // 席按钮缓存（findEffortRow 的快路径；失联即回子树查询）
       var lastSeatData = null;
+      var lastComposer = null;
+      var lastComposerAmbience = null;
       var draftTexts = { row: null, seat: null };
       var composerFlagHosts = {}; // data 属性 → 上次挂过的 composer 壳（换壳时摘旧挂新）
       var observer = null;
@@ -307,7 +311,9 @@
           return;
         }
         // 官方重渲染会换节点：我们的容器/宿主不在文档里就整个重建
-        if (seatMeter !== null && !stillInDoc(doc, seatMeter.el)) {
+        if (seatMeter !== null && (!stillInDoc(doc, seatMeter.el) || !stillInDoc(doc, seatMeter.textEl) ||
+          seatMeter.el.parentNode !== seatMeter.textEl.parentNode ||
+          (typeof composer.contains === "function" && !composer.contains(seatMeter.el)))) {
           releaseSeatMeter();
         }
         if (seatMeter === null) {
@@ -364,6 +370,11 @@
         if (disposed) return;
         try {
           var composer = composerOf();
+          if (composer !== lastComposer) {
+            lastComposer = composer;
+            if (lastComposerAmbience !== null) applyComposerAmbience(lastComposerAmbience);
+            if (typeof onComposerChange === "function") onComposerChange(composer);
+          }
           if (composer === null) { detach(); releaseSeatMeter(); return; }
           // 菜单没开/没档位只影响滑杆行；模型选框的 Think 样式在收起态也要活着，
           // 只按组件给的 lastSeatData 重新同步（官方重渲染换节点时在这里重建，
@@ -441,15 +452,20 @@
        *  加一个字段，不加方法不加调用点。 */
       function setComposerFlag(attr, on) {
         var composer = composerOf();
-        if (composer === null) return;
         var previous = composerFlagHosts[attr];
         if (previous !== undefined && previous !== composer) {
           try { previous.removeAttribute(attr); } catch (error) { /* 忽略 */ }
         }
+        if (composer === null) { delete composerFlagHosts[attr]; return; }
         composerFlagHosts[attr] = composer;
         try {
           setAttrIfChanged(composer, attr, on === true);
         } catch (error) { /* 忽略 */ }
+      }
+
+      function applyComposerAmbience(flags) {
+        setComposerFlag("data-dts-backdrop", flags.backdrop === true);
+        setComposerFlag("data-dts-glow", flags.glow === true);
       }
 
       return {
@@ -462,13 +478,8 @@
           applySeatData(data, composerOf());
         },
         setComposerAmbience: function (data) {
-          var flags = data || {};
-          setComposerFlag("data-dts-backdrop", flags.backdrop === true);
-          setComposerFlag("data-dts-glow", flags.glow === true);
-        },
-        /** 粒子的宿主：composer 卡元素（画布挂进去、z-index:-2 落到内容之下）。 */
-        hostEl: function () {
-          return composerOf();
+          lastComposerAmbience = data || {};
+          applyComposerAmbience(lastComposerAmbience);
         },
         composerRect: function () {
           var composer = composerOf();

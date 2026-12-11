@@ -8,17 +8,21 @@ import { check, section, finish, evaluateBundle, BUNDLE, makeEl, makeSpan, makeS
 const WINDOW_POINTER_EVENTS = ['pointermove', 'pointerup', 'pointercancel'];
 const pointerListenersCleared = (listeners) => WINDOW_POINTER_EVENTS.every((k) => !listeners.get(k)?.size);
 
-function setup({ captureFails = false, initial = 'high', settings = null } = {}) {
-  const listeners = new Map();
+function setup({ captureFails = false, initial = 'high', settings = null, levels: configuredLevels = null, particles = false } = {}) {
+  const listeners = new Map(), frames = new Map(), cleanupTasks = [];
+  let scanTask = null, frameId = 0;
   const win = {
-    matchMedia: () => ({ matches: true }),
-    setInterval: () => 1, clearInterval: () => {},
+    matchMedia: () => ({ matches: !particles }),
+    setInterval(fn) { scanTask = fn; return 1; }, clearInterval() { scanTask = null; },
+    requestAnimationFrame(fn) { frames.set(++frameId, fn); return frameId; }, cancelAnimationFrame(id) { frames.delete(id); },
+    setTimeout(fn) { cleanupTasks.push(fn); return cleanupTasks.length; },
     addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); },
     removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
     dispatchEvent(event) { this.dispatch(event.type, event); return true; },
     dispatch(type, event) { for (const fn of [...(listeners.get(type) || [])]) fn(event); },
   };
   const composer = makeEl('div'); composer.setAttribute('data-composer-card', '1');
+  composer.getBoundingClientRect = () => ({ width: 300, height: 120, left: 0, top: 0 });
   const anchor = makeEl('span'); anchor.parentNode = composer;
   const seat = makeEl('button'); seat.setAttribute('aria-controls', 'menu-1');
   composer.querySelectorAll = selector => selector.includes('aria-haspopup') ? [seat] : [];
@@ -36,14 +40,18 @@ function setup({ captureFails = false, initial = 'high', settings = null } = {})
   const menu = makeEl('div'); menu.querySelectorAll = () => [row];
   const head = makeEl('head');
   const doc = { body: makeEl('body'), head, documentElement: { contains: () => true },
-    getElementById: id => id === 'menu-1' ? menu : head.children.find(node => node.id === id) || null, createElement: tag => makeEl(tag) };
+    getElementById: id => id === 'menu-1' ? menu : head.children.find(node => node.id === id) || null, createElement(tag) {
+      const el = makeEl(tag);
+      if (tag === 'canvas') el.getContext = () => ({ setTransform() {}, clearRect() {}, beginPath() {}, arc() {}, fill() {}, drawImage() {} });
+      return el;
+    } };
   const requireShim = makeRequireShim({ createPortal: children => children });
   delete globalThis.document;
   const lib = evaluateBundle(BUNDLE, win, requireShim).__internals;
   if (settings) lib.writeSettings(settings);
   globalThis.document = doc;
   globalThis.window = win;
-  const levels = [{ id: 'off', name: 'Off' }, { id: 'low', name: 'Low' }, { id: 'high', name: 'High' }, { id: 'max', name: 'Max' }];
+  const levels = configuredLevels || [{ id: 'off', name: 'Off' }, { id: 'low', name: 'Low' }, { id: 'high', name: 'High' }, { id: 'max', name: 'Max' }];
   let snapshot = makeSnapshot({ provider: 'p', model: 'm', effort: initial, levels });
   const calls = [];
   const storeListeners = new Set();
@@ -65,7 +73,9 @@ function setup({ captureFails = false, initial = 'high', settings = null } = {})
   const fill = () => renderer.root.findByProps({ 'data-dts-part': 'fill' });
   const event = (clientX, pointerId = 1) => ({ currentTarget: target, clientX, pointerId, button: 0,
     stopPropagation() {}, preventDefault() {} });
-  return { lib, renderer, range, fill, event, calls, target, win, listeners, rowValue, seatValue, seat, composer, doc,
+  return { lib, renderer, range, fill, event, calls, target, win, listeners, rowValue, seatValue, seat, composer, doc, anchor,
+    scan() { if (scanTask) scanTask(); },
+    finishParticleCleanup() { for (const fn of cleanupTasks.splice(0)) fn(); },
     changeModel(provider, model, effort) {
       snapshot = makeSnapshot({ provider, model, effort, levels });
       for (const listener of storeListeners) listener();
@@ -247,6 +257,40 @@ section('设置保存后同步已打开的会话');
   check('保存重新开启档位滑杆后会话滑杆恢复', s.renderer.root.findAllByProps({ 'data-dts-part': 'range' }).length === 1);
 
   TestRenderer.act(() => card.unmount());
+  s.close();
+}
+
+section('输入框重建与粒子迁移');
+{
+  const s = setup({ particles: true });
+  const count = host => host.children.filter(node => node.getAttribute('data-dts-part') === 'particles').length;
+  check('粒子初始挂在输入框内', count(s.composer) === 1 && s.composer.style.isolation === 'isolate');
+  const next = makeEl('div'); next.setAttribute('data-composer-card', '1');
+  next.getBoundingClientRect = () => ({ width: 300, height: 120, left: 0, top: 0 });
+  next.querySelectorAll = selector => selector.includes('aria-haspopup') ? [s.seat] : [];
+  s.seat.parentNode = next;
+  TestRenderer.act(() => { s.anchor.parentNode = next; s.scan(); });
+  check('输入框替换后描边辉光同步且粒子迁移', next.getAttribute('data-dts-glow') === '1' &&
+    s.composer.getAttribute('data-dts-glow') === null && count(next) === 1 && next.style.isolation === 'isolate');
+  s.finishParticleCleanup();
+  check('旧粒子淡出结束后释放旧宿主', count(s.composer) === 0 && s.composer.style.isolation === '');
+  TestRenderer.act(() => { s.anchor.parentNode = null; s.scan(); });
+  s.finishParticleCleanup();
+  check('输入框暂时消失时粒子和标记被清理', count(next) === 0 && next.getAttribute('data-dts-glow') === null && next.style.isolation === '');
+  TestRenderer.act(() => { s.anchor.parentNode = next; s.scan(); });
+  check('输入框恢复后粒子和标记重新启用', count(next) === 1 && next.getAttribute('data-dts-glow') === '1');
+  s.close(); s.finishParticleCleanup();
+}
+section('渐变阈值与档位排列');
+for (const [label, levels, id, threshold, expected] of [
+  ['无 Off 的最低档', [{id:'low',name:'Low'},{id:'high',name:'High'},{id:'max',name:'Max'}], 'low', 30, false],
+  ['无 Off 的中间档', [{id:'low',name:'Low'},{id:'high',name:'High'},{id:'max',name:'Max'}], 'high', 30, true],
+  ['Off 在中间的最低档', [{id:'low',name:'Low'},{id:'off',name:'Off'},{id:'high',name:'High'}], 'low', 30, false],
+  ['Off 在首位的思考档', [{id:'off',name:'Off'},{id:'low',name:'Low'},{id:'high',name:'High'}], 'low', 30, true],
+]) {
+  const s = setup({ levels, initial: id, settings: { theme: { maxGradient: { threshold } } } });
+  check(label + '：滑杆和竖条同时判断渐变位置', (s.fill().props['data-max'] === 'true') === expected &&
+    s.seatFill().style.background.startsWith('linear-gradient') === expected);
   s.close();
 }
 

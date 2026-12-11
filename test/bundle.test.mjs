@@ -480,7 +480,7 @@ section("CSS");
   check("能量竖条 = 镜像滑杆填充（MAX 整条渐变 / 非 MAX 采样纯色；经内联背景下发；height/background 同 display/color 一样先比较再写）",
     css.includes(".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success)") &&
     !css.includes(".dts-seat__meterFill[data-max") &&
-    BUNDLE.includes("background: meterBackgroundFor(vc, display.meterPct >= vc.sliderGradientThreshold, display.fraction)") &&
+    BUNDLE.includes("background: meterBackgroundFor(vc, display.sliderPct >= vc.sliderGradientThreshold, display.fraction)") &&
     BUNDLE.includes('setStyleIfChanged(fill.style, "background", typeof data.color === "string" ? data.color : "");') &&
     BUNDLE.includes('setStyleIfChanged(fill.style, "height", clampNumber(data.pct, 0, 100) + "%");'));
   check("胶囊填充色同步颜色区间（用户设计）：非(MAX+渐变) = 采样纯色，思考档线性尺（与文字同源）",
@@ -496,7 +496,7 @@ section("CSS");
     BUNDLE.includes("return ctx && sessionId !== null ? createDirectoryAccess(ctx, sessionId, timers) : null;") &&
     BUNDLE.includes("}, [vc, levelCount, presentation, host, sessionId, isPrimary]);") &&
     BUNDLE.includes("[vc.composerBorderOn, vc.composerGlowOn, sessionId, isPrimary]") &&
-    BUNDLE.includes("scopeKey + \"\\u0000\" + paletteKey") &&
+    BUNDLE.includes("[enabled, scopeKey, paletteKey, hostKey]") &&
     BUNDLE.includes("[levelCount, vc.sliderOn, isPrimary]") &&
     BUNDLE.includes("if (lastSidRef.current !== sessionId) {"));
   check("辉光/底色配置已退役：不再读 glowOn/glowLight/glowDark/surfaceLight/surfaceDark（辉光=描边派生，底色跟宿主）",
@@ -742,6 +742,35 @@ section("共存守卫 + DOM 桥");
     on = true;
     w.bridge.scan();
     check("档位到了再 scan → 挂上", w.changed.length === 1 && w.row.children.length === 1);
+  }
+
+  // 宿主只替换档位文字时，桥必须重新绑定仍然可见的按钮。
+  {
+    const w = makeWorld(); w.bridge.start();
+    w.bridge.setSeatThink({ visible: true, pct: 75, border: true, glow: true, textColor: "#123456" });
+    const replacement = makeSpan("High"); replacement.closest = () => w.seat;
+    w.seat.removeChild(w.seatEffortSpan); w.seat.appendChild(replacement);
+    w.seat.selectors["span"] = [w.seatNameSpan, replacement];
+    w.bridge.scan();
+    check("宿主单独替换档位文字后，竖条与固定文字颜色重新绑定", replacement.style.color === "#123456" &&
+      w.seatEffortSpan.style.color === "" && w.seat.children.filter(c => c.className === "dts-seat").length === 1 &&
+      w.seat.children.indexOf(replacement) === w.seat.children.findIndex(c => c.className === "dts-seat") + 1);
+    w.bridge.setSeatThink({ visible: true, pct: 75, textColor: "rgb(1, 2, 3)" });
+    check("重绑后跟随档位的文字颜色可继续更新", replacement.style.color === "rgb(1, 2, 3)");
+    w.bridge.dispose();
+  }
+  {
+    const w = makeWorld(); w.bridge.start();
+    w.bridge.setComposerAmbience({ backdrop: true, glow: true });
+    const next = makeEl("div"); next.setAttribute("data-composer-card", "card");
+    w.anchorNode.parentNode = next; w.bridge.scan();
+    check("输入框替换时描边和辉光迁移，旧容器清理", next.getAttribute("data-dts-backdrop") === "1" &&
+      next.getAttribute("data-dts-glow") === "1" && w.composer.getAttribute("data-dts-glow") === null);
+    w.anchorNode.parentNode = null; w.bridge.scan();
+    check("输入框暂时消失时清理旧标记", next.getAttribute("data-dts-backdrop") === null && next.getAttribute("data-dts-glow") === null);
+    w.anchorNode.parentNode = next; w.bridge.scan();
+    check("输入框恢复后重新下发标记", next.getAttribute("data-dts-glow") === "1");
+    w.bridge.dispose();
   }
 
   // ── 模型选框 Think 样式（脑图标 + 竖条 + HS 文字/描边）──
