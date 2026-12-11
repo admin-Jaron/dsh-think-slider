@@ -4,7 +4,8 @@ import { check, section, finish, evaluateBundle, BUNDLE } from './helpers.mjs';
 const lib = evaluateBundle(BUNDLE, {}, createRequire(import.meta.url)).__internals;
 function scene({ originalIsolation = '', failContext = false } = {}) {
   let dark = false, nextFrame = 0;
-  const frames = new Map(), fills = [], tasks = [];
+  const frames = new Map(), fills = [], tasks = [], transforms = [];
+  const canvases = [];
   const win = { devicePixelRatio: 1,
     requestAnimationFrame(fn) { frames.set(++nextFrame, fn); return nextFrame; },
     cancelAnimationFrame(id) { frames.delete(id); },
@@ -16,18 +17,36 @@ function scene({ originalIsolation = '', failContext = false } = {}) {
     const canvas = { style: {}, setAttribute() {}, parentNode: null,
       getContext() {
         if (failContext) return null;
-        return { setTransform() {}, clearRect() {}, beginPath() {}, arc() {},
+        return { setTransform(...args) { transforms.push(args); }, clearRect() {}, beginPath() {}, arc() {},
           fill() { fills.push(this.fillStyle); }, drawImage() {} };
       } };
+    canvases.push(canvas);
     return canvas;
   } };
   const palettes = { light: { color: 'light', highlight: 'light-highlight', glow: 'light-glow' },
     dark: { color: 'dark', highlight: 'dark-highlight', glow: 'dark-glow' } };
-  return { host, fills, tasks, setDark(value) { dark = value; },
+  return { host, fills, tasks, transforms, win, canvas() { return canvases[0]; }, setDark(value) { dark = value; },
     runFrame(time) { const pending = [...frames.values()]; frames.clear(); for (const fn of pending) fn(time); },
-    start() { return lib.playFloatingParticles(doc, win, () => ({ width: 300, height: 120, left: 0, top: 0 }), host, palettes); } };
+    start(getDark) { return lib.playFloatingParticles(doc, win, () => ({ width: 300, height: 120, left: 0, top: 0 }), host, palettes, getDark); } };
 }
 section('粒子主题和资源归属');
+{
+  const s = scene();
+  const stop = s.start();
+  s.runFrame(100);
+  const first = s.canvas();
+  s.win.devicePixelRatio = 2;
+  s.runFrame(200);
+  check('DPR 变化时同步重设主画布分辨率与变换', first.width === 600 && first.height === 240 && s.transforms.at(-1)[0] === 2);
+  stop(); s.tasks.shift()();
+}
+{
+  const s = scene();
+  const stop = s.start(() => true);
+  s.runFrame(100);
+  check('预览指定暗色时粒子使用暗色色板，不依赖页面主题', s.fills.includes('dark') && !s.fills.includes('light'));
+  stop(); s.tasks.shift()();
+}
 {
   const s = scene();
   const stop = s.start();

@@ -113,7 +113,7 @@ sin-hash seededUnit；startTop 94–100%、startLeft 0–100%、升浮 72–136p
 - 共存：目标行已有 `.ces-inline` / `.sse-inline` 即让位。
 - i18n：locale 服务 register/bind，中文即源键，8 语种。
 - fail-open 锚点（aria-haspopup / role=menuitem / data-composer-card），认不出不注入。
-- 设置 = 6 结构开关 + **主题模型**（内置 ZCode/HighSpeed 预设 + 单一可调主题；渲染层 themeToFlat 投影）+ 详情页实时预览（吸顶、草稿/保存、联动显隐、层级缩进）；快捷浮动面板已移除（右键/长按不再劫持）。
+- 设置 = 6 结构开关 + **主题模型**（内置 ZCode/HighSpeed 预设 + 单一可调主题；渲染层 themeToFlat 投影）+ 详情页实时预览（吸顶、草稿/保存、联动显隐、亮暗外观切换）；快捷浮动面板已移除（右键/长按不再劫持）。
 - ~~DSH 适配：推理 100% 触发扩散波~~ 已随扩散波移除。
 
 ## 9. 对 ZCode 的偏移与新增（用户设计决策）

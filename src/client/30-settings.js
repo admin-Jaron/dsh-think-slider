@@ -96,19 +96,16 @@
 
     /* 校验器（kind → 「校验通过才写」；不写 = 保持默认主题同名字段）：
      *  hex = #rrggbb 色串；bool = 布尔；pct = 百分比钳 0..100；space/mode = 枚举
-     *  （非法值回落默认）；count = 气泡数量钳（取整）；speed = 气泡速度钳 + 步进取整。 */
+     *  （非法值回落默认）；count/speed = 气泡数量/速度钳（50-algorithms 的
+     *  clampBubbleCount/clampBubbleSpeed——与渲染侧同一把尺，非正值回落域下限）。 */
     var THEME_VALIDATORS = {
       hex: function (value, theme, section, field) { if (isValidHex(value)) theme[section][field] = value; },
       bool: function (value, theme, section, field) { if (typeof value === "boolean") theme[section][field] = value; },
       pct: function (value, theme, section, field) { if (typeof value === "number") theme[section][field] = clampNumber(value, 0, 100); },
       space: function (value, theme, section, field) { if (value === "oklab" || value === "oklch" || value === "srgb") theme[section][field] = value; },
       mode: function (value, theme, section, field) { if (value === "solid" || value === "custom") theme[section][field] = value; },
-      count: function (value, theme, section, field) { if (typeof value === "number") theme[section][field] = clampNumber(Math.round(value), BUBBLE_COUNT_MIN, BUBBLE_COUNT_MAX); },
-      speed: function (value, theme, section, field) {
-        if (typeof value !== "number") return;
-        var bounded = clampNumber(value, BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX);
-        theme[section][field] = clampNumber(Number((Math.round(bounded / BUBBLE_SPEED_STEP) * BUBBLE_SPEED_STEP).toFixed(2)), BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX);
-      },
+      count: function (value, theme, section, field) { if (typeof value === "number") theme[section][field] = clampBubbleCount(value, BUBBLE_COUNT_MIN); },
+      speed: function (value, theme, section, field) { if (typeof value === "number") theme[section][field] = clampBubbleSpeed(value, BUBBLE_SPEED_MIN); },
     };
 
     /* 扁平默认投影（themeToFlat 单次派生）：visualDefaults 的默认值单一事实源，

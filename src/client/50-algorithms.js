@@ -11,6 +11,18 @@
     var BUBBLE_SPEED_MAX = 4;
     var BUBBLE_SPEED_STEP = 0.1;
 
+    /** count/speed 的统一钳制（30-settings 的校验器与 bubblesFor 同调）：非法/非正值
+     *  回落 fallback；count 取整钳域；speed 钳域后按步进取整（此前渲染侧不取整，
+     *  与存储侧语义漂移）。 */
+    function clampBubbleCount(value, fallback) {
+      return typeof value === "number" && value > 0 ? clampNumber(Math.round(value), BUBBLE_COUNT_MIN, BUBBLE_COUNT_MAX) : fallback;
+    }
+    function clampBubbleSpeed(value, fallback) {
+      if (typeof value !== "number" || value <= 0) return fallback;
+      var bounded = clampNumber(value, BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX);
+      return Number((Math.round(bounded / BUBBLE_SPEED_STEP) * BUBBLE_SPEED_STEP).toFixed(2));
+    }
+
     function clampNumber(value, min, max) { return Math.max(min, Math.min(max, value)); }
 
     function normalizeThoughtText(value) {
@@ -189,10 +201,11 @@
     ];
 
     /** 气泡动效原表（ZCode ComposerModelMenu.tsx 移植；固定种子错峰流动）。
-     *  cfg.count 覆盖数量（BUBBLE_COUNT_MIN~MAX，缺省 = 原表条数），cfg.speed 倍率缩放时长（钳 0.4~18s）。 */
+     *  cfg.count 覆盖数量（缺省 = 原表条数），cfg.speed 倍率缩放时长（钳 0.4~18s）；
+     *  count/speed 的钳制与存储侧同走 clampBubbleCount/clampBubbleSpeed。 */
     function bubblesFor(cfg) {
-      var speed = cfg && typeof cfg.speed === "number" && cfg.speed > 0 ? clampNumber(cfg.speed, BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX) : 1;
-      var count = cfg && typeof cfg.count === "number" && cfg.count > 0 ? clampNumber(Math.round(cfg.count), BUBBLE_COUNT_MIN, BUBBLE_COUNT_MAX) : EFFORT_BUBBLES.length;
+      var speed = clampBubbleSpeed(cfg && cfg.speed, 1);
+      var count = clampBubbleCount(cfg && cfg.count, EFFORT_BUBBLES.length);
       var out = [];
       for (var i = 0; i < count; i += 1) {
         var template = EFFORT_BUBBLES[i % EFFORT_BUBBLES.length];
@@ -208,9 +221,17 @@
 
     function isValidHex(value) { return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value); }
 
+    /** hex→RGB 的小缓存：滑杆每次渲染都按色对采样（fill 背景 + 竖条 + 文字色），
+     *  同一主题下反复 parseInt 同几个串是纯浪费；键域 = 用户可配的合法 hex，天然有界。 */
+    var HEX_RGB_CACHE = {};
     function hexToRgb(hex) {
+      var key = String(hex);
+      var hit = HEX_RGB_CACHE[key];
+      if (hit) return hit;
       var v = isValidHex(hex) ? hex : "#000000";
-      return [parseInt(v.slice(1, 3), 16), parseInt(v.slice(3, 5), 16), parseInt(v.slice(5, 7), 16)];
+      var rgb = [parseInt(v.slice(1, 3), 16), parseInt(v.slice(3, 5), 16), parseInt(v.slice(5, 7), 16)];
+      HEX_RGB_CACHE[key] = rgb;
+      return rgb;
     }
 
     function rgbaFrom(hex, alpha) {
@@ -218,13 +239,16 @@
       return "rgb(" + c[0] + " " + c[1] + " " + c[2] + " / " + alpha + "%)";
     }
 
-    /** 主题粒子两色（hex）→ 渲染色板：高亮 100% / 主体 76% / 辉光 38%(亮) 68%(暗)，ZCode 层级。 */
+    /** 主题粒子两色（hex）→ 渲染色板：高亮 100% / 主体 76% / 辉光 38%(亮) 68%(暗)，ZCode 层级。
+     *  兜底色从默认主题（HighSpeed 预设）派生——预设调色后缺键/非法值用户自动跟随，
+     *  不再手抄第二份色值（30-settings 先于本模块求值，引用安全）。 */
     function particlePaletteFrom(particles) {
       var p = particles || {};
+      var fallback = PRESET_THEMES[DEFAULT_THEME_ID].composer;
       // 扁平配置键（composerParticlesLight/composerParticlesDark）；曾经错读主题嵌套键 colorLight/colorDark，
       // 两个都对不上 → 恒走兜底紫，配置怎么改预览/会话都没变化。
-      var light = isValidHex(p.composerParticlesLight) ? p.composerParticlesLight : "#7453b0";
-      var dark = isValidHex(p.composerParticlesDark) ? p.composerParticlesDark : "#b392ff";
+      var light = isValidHex(p.composerParticlesLight) ? p.composerParticlesLight : fallback.particlesLight;
+      var dark = isValidHex(p.composerParticlesDark) ? p.composerParticlesDark : fallback.particlesDark;
       return {
         light: { color: rgbaFrom(light, 76), highlight: rgbaFrom(light, 100), glow: rgbaFrom(light, 38) },
         dark: { color: rgbaFrom(dark, 76), highlight: rgbaFrom(dark, 100), glow: rgbaFrom(dark, 68) },
@@ -258,10 +282,11 @@
       };
     }
 
-    /** 亮/暗两块变量声明的选择器包装（单一事实源）：会话挂 :root + body 暗属性，
-     *  预览挂舞台作用域前缀——暗色判定属性或组合方式变了只改这里。 */
-    function scopedThemeVarsCss(decls, scope) {
-      var darkScope = scope === ":root" ? "body[data-ds-dark-theme]" : "body[data-ds-dark-theme] " + scope;
+    /** 亮/暗两块变量声明的选择器包装（单一事实源）：会话挂 :root + body 暗属性；
+     *  预览传自己的暗选择器（PREVIEW_DARK_SCOPE——舞台外观不跟随宿主 body），亮暗判定
+     *  属性或组合方式变了只改这里。 */
+    function scopedThemeVarsCss(decls, scope, darkSelector) {
+      var darkScope = darkSelector || (scope === ":root" ? "body[data-ds-dark-theme]" : "body[data-ds-dark-theme] " + scope);
       return scope + "{" + decls.light + "}" + darkScope + "{" + decls.dark + "}";
     }
 

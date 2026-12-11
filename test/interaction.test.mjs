@@ -1,6 +1,6 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { check, section, finish, evaluateBundle, BUNDLE, makeEl, makeSpan, makeSnapshot } from './helpers.mjs';
+import { check, section, finish, evaluateBundle, BUNDLE, makeEl, makeSpan, makeSnapshot, makeRequireShim } from './helpers.mjs';
 
 // navigator 已在 helpers 钉成无语言；DOM 桩（makeEl/makeSpan）与 bundle.test 共享同一份。
 
@@ -35,11 +35,7 @@ function setup({ captureFails = false, initial = 'high', settings = null } = {})
   const menu = makeEl('div'); menu.querySelectorAll = () => [row];
   const doc = { body: makeEl('body'), head: makeEl('head'), documentElement: { contains: () => true },
     getElementById: id => id === 'menu-1' ? menu : null, createElement: tag => makeEl(tag) };
-  const requireShim = name => {
-    if (name === 'react') return React;
-    if (name === 'react-dom') return { createPortal: children => children };
-    throw new Error('unexpected require: ' + name);
-  };
+  const requireShim = makeRequireShim({ createPortal: children => children });
   delete globalThis.document;
   const lib = evaluateBundle(BUNDLE, win, requireShim).__internals;
   if (settings) lib.writeSettings(settings);

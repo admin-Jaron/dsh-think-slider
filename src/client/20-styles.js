@@ -9,25 +9,50 @@
         "0 0 12px color-mix(in srgb," + borderVar + " 26%,transparent)";
     }
 
+    /** 辉光态的内层 24px 3% 泛光：会话聊天框与预览舞台同一份（不与 fourLayerGlow
+     *  合并——那是按描边色派生的四层串，这是恒定 3% 的内衬，语义不同）。 */
+    function innerGlow(borderVar) {
+      return "inset 0 0 24px color-mix(in srgb," + borderVar + " 3%,transparent)";
+    }
+
+    /** 前景弱色（--dts-fg-*）的混色派生：:root/body 暗块与预览舞台规则三处同源，
+     *  调亮/暗百分比只改这里的常量（此前 30% 在 body 块与预览内联两处手抄）。 */
+    var FG_TINT_LIGHT_PCT = 26;
+    var FG_TINT_DARK_PCT = 30;
+    function fgTint(fallback, pct) {
+      return "color-mix(in srgb,var(--dsw-alias-label-primary," + fallback + ") " + pct + "%,transparent)";
+    }
+
+    /** 席位宿主（会话官方按钮 + 详情页预览席位）与氛围宿主（会话聊天框 + 预览舞台）
+     *  的选择器收口：三态规则、辉光变量声明、reduced-motion 清单都从这两串派生——
+     *  加一种组合态或换宿主元素只改这里。 */
+    var SEAT_HOSTS = ":is(button,.dts-preview__seat)";
+    var AMBIENCE_HOSTS = ":is([data-composer-card],.dts-preview__stage)";
+
+    /** 预览舞台的变量作用域与暗色选择器：scopedThemeVarsCss 的预览调用（50-algorithms）
+     *  与下面的舞台 fg 规则共用——data-dts-appearance 是组件↔CSS 的外观契约属性。 */
+    var PREVIEW_STAGE_SCOPE = ".dts-preview__stage";
+    var PREVIEW_DARK_SCOPE = ".dts-preview__stage[data-dts-appearance='dark']";
+
     var CSS = [
       /* 主题令牌：ZCode 的语义色映射到 DSH 的 token；HS 描边/辉光沿用 ZCode 紫。
          四层辉光不设静态层变量——在使用元素上以 color-mix 从描边色按 1/4/15/26% 现场派生
          （与运行时 themeVarDecls 覆写 --dts-*-border 的链路天然同源，暗色/预览局部色自动跟随）。 */
-      ":root{--dts-blue:var(--dsw-alias-state-business-primary,#4d93f8);--dts-success:var(--dsw-alias-state-success-primary,#22c55e);--dts-fg-10:color-mix(in srgb,var(--dsw-alias-label-primary,#0f1115) 10%,transparent);--dts-fg-26:color-mix(in srgb,var(--dsw-alias-label-primary,#0f1115) 26%,transparent);--dts-max-grad:linear-gradient(270deg in oklch shorter hue,#a855f7 0%,#4d93f8 100%);--dts-seat-border:#6041ff;--dts-composer-border:#6041ff}",
-      "body[data-ds-dark-theme]{--dts-seat-border:#b392ff;--dts-composer-border:#b392ff;--dts-fg-26:color-mix(in srgb,var(--dsw-alias-label-primary,#e8e9ec) 30%,transparent)}",
+      ":root{--dts-blue:var(--dsw-alias-state-business-primary,#4d93f8);--dts-success:var(--dsw-alias-state-success-primary,#22c55e);--dts-fg-10:" + fgTint("#0f1115", 10) + ";--dts-fg-26:" + fgTint("#0f1115", FG_TINT_LIGHT_PCT) + ";--dts-max-grad:linear-gradient(270deg in oklch shorter hue,#a855f7 0%,#4d93f8 100%);--dts-seat-border:#6041ff;--dts-composer-border:#6041ff}",
+      "body[data-ds-dark-theme]{--dts-seat-border:#b392ff;--dts-composer-border:#b392ff;--dts-fg-26:" + fgTint("#e8e9ec", FG_TINT_DARK_PCT) + "}",
       // 在实际使用元素组合辉光：CSS 变量在声明元素计算，根节点组合会锁定亮色。
-      ".dts-preview__seat[data-dts-seat-glow='1'],button[data-dts-seat-glow='1']{--dts-seat-glow-shadow:" + fourLayerGlow("var(--dts-seat-border,#6041ff)") + "}",
-      "[data-composer-card][data-dts-glow='1'],.dts-preview__stage[data-dts-glow='1']{--dts-z-glow-shadow:" + fourLayerGlow("var(--dts-composer-border,#6041ff)") + "}",
+      SEAT_HOSTS + "[data-dts-seat-glow='1']{--dts-seat-glow-shadow:" + fourLayerGlow("var(--dts-seat-border,#6041ff)") + "}",
+      AMBIENCE_HOSTS + "[data-dts-glow='1']{--dts-z-glow-shadow:" + fourLayerGlow("var(--dts-composer-border,#6041ff)") + "}",
       /* ── 模型选框 Think 样式（ZCode：能量竖条 + HS 高级描边挂在 model indicator 上）── */
       ".dts-seat{display:inline-flex;align-items:center;gap:4px}",
       /* 能量竖条：w-1 (4px) + 300ms 弹性回填（spring 过冲曲线来自 ThoughtLevelCycleControl） */
       ".dts-seat__meterFill[data-on='1']{min-height:4px}",
       /* HS 高级描边：挂在模型选框按钮上（HighspeedModelIndicator 的 stable 态），1040ms 过渡 */
       /* 选框描边/辉光组合态：box-shadow 不叠加（后写的整条赢），用组合选择器显式枚举三种状态；
-         会话（button）与详情页预览（.dts-preview__seat）同一组规则，逗号并列 */
-      ".dts-preview__seat[data-dts-seat='1']:not([data-dts-seat-glow='1']),button[data-dts-seat='1']:not([data-dts-seat-glow='1']){box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff);transition:box-shadow " + AMBIENCE_EASE + "}",
-      ".dts-preview__seat[data-dts-seat-glow='1']:not([data-dts-seat='1']),button[data-dts-seat-glow='1']:not([data-dts-seat='1']){box-shadow:var(--dts-seat-glow-shadow);transition:box-shadow " + AMBIENCE_EASE + "}",
-      ".dts-preview__seat[data-dts-seat='1'][data-dts-seat-glow='1'],button[data-dts-seat='1'][data-dts-seat-glow='1']{box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff),var(--dts-seat-glow-shadow);transition:box-shadow " + AMBIENCE_EASE + "}",
+         会话（button）与详情页预览席位经 SEAT_HOSTS 同一组规则 */
+      SEAT_HOSTS + "[data-dts-seat='1']:not([data-dts-seat-glow='1']){box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff);transition:box-shadow " + AMBIENCE_EASE + "}",
+      SEAT_HOSTS + "[data-dts-seat-glow='1']:not([data-dts-seat='1']){box-shadow:var(--dts-seat-glow-shadow);transition:box-shadow " + AMBIENCE_EASE + "}",
+      SEAT_HOSTS + "[data-dts-seat='1'][data-dts-seat-glow='1']{box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff),var(--dts-seat-glow-shadow);transition:box-shadow " + AMBIENCE_EASE + "}",
       /* ── 律动（ZCode 只有静态辉光，这里补上动感）──
          conic 高光沿 1px 描边转圈：@property 角度动画 + 双 mask 留出环带。 */
       /* HS 刻度呼吸：已到达的圆点随律动呼吸（2.4s，与转圈同周期） */
@@ -67,9 +92,11 @@
       ".dts-seat__meter{position:relative;display:inline-block;width:4px;height:16px;overflow:hidden;border-radius:9999px;background:color-mix(in srgb,currentColor 10%,transparent);flex-shrink:0;margin:0;vertical-align:middle}",
       ".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success);transition:height 300ms cubic-bezier(0.34,1.56,0.64,1),background-color 200ms ease-out}",
       /* ── HS 输入框氛围（紫描边 + 四层辉光 + AMBIENCE_MS 的 cubic-bezier(0.45,0,0.55,1)；
-          辉光色 = 描边色派生；底色跟宿主聊天框自身背景，不覆盖）── */
-      "[data-composer-card][data-dts-backdrop='1']{border:1px solid var(--dts-composer-border,#6041ff) !important;transition:border-color " + AMBIENCE_BEZIER + "}",
-      "[data-composer-card][data-dts-glow='1']{box-shadow:var(--dts-z-glow-shadow),inset 0 0 24px color-mix(in srgb,var(--dts-composer-border,#6041ff) 3%,transparent) !important;transition:box-shadow " + AMBIENCE_BEZIER + "}",
+          辉光色 = 描边色派生；底色跟宿主聊天框自身背景，不覆盖）。
+          会话聊天框与预览舞台经 AMBIENCE_HOSTS 同一组规则（!important 只为盖宿主对
+          composer 的自带样式，预览舞台是自家元素不受影响）── */
+      AMBIENCE_HOSTS + "[data-dts-backdrop='1']{border:1px solid var(--dts-composer-border,#6041ff) !important;transition:border-color " + AMBIENCE_BEZIER + "}",
+      AMBIENCE_HOSTS + "[data-dts-glow='1']{box-shadow:var(--dts-z-glow-shadow)," + innerGlow("var(--dts-composer-border,#6041ff)") + " !important;transition:box-shadow " + AMBIENCE_BEZIER + "}",
       /* ── 漂浮粒子层：ZCode 用 444ms 淡入淡出（highspeed-particle-layer；时长与 80-particles 的拆画布延迟同源共享 PARTICLE_FADE_MS）── */
       ".dts-canvas--particles{opacity:0;transition:opacity " + PARTICLE_FADE_MS + "ms cubic-bezier(0.45,0,0.55,1)}",
       /* ── 漂浮粒子画布：非宿主模式回退为固定定位；宿主模式见 --layer（内容之下）── */
@@ -78,48 +105,54 @@
          z-index:-1 + 宿主 isolation:isolate → 落在宿主底色之上、内容之下。 */
       ".dts-canvas--layer{position:absolute;left:0;top:0;z-index:-1;border-radius:inherit}",
       ".dts-canvas--layer--deep{z-index:-2}",
-      /* 系统「减少动态效果」：气泡、弹性、描边过渡全部静止（ZCode 同款豁免清单） */
-      "@media (prefers-reduced-motion: reduce){.dts-slider__bubbles{display:none}.dts-slider__bubble{animation:none}.dts-slider__stop,.dts-slider__thumb,.dts-slider__fill,.dts-slider__fill::before,.dts-seat__meterFill{transition:none}button[data-dts-seat='1'],button[data-dts-seat-glow='1'],[data-composer-card][data-dts-backdrop='1'],[data-composer-card][data-dts-glow='1']{transition:none}}",
+      /* 系统「减少动态效果」：气泡、弹性、描边/氛围过渡全部静止（ZCode 同款豁免清单；
+         氛围宿主清单纯从 SEAT_HOSTS/AMBIENCE_HOSTS 派生——会话与预览一并覆盖。
+         transition:none 带 !important：状态规则的组合选择器（含 :not）特异度更高，
+         不加压不住——旧版这里从未真正静止过）。 */
+      "@media (prefers-reduced-motion: reduce){.dts-slider__bubbles{display:none}.dts-slider__bubble{animation:none}.dts-slider__stop,.dts-slider__thumb,.dts-slider__fill,.dts-slider__fill::before,.dts-seat__meterFill{transition:none}" + SEAT_HOSTS + "[data-dts-seat='1']," + SEAT_HOSTS + "[data-dts-seat-glow='1']," + AMBIENCE_HOSTS + "[data-dts-backdrop='1']," + AMBIENCE_HOSTS + "[data-dts-glow='1']{transition:none !important}}",
       /* ── 设置面板（挂在 body 上，样式必须是全局的）── */
-      ".dts-card{display:flex;flex-direction:column;gap:10px;color:var(--dsw-alias-label-primary,#1b1c20)}",
-      ".dts-card__opt{display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer}",
-      ".dts-card__actions{display:flex;justify-content:flex-end;gap:8px}",
-      ".dts-card button{cursor:pointer;font:inherit;color:inherit;padding:4px 10px;border-radius:6px;border:1px solid rgba(127,127,127,0.35);background:transparent}",
-      ".dts-card button:hover{background:rgba(127,127,127,0.14)}",
-      ".dts-card__section{margin-top:12px;padding-top:10px;border-top:1px solid rgba(127,127,127,0.18);display:flex;flex-direction:column;gap:6px}",
-      ".dts-card__sectionTitle{font-weight:600;font-size:12px;opacity:0.85}",
-      ".dts-card__field{display:flex;align-items:center;gap:6px;font-size:12px}",
-      ".dts-card__field > span:first-child{flex:0 0 auto;min-width:82px;opacity:0.8}",
-      ".dts-card__color{width:30px;height:22px;padding:0;border:1px solid rgba(127,127,127,0.35);border-radius:4px;background:none;cursor:pointer}",
-      ".dts-card__select{flex:1;min-width:0;padding:2px 4px;border-radius:4px;background:transparent;color:inherit;border:1px solid rgba(127,127,127,0.35);font:inherit;font-size:12px}",
+      ".dts-card{display:flex;flex-direction:column;gap:12px;min-width:0;font-family:var(--dsw-font-family,inherit);color:var(--dsw-alias-label-primary,#1b1c20)}",
+      ".dts-card *,.dts-card *::before,.dts-card *::after{box-sizing:border-box}",
+      ".dts-card__opt{display:flex;justify-content:space-between;gap:12px;align-items:center;min-width:0;min-height:28px;font-size:13px}",
+      ".dts-card__opt>span{min-width:0;overflow-wrap:anywhere}",
+      ".dts-card__opt>button{flex-shrink:0}",
+      ".dts-card__actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding-top:4px}",
+      ".dts-card__section{display:flex;flex-direction:column;gap:10px;min-width:0;padding:14px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,0.22));border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-card-fill,transparent)}",
+      ".dts-card__sectionTitle{font-weight:600;font-size:13px;color:var(--dsw-alias-label-primary,#1b1c20)}",
+      ".dts-card__group{display:flex;flex-direction:column;gap:8px;min-width:0;padding:10px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,0.22));border-radius:var(--dsw-radius-md,8px)}",
+      ".dts-card__grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;min-width:0}",
+      ".dts-card__field{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;min-width:0;font-size:12px}",
+      ".dts-card__field > span:first-child{color:var(--dsw-alias-label-secondary,#667085)}",
+      ".dts-card__color input{box-sizing:border-box;flex:none;width:28px;height:20px;padding:0;border:0;background:transparent;cursor:pointer}",
+      ".dts-card__color input::-webkit-color-swatch-wrapper{padding:0}",
+      ".dts-card__color input::-webkit-color-swatch{border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,0.22));border-radius:var(--dsw-radius-sm,6px)}",
+      ".dts-card__color input::-moz-color-swatch{border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,0.22));border-radius:var(--dsw-radius-sm,6px)}",
+      ".dts-card__select{flex:1 1 120px;min-width:0;padding:4px;border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-card-fill,transparent);color:inherit;border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,0.35));font:inherit;font-size:12px}",
       /* 数值行：标签 + 实时值一行在上，整行原生拖动条在下（轨道即边界，值跟手显示） */
       ".dts-card__rowCol{display:flex;flex-direction:column;gap:4px}",
       ".dts-card__rowHead{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;opacity:0.85}",
       ".dts-card__val{font-variant-numeric:tabular-nums;opacity:0.9}",
       /* 原生 range：宿主样式会重置 thumb 导致拖不动/看不见 → 显式补回 thumb + 轨道 */
-      ".dts-card__range{width:100%;min-width:0;margin:2px 0;accent-color:#4d93f8}",
+      ".dts-card__range{width:100%;min-width:0;margin:2px 0;accent-color:var(--dsw-alias-brand-primary,#4d93f8)}",
       ".dts-card__range::-webkit-slider-runnable-track{height:4px;border-radius:9999px;background:rgba(127,127,127,0.30)}",
-      ".dts-card__range::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border:0;border-radius:50%;background:#4d93f8;cursor:pointer}",
+      ".dts-card__range::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border:0;border-radius:50%;background:var(--dsw-alias-brand-primary,#4d93f8);cursor:pointer}",
       ".dts-card__range::-moz-range-track{height:4px;border-radius:9999px;background:rgba(127,127,127,0.30)}",
-      ".dts-card__range::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:#4d93f8;cursor:pointer}",
-      ".dts-themeBtns{display:flex;gap:6px}",
-      ".dts-themeBtns button{flex:1;padding:6px 0;border-radius:6px;font-weight:600;cursor:pointer;background:transparent;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,140,0.35))}",
-      ".dts-themeBtns button[data-active='true']{background:rgba(96,65,255,0.20);border-color:rgba(96,65,255,0.55)}",
-      ".dts-card__save{background:var(--dts-composer-border,#6041ff);color:#fff;border:none;padding:6px 18px;border-radius:6px;cursor:pointer;font-weight:600}",
-      ".dts-card__save:disabled{opacity:0.45;cursor:default}",
-      ".dts-card__discard{padding:6px 12px;border-radius:6px;cursor:pointer}",
-      ".dts-preview{position:sticky;top:0;z-index:6;display:flex;flex-direction:column;gap:10px;padding:10px 10px 12px;margin:0 -10px 2px;background:#fff;border-bottom:1px solid rgba(127,127,127,0.25);border-radius:12px 12px 0 0}",
-      "body[data-ds-dark-theme] .dts-preview{background:#151515}",
+      ".dts-card__range::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:var(--dsw-alias-brand-primary,#4d93f8);cursor:pointer}",
+      ".dts-themeBtns{display:flex;flex-wrap:wrap;gap:8px}",
+      ".dts-themeBtns>button{flex:1 1 120px;min-width:0}",
+      ".dts-preview{position:sticky;top:0;z-index:6;display:flex;flex-direction:column;gap:10px;min-width:0;padding:14px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,0.22));border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-card-fill,var(--dsw-alias-bg-base,#fff));color:var(--dsw-alias-label-primary,#1b1c20)}",
       ".dts-preview__layers{position:absolute;inset:0;z-index:-1;border-radius:inherit;overflow:hidden;pointer-events:none}",
-      ".dts-preview__stage{position:relative;isolation:isolate;display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:12px;background:var(--dsw-menu-surface-fill,rgba(127,127,127,0.08));border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,0.15))}",
-      ".dts-preview__tools{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--dsw-alias-label-tertiary,#81858c)}",
-      ".dts-preview__tools button{cursor:pointer;font:inherit;font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid rgba(127,127,127,0.35);background:transparent;color:inherit}",
-      ".dts-preview__tools button:hover{background:rgba(127,127,127,0.14)}",
-      ".dts-preview__seat{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 8px;border:0;border-radius:8px;background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,0.12));color:var(--dsw-alias-label-primary,#1b1c20);font:inherit;font-size:13px;cursor:default;align-self:flex-start}",
-      /* 详情页预览的 HS 激活：舞台容器也吃同款紫描边，给「开了 HS」的直观印象 */
-      /* 预览舞台 = composer 壳 mock（hsComposerGlow）；席位 mock = 模型选框（hsSeatGlow） */
-      ".dts-preview__stage[data-dts-backdrop='1']{border:1px solid var(--dts-composer-border,#6041ff);transition:border-color " + AMBIENCE_BEZIER + "}",
-      ".dts-preview__stage[data-dts-glow='1']{box-shadow:var(--dts-z-glow-shadow),inset 0 0 24px color-mix(in srgb,var(--dts-composer-border,#6041ff) 3%,transparent);transition:box-shadow " + AMBIENCE_BEZIER + "}",
+      ".dts-preview__stage{position:relative;isolation:isolate;display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:12px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,0.15))}",
+      ".dts-preview__tools{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;color:var(--dsw-alias-label-secondary,#81858c)}",
+      ".dts-preview__appearance{display:flex;align-items:center;flex-wrap:wrap;gap:2px;min-width:0}",
+      ".dts-preview__menu{min-width:0;width:100%;padding:10px;box-shadow:var(--dsw-elevation-prominent);color:var(--dsw-alias-label-primary,#1b1c20)}",
+      ".dts-preview__menuLabel{display:flex;justify-content:space-between;gap:8px;min-width:0;padding:0 2px 6px;font-size:12px;color:var(--dsw-alias-label-secondary,#667085)}",
+      ".dts-preview__seat{align-self:flex-start}",
+      /* 预览舞台的自有变量作用域：舞台外观（data-dts-appearance）不跟随宿主 body 亮暗，
+         亮块常驻舞台、暗块由外观属性选择——fg 混色与 :root/body 同源（fgTint）；
+         描边/渐变变量由 scopedThemeVarsCss 挂同一作用域（50-algorithms，同 selectors）。 */
+      PREVIEW_STAGE_SCOPE + "{--dts-fg-10:" + fgTint("#0f1115", 10) + ";--dts-fg-26:" + fgTint("#0f1115", FG_TINT_LIGHT_PCT) + "}",
+      PREVIEW_DARK_SCOPE + "{--dts-fg-26:" + fgTint("#e8e9ec", FG_TINT_DARK_PCT) + "}",
     ].join("\n");
 
     /** 幂等样式挂载（找旧 → 变了才写 → 没有则建 + 挂）：CSS 与主题变量层共用同一套

@@ -117,7 +117,7 @@
      * 在 composer 矩形里撒 ZCode 同款 96 颗粒子。返回 stop()。
      * 粒子从底部 94%–100% 处升起 72–136px，升完即淡出——只在输入框下缘流动，不糊满整框。
      */
-    function playFloatingParticles(doc, win, getRect, host, palettes) {
+    function playFloatingParticles(doc, win, getRect, host, palettes, getDark) {
       if (!doc || !win) return function () {};
       var canvas = doc.createElement("canvas");
       // ZCode：粒子层 444ms 淡入淡出（highspeed-particle-layer），且在内容层之下。
@@ -152,7 +152,8 @@
       var lastTop = -1;
       var sprite = null;
       var highlightSprite = null;
-      var spriteDark = null;
+      var spriteDark = null;   // sprite 的烘制明暗（null = 未烘）
+      var spriteScale = 0;     // sprite 的烘制 DPR
 
       function cleanup() {
         if (stopped) return;
@@ -183,25 +184,31 @@
         var nextWidth = Math.max(1, Math.round(rect.width));
         var nextHeight = Math.max(1, Math.round(rect.height));
         var dark = false;
-        try { dark = !!(doc.body && doc.body.getAttribute("data-ds-dark-theme") !== null); } catch (error) { /* 默认亮色 */ }
+        try { dark = typeof getDark === "function" ? getDark() === true : !!(doc.body && doc.body.getAttribute("data-ds-dark-theme") !== null); } catch (error) { /* 默认亮色 */ }
+        var scale = Math.min((typeof win.devicePixelRatio === "number" && win.devicePixelRatio) || 1, 2);
         var sizeChanged = nextWidth !== width || nextHeight !== height;
-        if (!sizeChanged && dark === spriteDark) return;
+        // sprite 只依赖色板/明暗/DPR——尺寸变化（折行/缩放连续发生）只更新主画布，
+        // 不重付 shadowBlur 软件栅格化（那正是预烘想省掉的事）。
+        var bake = dark !== spriteDark || scale !== spriteScale;
+        if (!sizeChanged && !bake) return;
         width = nextWidth;
         height = nextHeight;
-        var scale = Math.min((typeof win.devicePixelRatio === "number" && win.devicePixelRatio) || 1, 2);
-        if (sizeChanged) {
+        if (sizeChanged || scale !== spriteScale) {
           canvas.width = Math.round(width * scale);
           canvas.height = Math.round(height * scale);
           ctx.setTransform(scale, 0, 0, scale, 0, 0);
           canvas.style.width = width + "px";
           canvas.style.height = height + "px";
         }
-        spriteDark = dark;
-        // 缺省色板 = particlePaletteFrom(null) 的 ZCode 兜底紫（与有配置用户同一套派生）
-        var palettes2 = palettes || particlePaletteFrom(null);
-        var palette = dark ? palettes2.dark : palettes2.light;
-        sprite = createParticleSprite(doc, palette.color, undefined, false, scale);
-        highlightSprite = createParticleSprite(doc, palette.highlight, palette.glow, true, scale);
+        if (bake) {
+          spriteDark = dark;
+          spriteScale = scale;
+          // 缺省色板 = particlePaletteFrom(null) 的 ZCode 兜底紫（与有配置用户同一套派生）
+          var palettes2 = palettes || particlePaletteFrom(null);
+          var palette = dark ? palettes2.dark : palettes2.light;
+          sprite = createParticleSprite(doc, palette.color, undefined, false, scale);
+          highlightSprite = createParticleSprite(doc, palette.highlight, palette.glow, true, scale);
+        }
       }
 
       // 减动态效由调用方把关（useFloatingParticles 统一判定），这里只管画。

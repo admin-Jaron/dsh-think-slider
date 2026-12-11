@@ -142,8 +142,9 @@ function extractFunction(text, name) {
   throw new Error(`${name} 的函数体没有闭合`);
 }
 
-/* 词典源段（i18n 抽取的三处消费共用同一切片锚点，锚点字符串只此一份）。 */
-const DICT_SRC = BUNDLE.slice(BUNDLE.indexOf("var LOCALE_NS = "), BUNDLE.indexOf("function t(key, params)"));
+/* 词典源段（i18n 抽取的三处消费共用同一切片锚点，锚点字符串只此一份；
+   从 PACKAGE_ID 起——LOCALE_NS 是它的别名，切片需自带定义）。 */
+const DICT_SRC = BUNDLE.slice(BUNDLE.indexOf("var PACKAGE_ID = "), BUNDLE.indexOf("function t(key, params)"));
 /* SETTINGS_SCHEMA 声明的正则切片（schema 段与 i18n label 校验段共用）。 */
 const SCHEMA_SRC_RE = /var SETTINGS_SCHEMA = \[[\s\S]*?\n    \];/;
 
@@ -156,11 +157,15 @@ const constantNames = [
   "THUMB_W_PX", "STOP_INSET_PX", "PARTICLE_FADE_MS", "AMBIENCE_MS", "AMBIENCE_EASE", "AMBIENCE_BEZIER",
   // 气泡可配域（50-algorithms；normalizeTheme 与 bubblesFor 共用）
   "BUBBLE_COUNT_MIN", "BUBBLE_COUNT_MAX", "BUBBLE_SPEED_MIN", "BUBBLE_SPEED_MAX", "BUBBLE_SPEED_STEP",
+  // CSS 收编常量（20-styles；宿主选择器收口与 fg 混色百分比，规则拼接引用）
+  "FG_TINT_LIGHT_PCT", "FG_TINT_DARK_PCT",
+  "SEAT_HOSTS", "AMBIENCE_HOSTS", "PREVIEW_STAGE_SCOPE", "PREVIEW_DARK_SCOPE",
 ];
 const C = extractConstants(BUNDLE, constantNames);
 const fns = [
   "normalizeThoughtText", "isNoThoughtLevel", "thoughtDisplay",
   "sliderFraction", "fillWidthCss", "thumbLeftCss", "bubblesFor", "clampNumber",
+  "clampBubbleCount", "clampBubbleSpeed",
   "modelOf", "levelsOf", "resolveLevels", "effectiveEffortId", "indexOfLevel",
   "seededUnit", "lerpNumber", "interpolateParticleChannel",
 ].map((name) => extractFunction(BUNDLE, name)).join("\n\n");
@@ -318,12 +323,14 @@ section("设置 schema（主题模型 v3）");
     !keys.includes("menuSlider") && !keys.includes("stops") && !keys.includes("bubbles") &&
     !keys.includes("hsSeatGlow") && !keys.includes("hsComposerGlow") && !keys.includes("hsParticles"));
   check("seatThink 排第一（结构开关的显性位置）", keys[0] === "seatThink");
-  // normalizeTheme 引用 50-algorithms 的 clampNumber 与气泡域常量（跨模块共享一把尺）——注入声明
+  // normalizeTheme 引用 50-algorithms 的 clampNumber/气泡钳制与域常量（跨模块共享一把尺）——注入声明
   const bubbleConsts = ["BUBBLE_COUNT_MIN", "BUBBLE_COUNT_MAX", "BUBBLE_SPEED_MIN", "BUBBLE_SPEED_MAX", "BUBBLE_SPEED_STEP"]
     .map((n) => `var ${n} = ${JSON.stringify(C[n])};`).join("\n");
   const env = Function(`"use strict";
 ${extractFunction(BUNDLE, "isValidHex")}
 ${extractFunction(BUNDLE, "clampNumber")}
+${extractFunction(BUNDLE, "clampBubbleCount")}
+${extractFunction(BUNDLE, "clampBubbleSpeed")}
 ${bubbleConsts}
 ${settingsSrc}
 return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, visualDefaults, PRESET_THEMES, presetTheme, normalizeTheme, flatToTheme, themeToFlat, effectiveVisual, SETTINGS_VERSION, DEFAULT_THEME_ID, PRESET_ZCODE_ID, PRESET_HS_ID, resetSettings };`)();
@@ -399,19 +406,24 @@ section("CSS");
 {
   const start = BUNDLE.indexOf("var CSS = [");
   const end = BUNDLE.indexOf('].join("\\n");', start);
-  // CSS 数组引用 00-prologue 的共享常量拼接（与几何/淡出时长同源）与四层辉光派生函数
+  // CSS 数组引用 00-prologue 的共享常量拼接（与几何/淡出时长同源）与辉光/混色派生函数
   // ——eval 前注入声明（派生串常量从求值后的 C 取值，天然带上了 AMBIENCE_MS）
-  const cssConsts = ["STOP_INSET_PX", "THUMB_W_PX", "PARTICLE_FADE_MS", "AMBIENCE_MS", "AMBIENCE_EASE", "AMBIENCE_BEZIER"]
-    .map((n) => `var ${n} = ${JSON.stringify(C[n])};`).join("\n");
+  const cssConstNames = [
+    "STOP_INSET_PX", "THUMB_W_PX", "PARTICLE_FADE_MS", "AMBIENCE_MS", "AMBIENCE_EASE", "AMBIENCE_BEZIER",
+    "FG_TINT_LIGHT_PCT", "FG_TINT_DARK_PCT",
+    "SEAT_HOSTS", "AMBIENCE_HOSTS", "PREVIEW_STAGE_SCOPE", "PREVIEW_DARK_SCOPE",
+  ];
+  const cssConsts = cssConstNames.map((n) => `var ${n} = ${JSON.stringify(C[n])};`).join("\n");
+  const cssFns = ["fourLayerGlow", "innerGlow", "fgTint"].map((n) => extractFunction(BUNDLE, n)).join("\n");
   const fourLayerGlow = Function(`"use strict";\n${extractFunction(BUNDLE, "fourLayerGlow")}\nreturn fourLayerGlow;`)();
-  const css = Function(`"use strict";\n${cssConsts}\n${extractFunction(BUNDLE, "fourLayerGlow")}\nreturn ${BUNDLE.slice(start + "var CSS = ".length, end + '].join("\\n")'.length)};`)();
+  const css = Function(`"use strict";\n${cssConsts}\n${cssFns}\nreturn ${BUNDLE.slice(start + "var CSS = ".length, end + '].join("\\n")'.length)};`)();
   check("CSS 求值成功且无拼接残留", typeof css === "string" && css.length > 3000 && !css.includes('" +'));
-  check("辉光组合变量在使用元素计算，跟随暗色和预览局部颜色",
+  check("辉光组合变量在使用元素计算，跟随暗色和预览局部颜色（宿主清单经 :is() 收口为单一来源）",
     !/:root\{[^}]*--dts-(?:z|seat)-glow-shadow:/.test(css) &&
-    css.includes(".dts-preview__seat[data-dts-seat-glow='1'],button[data-dts-seat-glow='1']{--dts-seat-glow-shadow:") &&
-    css.includes("[data-composer-card][data-dts-glow='1'],.dts-preview__stage[data-dts-glow='1']{--dts-z-glow-shadow:"));
-  check("聊天框内层辉光也跟随当前描边色",
-    (css.match(/inset 0 0 24px color-mix\(in srgb,var\(--dts-composer-border,#6041ff\) 3%,transparent\)/g) || []).length === 2);
+    css.includes(":is(button,.dts-preview__seat)[data-dts-seat-glow='1']{--dts-seat-glow-shadow:") &&
+    css.includes(":is([data-composer-card],.dts-preview__stage)[data-dts-glow='1']{--dts-z-glow-shadow:"));
+  check("聊天框内层辉光也跟随当前描边色（innerGlow 单一来源，会话/预览同一条规则）",
+    (css.match(/inset 0 0 24px color-mix\(in srgb,var\(--dts-composer-border,#6041ff\) 3%,transparent\)/g) || []).length === 1);
   // 孤儿 ( ) { } 不会报错,只会让声明乃至后续规则静默失效——竖条 transition 就这样
   // 带着多余右括号连发两版,肉眼与断言都没抓到。逐条规则机器校验,杜绝再犯。
   {
@@ -445,10 +457,10 @@ section("CSS");
   check("能量竖条弹性回填（300ms 过冲曲线）",
     css.includes("transition:height 300ms cubic-bezier(0.34,1.56,0.64,1)"));
 
-  check("模型选框描边/辉光分体（组合选择器枚举三态，box-shadow 不互相盖；四层辉光经 fourLayerGlow 单一来源派生，席位与聊天框只差描边色变量）",
-    css.includes("button[data-dts-seat='1']:not([data-dts-seat-glow='1']){box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff)") &&
-    css.includes("button[data-dts-seat-glow='1']:not([data-dts-seat='1']){box-shadow:var(--dts-seat-glow-shadow)") &&
-    css.includes("button[data-dts-seat='1'][data-dts-seat-glow='1']{box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff),var(--dts-seat-glow-shadow)") &&
+  check("模型选框描边/辉光分体（组合选择器枚举三态，box-shadow 不互相盖；四层辉光经 fourLayerGlow 单一来源派生，席位与聊天框只差描边色变量；席位宿主清单 :is() 收口）",
+    css.includes(":is(button,.dts-preview__seat)[data-dts-seat='1']:not([data-dts-seat-glow='1']){box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff)") &&
+    css.includes(":is(button,.dts-preview__seat)[data-dts-seat-glow='1']:not([data-dts-seat='1']){box-shadow:var(--dts-seat-glow-shadow)") &&
+    css.includes(":is(button,.dts-preview__seat)[data-dts-seat='1'][data-dts-seat-glow='1']{box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff),var(--dts-seat-glow-shadow)") &&
     css.includes("--dts-seat-glow-shadow:" + fourLayerGlow("var(--dts-seat-border,#6041ff)")) &&
     css.includes("--dts-z-glow-shadow:" + fourLayerGlow("var(--dts-composer-border,#6041ff)")) &&
     !css.includes("--dts-z-glow-01:") && !css.includes("--dts-seat-glow-01:") &&
@@ -495,11 +507,11 @@ section("CSS");
     css.includes(".dts-canvas--layer{position:absolute;left:0;top:0;z-index:-1;border-radius:inherit}") &&
     css.includes(".dts-canvas--layer--deep{z-index:-2}") &&
     css.includes(".dts-canvas--particles{opacity:0;transition:opacity 444ms"));
-  check("主题变量单一事实源：themeVarDecls + scopedThemeVarsCss 同时供给会话（applyThemeVars）与预览（previewVarsCss），预览观感不漂移",
+  check("主题变量单一事实源：themeVarDecls + scopedThemeVarsCss 同时供给会话（applyThemeVars 的 :root + body 暗块）与预览（舞台亮块 + data-dts-appearance 暗块），预览观感不漂移",
     BUNDLE.includes("function themeVarDecls") &&
     BUNDLE.includes("function scopedThemeVarsCss") &&
     BUNDLE.includes('scopedThemeVarsCss(themeVarDecls(vc), ":root")') &&
-    BUNDLE.includes('scopedThemeVarsCss(previewDecl, ".dts-preview__stage")'));
+    BUNDLE.includes("scopedThemeVarsCss(themeVarDecls(vc), PREVIEW_STAGE_SCOPE, PREVIEW_DARK_SCOPE)"));
   check("range 拖拽自接管（touch-action:none + 防选中）", css.includes("touch-action:none;user-select:none;-webkit-user-select:none"));
   check("减少动态效果：气泡/扫光/弹性全静止",
     css.includes("prefers-reduced-motion: reduce") && css.includes(".dts-slider__bubbles{display:none}"));
@@ -555,6 +567,9 @@ section("共存守卫 + DOM 桥");
     ?? (() => { throw new Error("产物里找不到 PACKAGE_ID（告警前缀用）"); })();
   const warnedDecl = /var warnedRowMenus = [^;]+;/.exec(BUNDLE)?.[0]
     ?? (() => { throw new Error("产物里找不到 warnedRowMenus（失联告警去重）"); })();
+  // 席位竖条结构常量块（SEAT_CLASS…SEAT_METER_HTML；桥建容器与预览 JSX 共用）
+  const seatStructureDecl = /var SEAT_CLASS =[\s\S]*?<\/span>';/.exec(BUNDLE)?.[0]
+    ?? (() => { throw new Error("产物里找不到席位竖条结构常量块"); })();
 
   function makeWorld(opts = {}) {
     const composer = makeEl("div", {});
@@ -603,7 +618,7 @@ section("共存守卫 + DOM 桥");
     };
     const win = { setInterval: () => 1, clearInterval: () => {} };
 
-    const bridgeNs = Function(`"use strict";\n${packageIdDecl}\n${labels}\n${labelsCompactDecl}\nvar ROW_PADDING_BLOCK = ${paddingDecl};\nvar INLINE_CLASS = ${inlineDecl};\n${warnedDecl}\n${extractFunction(BUNDLE, "clampNumber")}\n${bridgeFns}\nreturn { createMenuBridge, foreignSliderIn, findEffortRow };`)();
+    const bridgeNs = Function(`"use strict";\n${packageIdDecl}\n${labels}\n${labelsCompactDecl}\nvar ROW_PADDING_BLOCK = ${paddingDecl};\nvar INLINE_CLASS = ${inlineDecl};\n${seatStructureDecl}\n${warnedDecl}\n${extractFunction(BUNDLE, "clampNumber")}\n${bridgeFns}\nreturn { createMenuBridge, foreignSliderIn, findEffortRow };`)();
     const bridge = bridgeNs.createMenuBridge({
       doc, win,
       anchor: () => anchorNode,

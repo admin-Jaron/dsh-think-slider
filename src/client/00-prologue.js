@@ -24,11 +24,13 @@ window.__ModuleLoader__.load({
 
     var React = require("react");
     var ReactDOM = require("react-dom");
+    var UI = require("@deepseek-ai/dsh-client-ui-primitives");
 
     var PACKAGE_ID = "dsh-think-slider";
     /** 不可见锚点注册进 conversation.input.right：每会话拿 sessionId 与 ctx 的立足点。 */
     var SLOT_NAME = "conversation.input.right";
-    var ENTRY_ID = "dsh-think-slider";
+    /** 插槽条目 id 与词典命名空间都直接用包名（字面量只此一处）。 */
+    var ENTRY_ID = PACKAGE_ID;
     var ENTRY_ORDER = 46;
     /** 「加高那一行的上下内距」，让滑杆折行到第二行并铺满整行宽度。 */
     var ROW_PADDING_BLOCK = "10px";

@@ -1,5 +1,10 @@
     /* ════════ 共享渲染：菜单滑杆的可视层（菜单与详情页预览共用）════════ */
 
+    /** 气泡子树的按参缓存：specs 只随 (speed, count) 变化，而悬停跨档/拖动/目录
+     *  notify/设置刷新都会重渲染滑杆——命中即复用同一棵元素（引用相等 = React
+     *  直接跳过该子树的 reconcile）。元素是不可变描述符，多处/多次挂载安全。 */
+    var bubbleTreeCache = { key: null, node: null };
+
     /**
      * composer-thought-slider 可视层（aria-hidden）。几何与类名一比一：
      * fill 宽 calc(14px + (100% - 28px)*p)，thumb left calc((100% - 28px)*p)。
@@ -28,31 +33,35 @@
 
       var bubbles = null;
       if (filled && options.disabled !== true && vc.sliderBubbles && fraction * 100 >= sliderBubbleThreshold) {
-        var specs = bubblesFor({ speed: vc.sliderBubbleSpeed, count: vc.sliderBubbleCount });
-        var nodes = [];
-        for (var i = 0; i < specs.length; i += 1) {
-          var spec = specs[i];
-          nodes.push(React.createElement(
-            "span",
-            {
-              key: i,
-              className: "dts-slider__bubble",
-              // bubblesFor 先按主题速度倍率得到参考距离下的播放时长；
-              // 实际总移动距离随填充层宽度变化，所以时长和错峰延迟都乘同一距离因子，
-              // 让设置预览与会话的实际流动速度一致。
-              style: {
-                top: spec.top,
-                animationDuration: "calc(" + spec.duration + "s * var(--dts-bubble-distance, 1))",
-                animationDelay: "calc(" + spec.delay + "s * var(--dts-bubble-distance, 1))",
+        var bubbleKey = vc.sliderBubbleSpeed + "\u0000" + vc.sliderBubbleCount;
+        if (bubbleTreeCache.key !== bubbleKey) {
+          var specs = bubblesFor({ speed: vc.sliderBubbleSpeed, count: vc.sliderBubbleCount });
+          var nodes = [];
+          for (var i = 0; i < specs.length; i += 1) {
+            var spec = specs[i];
+            nodes.push(React.createElement(
+              "span",
+              {
+                key: i,
+                className: "dts-slider__bubble",
+                // bubblesFor 先按主题速度倍率得到参考距离下的播放时长；
+                // 实际总移动距离随填充层宽度变化，所以时长和错峰延迟都乘同一距离因子，
+                // 让设置预览与会话的实际流动速度一致。
+                style: {
+                  top: spec.top,
+                  animationDuration: "calc(" + spec.duration + "s * var(--dts-bubble-distance, 1))",
+                  animationDelay: "calc(" + spec.delay + "s * var(--dts-bubble-distance, 1))",
+                },
               },
-            },
-            React.createElement("span", {
-              className: "dts-slider__bubbleDot",
-              style: { width: spec.size, height: spec.size },
-            }),
-          ));
+              React.createElement("span", {
+                className: "dts-slider__bubbleDot",
+                style: { width: spec.size, height: spec.size },
+              }),
+            ));
+          }
+          bubbleTreeCache = { key: bubbleKey, node: React.createElement("div", { className: "dts-slider__bubbles", "data-dts-part": "bubbles" }, nodes) };
         }
-        bubbles = React.createElement("div", { className: "dts-slider__bubbles", "data-dts-part": "bubbles" }, nodes);
+        bubbles = bubbleTreeCache.node;
       }
 
       var stops = null;

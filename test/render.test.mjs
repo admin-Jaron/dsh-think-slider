@@ -15,7 +15,7 @@ import React from "react";
 import { renderToString } from "react-dom/server";
 import TestRenderer from "react-test-renderer";
 
-import { check, section, finish, evaluateBundle, BUNDLE, FIVE_LEVELS, makeSnapshot, makeDirectory } from "./helpers.mjs";
+import { check, section, finish, evaluateBundle, BUNDLE, FIVE_LEVELS, makeSnapshot, makeDirectory, UI_PRIMITIVES, makeRequireShim } from "./helpers.mjs";
 
 // navigator 已在 helpers 钉成无语言（断言按 zh 恒等键走，不随跑测试的机器变）。
 
@@ -23,15 +23,13 @@ const requireAny = createRequire(import.meta.url);
 
 const html = String.raw;
 
+/** 官方样式表桩的 style 形状（cssRules 规则对象共用；两处消费同一工厂）。 */
+const cssStyle = entries => { const names = Object.keys(entries); names.getPropertyValue = name => entries[name]; return names; };
+
 /** 全新加载一次产物（各自独立的模块级状态，如单实例序号、设置缓存）。 */
 function loadBundle() {
   globalThis.CustomEvent = class CustomEvent {};
-  const requireShim = (id) => {
-    if (id === "react") return React;
-    if (id === "react-dom") return requireAny("react-dom");
-    throw new Error("unexpected require: " + id);
-  };
-  return evaluateBundle(BUNDLE, { addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => {}, matchMedia: () => ({ matches: false }) }, requireShim);
+  return evaluateBundle(BUNDLE, { addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => {}, matchMedia: () => ({ matches: false }) }, makeRequireShim(requireAny("react-dom")));
 }
 
 /** 全新加载 → 打入一份设置补丁 → 渲染设置卡片（「改配置看预览」类断言的公共路径）。 */
@@ -202,9 +200,10 @@ section("PluginSettingsCard 渲染");
     JSON.stringify(lib.__internals.makePreviewLevels(1).map((l) => l.name)) === JSON.stringify(["Off", "Low"]) &&
     JSON.stringify(lib.__internals.makePreviewLevels(5).map((l) => l.name)) === JSON.stringify(["Off", "Low", "Medium", "High", "Max", "Ultra"]) &&
     lib.__internals.makePreviewLevels(7).length === 7);
-  check("预览亮暗两套都作用域在舞台上（暗色跟宿主 data-ds-dark-theme；内联变量会把暗色压死）",
+  check("预览亮暗两套都作用域在舞台上（暗块由 data-dts-appearance 选择，不跟宿主 body；不再有内联变量覆盖）",
     card.includes(html`data-dts-part="preview-vars"`) &&
-    card.includes("body[data-ds-dark-theme] .dts-preview__stage"));
+    card.includes(".dts-preview__stage[data-dts-appearance='dark']") &&
+    !card.includes("body[data-ds-dark-theme] .dts-preview__stage"));
   check("预览里的模型选框带 Think 样式（能量竖条；闪电图标已整体移除）",
     card.includes("dts-seat__meterFill") && !card.includes("dts-seat__boltText") &&
     !card.includes("⚡") && !card.includes("dts-seat__icon"));
@@ -233,8 +232,8 @@ section("PluginSettingsCard 渲染");
       return (cardB.match(/class="dts-slider__bubble"/g) ?? []).length === 5 &&
         cardB.includes(">5<");
     })());
-  check("12 个原生 checkbox（6 结构 + 渐变自定义 + 选框描边/辉光 + 聊天框描边/辉光/粒子；主题字段用路径键）",
-    (card.match(/type="checkbox"/g) ?? []).length === 12 &&
+  check("12 个官方 Switch（6 结构 + 渐变自定义 + 选框描边/辉光 + 聊天框描边/辉光/粒子；主题字段用路径键）",
+    (card.match(/role="switch"/g) ?? []).length === 12 &&
     (card.match(/data-dts-key="/g) ?? []).length === 12 &&
     card.includes(html`data-dts-key="sliderStopsHoverGrow"`) &&
     card.indexOf(html`data-dts-key="sliderStopsHoverGrow"`) > card.indexOf(html`data-dts-key="sliderStops"`) &&
@@ -251,9 +250,9 @@ section("PluginSettingsCard 渲染");
     !card.includes(html`data-dts-key="highSpeed"`) && !card.includes(html`data-dts-key="autoHs"`));
   check("恢复默认按钮在场（离线回退词典 zh）", card.includes("恢复默认"));
   check("分组标题齐全（主题预设/菜单滑杆/颜色/模型选框/聊天框）", ["模型选框", "菜单滑杆", "颜色", "聊天框", "主题预设"].every((g) => card.includes(g)));
-  check("主题预设选择器在场：ZCode / HighSpeed 两键，默认选中 HighSpeed（唯一 data-active）",
+  check("主题预设选择器在场：ZCode / HighSpeed 两键，默认选中 HighSpeed（唯一按下态的预设键）",
     card.includes(html`data-dts-preset="preset:zcode"`) && card.includes(html`data-dts-preset="preset:highspeed"`) &&
-    (card.match(/data-active="true"/g) ?? []).length === 1 &&
+    (card.match(/data-dts-preset="preset:[a-z]+"[^>]*aria-pressed="true"/g) ?? []).length === 1 &&
     card.includes(">HighSpeed<") && card.includes(">ZCode<"));
   check("分区标题「主题预设」只渲染一次（曾因 rows 内 + section 包装双标题而重复）",
     (card.match(/主题预设/g) ?? []).length === 1);
@@ -264,8 +263,13 @@ section("PluginSettingsCard 渲染");
     !card.includes("HighSpeed 模型自动切换") && !card.includes("GLM HighSpeed/FlashX"));
   check("样式配置区在场：颜色区间/阈值/竖条三态（跟随/纯色/渐变）/粒子/描边/气泡控件 + 默认色回显",
     card.includes("渐变阈值") && card.includes(">跟随<") && card.includes(">纯色<") && card.includes(">渐变<") &&
-    card.includes("粒子亮色") && card.includes("气泡速度") &&
+    card.includes('aria-label="聊天框 悬浮粒子 浅色"') && card.includes("气泡速度") &&
     card.includes('value="#4d93f8"') && card.includes('value="#a855f7"'));
+  check("分组内颜色和气泡文案简短，控件仍有完整的无障碍名称",
+    !card.includes(">外观<") && !card.includes("描边亮色") && !card.includes("粒子亮色") &&
+    card.includes('aria-label="模型选框 描边 浅色"') && card.includes('aria-label="聊天框 描边 深色"') &&
+    card.includes('aria-label="颜色区间 起始色"') && card.includes('aria-label="颜色区间 结束色"') &&
+    card.includes('aria-label="气泡数量"') && card.includes('aria-label="气泡速度"') && card.includes('aria-label="气泡阈值"'));
 
   // 配置改动 → 预览即时跟随（点击一下直接看效果）
   const cardFx = renderCard({ theme: { effort: { from: "#22c55e", to: "#4d93f8", space: "oklch" }, bubbles: { count: 12 } } }).html;
@@ -305,6 +309,120 @@ section("PluginSettingsCard 渲染");
         !d.includes(html`data-dts-key="sliderStopsHoverGrow"`) &&
         !c.includes("竖条配色") && c.includes(html`data-dts-key="seatTextColor"`);
     })());
+}
+
+section("设置卡交互");
+{
+  const lib = loadBundle().__internals;
+  const doc = { styleSheets: [{ cssRules: [
+    { selectorText: "body", cssRules: [], style: cssStyle({ "--dsw-alias-bg-base": "white", "--dsw-alias-label-primary": "black" }) },
+    { selectorText: "body[data-ds-dark-theme]", cssRules: [], style: cssStyle({ "--dsw-alias-bg-base": "black", "--dsw-alias-label-primary": "white" }) },
+  ] }] };
+  const light = lib.officialPreviewTokens(doc, null, false), dark = lib.officialPreviewTokens(doc, null, true);
+  check("官方样式规则即使支持 CSS 嵌套也能读取两套预览令牌", light["--dsw-alias-bg-base"] === "white" &&
+    dark["--dsw-alias-bg-base"] === "black" && dark["--dsw-alias-label-primary"] === "white");
+}
+{
+  const lib = loadBundle().__internals;
+  let renderer;
+  TestRenderer.act(() => { renderer = TestRenderer.create(React.createElement(lib.PluginSettingsCard)); });
+  const switchAt = (key) => renderer.root.findByProps({ "data-dts-key": key }).findByProps({ role: "switch" });
+  TestRenderer.act(() => switchAt("sliderBubbles").props.onClick());
+  check("关闭气泡只改草稿，预览和子配置即时隐藏", lib.readSettings().sliderBubbles === true &&
+    renderer.root.findAllByProps({ "data-dts-part": "bubbles" }).length === 0 &&
+    renderer.root.findAllByProps({ "aria-label": "气泡速度" }).length === 0);
+  TestRenderer.act(() => renderer.root.findByProps({ className: "dts-card__discard" }).props.onClick());
+  check("放弃恢复预览和开关状态", switchAt("sliderBubbles").props["aria-checked"] === true &&
+    renderer.root.findAllByProps({ "data-dts-part": "bubbles" }).length === 1);
+  TestRenderer.act(() => switchAt("sliderBubbles").props.onClick());
+  TestRenderer.act(() => renderer.root.findByProps({ className: "dts-card__save" }).props.onClick());
+  check("保存将官方开关的草稿写入设置", lib.readSettings().sliderBubbles === false);
+  TestRenderer.act(() => renderer.unmount());
+}
+{
+  const lib = loadBundle().__internals;
+  let renderer;
+  TestRenderer.act(() => { renderer = TestRenderer.create(React.createElement(lib.PluginSettingsCard)); });
+  const range = renderer.root.findByProps({ "data-dts-part": "preview-count" }).findByType("input");
+  let threw = null;
+  try {
+    TestRenderer.act(() => range.props.onChange({ currentTarget: { value: "99" } }));
+  } catch (error) { threw = error; }
+  const value = renderer.root.findByProps({ "data-dts-part": "preview-count" }).findByProps({ className: "dts-card__val" });
+  check("预览档位数越界输入会收口而不是让滑杆渲染崩溃", threw === null && value.children.join("") === "6");
+  TestRenderer.act(() => renderer.unmount());
+}
+{
+  const lib = loadBundle().__internals;
+  const oldDocument = globalThis.document;
+  const doc = { head: null, styleSheets: [{ cssRules: [
+    { selectorText: "body", style: cssStyle({ "--dsw-alias-card-fill": "white", "--dsw-alias-label-primary": "black" }) },
+    { selectorText: "body[data-ds-dark-theme]", style: cssStyle({ "--dsw-alias-card-fill": "black", "--dsw-alias-label-primary": "white" }) },
+  ] }] };
+  lib.writeSettings({ theme: { composer: { particlesOn: false } } });
+  globalThis.document = doc;
+  let renderer;
+  try {
+    TestRenderer.act(() => { renderer = TestRenderer.create(React.createElement(lib.PluginSettingsCard)); });
+    const group = renderer.root.findByProps({ "aria-label": "外观" });
+    TestRenderer.act(() => group.findAllByType("button").find(node => node.children.includes("深色")).props.onClick());
+    const preview = renderer.root.findByProps({ "data-dts-part": "preview" });
+    check("官方深色令牌作用于整个预览卡片", preview.props.style["--dsw-alias-card-fill"] === "black" &&
+      preview.props.style["--dsw-alias-label-primary"] === "white" && preview.props["data-dts-appearance"] === "dark");
+    TestRenderer.act(() => renderer.unmount());
+  } finally {
+    if (oldDocument === undefined) delete globalThis.document; else globalThis.document = oldDocument;
+  }
+}
+{
+  const lib = loadBundle().__internals;
+  let renderer;
+  TestRenderer.act(() => { renderer = TestRenderer.create(React.createElement(lib.PluginSettingsCard)); });
+  const stage = () => renderer.root.findByProps({ "data-dts-part": "preview-stage" });
+  // 预览变量走 <style> 通道：亮块常驻舞台、暗块由 data-dts-appearance 选择（不再是内联覆盖）。
+  const varsCss = () => renderer.root.findByProps({ "data-dts-part": "preview-vars" }).props.dangerouslySetInnerHTML.__html;
+  const appearance = () => renderer.root.findByProps({ "aria-label": "外观" });
+  const choose = label => appearance().findAllByType("button").find(node => node.children.includes(label)).props.onClick();
+  TestRenderer.act(() => choose("深色"));
+  check("深色只影响预览（舞台外观属性 + 暗块选择器读暗色描边），不写入设置",
+    stage().props["data-dts-appearance"] === "dark" &&
+    varsCss().includes(".dts-preview__stage[data-dts-appearance='dark']{--dts-seat-border:" + lib.readSettings().theme.seat.borderDark + ";--dts-composer-border:" + lib.readSettings().theme.composer.borderDark + ";}") &&
+    !Object.hasOwn(lib.readSettings(), "appearance"));
+  TestRenderer.act(() => choose("浅色"));
+  check("浅色预览读亮色描边（亮块常驻舞台作用域）", stage().props["data-dts-appearance"] === "light" &&
+    varsCss().includes(".dts-preview__stage{") &&
+    varsCss().includes("--dts-composer-border:" + lib.readSettings().theme.composer.borderLight + ";"));
+  TestRenderer.act(() => choose("跟随系统"));
+  check("跟随系统可重新选择", appearance().findAllByType("button").find(node => node.children.includes("跟随系统")).props["aria-pressed"] === true);
+  TestRenderer.act(() => renderer.unmount());
+}
+{
+  const lib = loadBundle().__internals;
+  const oldObserver = globalThis.ResizeObserver;
+  const observers = [];
+  globalThis.ResizeObserver = class {
+    constructor(callback) { this.callback = callback; this.targets = []; this.disconnected = false; observers.push(this); }
+    observe(node) { this.targets.push(node); }
+    disconnect() { this.disconnected = true; }
+  };
+  const fill = { getBoundingClientRect: () => ({ width: 140 }) };
+  const values = {};
+  const slider = { style: { setProperty(name, value) { values[name] = value; } },
+    querySelector: () => fill, getBoundingClientRect: () => ({ width: 280 }) };
+  let renderer;
+  try {
+    TestRenderer.act(() => { renderer = TestRenderer.create(React.createElement(lib.PluginSettingsCard), {
+      createNodeMock: node => node.props["data-dts-part"] === "preview-slider" ? slider : null,
+    }); });
+    const toggle = () => renderer.root.findByProps({ "data-dts-key": "sliderOn" }).findByProps({ role: "switch" }).props.onClick();
+    check("预览按填充层宽度计算气泡时长", values["--dts-bubble-distance"] === "0.5" && observers[0].targets.includes(fill));
+    TestRenderer.act(toggle);
+    TestRenderer.act(toggle);
+    check("关闭再开启滑杆后重新观察预览宽度", observers[0].disconnected && observers.length === 2 && observers[1].targets.includes(fill));
+    TestRenderer.act(() => renderer.unmount());
+  } finally {
+    if (oldObserver === undefined) delete globalThis.ResizeObserver; else globalThis.ResizeObserver = oldObserver;
+  }
 }
 
 section("能量竖条背景（镜像滑杆填充；扁平配置签名）");

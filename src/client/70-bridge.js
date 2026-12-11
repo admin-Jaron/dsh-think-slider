@@ -135,6 +135,15 @@
     /** 本插件挂进行的容器类名。 */
     var INLINE_CLASS = "dts-inline";
 
+    /** 席位 Think 竖条的 DOM 契约：桥（会话，innerHTML 直挂）与详情页预览（JSX）同一份
+     *  类名/结构；20-styles 的选择器与测试桩的匹配串是同一契约的消费面——改结构四处联动，
+     *  改类名先改这里。 */
+    var SEAT_CLASS = "dts-seat";
+    var SEAT_METER_CLASS = "dts-seat__meter";
+    var SEAT_METER_FILL_CLASS = "dts-seat__meterFill";
+    var SEAT_METER_HTML =
+      '<span class="' + SEAT_METER_CLASS + '" aria-hidden="true"><span class="' + SEAT_METER_FILL_CLASS + '"></span></span>';
+
     /**
      * 监听文档，把滑杆容器挂进官方那一行。
      * @param options.anchor   () => 本会话在 composer 里的锚点元素
@@ -307,10 +316,9 @@
           if (textEl === null || !textEl.parentNode) return;
           var button = textEl.closest ? textEl.closest("button") : null;
           var el = doc.createElement("span");
-          el.className = "dts-seat";
+          el.className = SEAT_CLASS;
           el.setAttribute("data-dts-part", "seat-think");
-          el.innerHTML =
-            '<span class="dts-seat__meter" aria-hidden="true"><span class="dts-seat__meterFill"></span></span>';
+          el.innerHTML = SEAT_METER_HTML;
           try {
             // 竖条放在档位名左边（ZCode：indicator 在模型名旁）
             textEl.parentNode.insertBefore(el, textEl);

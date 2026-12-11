@@ -9,6 +9,19 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { createRequire } from "node:module";
+import React from "react";
+
+/** 官方基元的接口桩：离线测试验证调用约定，实际样式由 DSH 提供。 */
+export const UI_PRIMITIVES = {
+  Button: ({ variant, size, children, ...props }) => React.createElement("button", props, children),
+  Switch: ({ checked, onChange, label }) => React.createElement("button", {
+    type: "button", role: "switch", "aria-checked": checked, "aria-label": label,
+    onClick: () => onChange(!checked),
+  }),
+  MenuSurface: ({ children, ...props }) => React.createElement("div", props, children),
+  Input: ({ className, ...props }) => React.createElement("span", { className }, React.createElement("input", props)),
+};
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -92,6 +105,17 @@ export function makeEl(tag, selectors = {}) {
 /** 客户端产物原文（发布面：测试跑的就是 lib/client.js 本身）。 */
 export const BUNDLE = readFileSync(join(ROOT, "lib", "client.js"), "utf8");
 
+/** 工厂 require 的两分支桩（UI primitives 已由 evaluateBundle 拦截，不经这里）：
+ *  react 恒真 React；reactDom 由调用方给——render 套传真模块，interaction 套传
+ *  { createPortal } 桩。加载契约变了只改这一处。 */
+export function makeRequireShim(reactDom) {
+  return (id) => {
+    if (id === "react") return React;
+    if (id === "react-dom") return reactDom;
+    throw new Error("unexpected require: " + id);
+  };
+}
+
 /** 官方目录快照的最小完整形状（组件/提交管道消费的契约面，render / interaction /
  *  commit / bundle 四套测试共用一份）：levels 缺省 = FIVE_LEVELS；levels: null →
  *  只有 current 的极简桩；effort: null → 不写 reasoningEffort（模型默认态）。 */
@@ -126,7 +150,7 @@ export function evaluateBundle(source, win, requireShim) {
     win || {},
   );
   new Function("require", "window", source)(requireShim, windowStub);
-  return definition.factory(requireShim);
+  return definition.factory((name) => name === "@deepseek-ai/dsh-client-ui-primitives" ? UI_PRIMITIVES : requireShim(name));
 }
 
 let passed = 0;

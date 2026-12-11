@@ -73,6 +73,7 @@
       effortPresentation: effortPresentation,
       levelsOf: levelsOf,
       makePreviewLevels: makePreviewLevels,
+      officialPreviewTokens: officialPreviewTokens,
       maxPairOf: maxPairOf,
       meterBackgroundFor: meterBackgroundFor,
       meterPairOf: meterPairOf,
