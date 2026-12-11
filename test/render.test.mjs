@@ -499,6 +499,22 @@ section("设置卡交互");
   }
 }
 
+section("预览圆点悬停几何");
+{
+  const lib = loadBundle().__internals;
+  let renderer, left = 0;
+  TestRenderer.act(() => { renderer = TestRenderer.create(React.createElement(lib.PluginSettingsCard)); });
+  const range = () => renderer.root.findByProps({ "data-dts-part": "preview-range" });
+  const hover = () => range().props.onPointerMove({ clientX: 14, pointerType: "mouse", currentTarget: { getBoundingClientRect: () => ({ left, width: 300 }) } });
+  const hovered = () => renderer.root.findAllByProps({ "data-dts-part": "stop" }).findIndex(n => n.props["data-hovered"] === "true");
+  TestRenderer.act(hover);
+  check("预览圆点可悬停放大", hovered() === 0);
+  left = 100;
+  TestRenderer.act(hover);
+  check("预览轨道移动后相同坐标重新计算悬停", hovered() === -1);
+  TestRenderer.act(() => renderer.unmount());
+}
+
 section("能量竖条背景（镜像滑杆填充；扁平配置签名）");
 {
   const lib = loadBundle();

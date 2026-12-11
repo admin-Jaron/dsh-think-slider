@@ -56,4 +56,8 @@ window.__ModuleLoader__.load({
      *  cubic-bezier），调 easing 曲线只改这里（AMBIENCE_MS 仍是数值源）。 */
     var AMBIENCE_EASE = AMBIENCE_MS + "ms ease";
     var AMBIENCE_BEZIER = AMBIENCE_MS + "ms cubic-bezier(0.45,0,0.55,1)";
+    /** 宿主暗色标记属性（body 上的布尔属性）：20-styles 的 CSS 暗块、50-algorithms 的
+     *  暗选择器组合、80-particles/95-components 的暗色读取、96-preview 的官方 token
+     *  收集五处同源——宿主改暗色机制（属性名/判定语义）只改这里。 */
+    var HOST_DARK_ATTR = "data-ds-dark-theme";
 

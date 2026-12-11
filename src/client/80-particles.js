@@ -184,7 +184,7 @@
         var nextWidth = Math.max(1, Math.round(rect.width));
         var nextHeight = Math.max(1, Math.round(rect.height));
         var dark = false;
-        try { dark = typeof getDark === "function" ? getDark() === true : !!(doc.body && doc.body.getAttribute("data-ds-dark-theme") !== null); } catch (error) { /* 默认亮色 */ }
+        try { dark = typeof getDark === "function" ? getDark() === true : readBodyDark(doc); } catch (error) { /* 默认亮色 */ }
         var scale = Math.min((typeof win.devicePixelRatio === "number" && win.devicePixelRatio) || 1, 2);
         var sizeChanged = nextWidth !== width || nextHeight !== height;
         // sprite 只依赖色板/明暗/DPR——尺寸变化（折行/缩放连续发生）只更新主画布，
@@ -215,11 +215,13 @@
       function frame(ts) {
         if (stopped) return;
         raf = null;
-        // 节流先于布局读：被丢弃的帧不付 getBoundingClientRect 的钱
+        // 节流先于布局读：被丢弃的帧不付 getBoundingClientRect 的钱；lastFrame 在
+        // rect 判定前更新——composer 隐藏（rect 恒 null）期间同样受 30fps 预算约束，
+        // 不退化为满帧率自旋。
         if (ts - lastFrame < PARTICLE_FRAME_INTERVAL_MS) { raf = win.requestAnimationFrame(frame); return; }
+        lastFrame = ts;
         var rect = getRect();
         if (rect === null) { raf = win.requestAnimationFrame(frame); return; }
-        lastFrame = ts;
         if (!startAt) startAt = ts;
         resize(rect);
         if (!sprite || !highlightSprite) { raf = win.requestAnimationFrame(frame); return; }

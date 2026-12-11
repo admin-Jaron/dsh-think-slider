@@ -39,7 +39,7 @@
          四层辉光不设静态层变量——在使用元素上以 color-mix 从描边色按 1/4/15/26% 现场派生
          （与运行时 themeVarDecls 覆写 --dts-*-border 的链路天然同源，暗色/预览局部色自动跟随）。 */
       ":root{--dts-blue:var(--dsw-alias-state-business-primary,#4d93f8);--dts-success:var(--dsw-alias-state-success-primary,#22c55e);--dts-fg-10:" + fgTint("#0f1115", 10) + ";--dts-fg-26:" + fgTint("#0f1115", FG_TINT_LIGHT_PCT) + ";--dts-max-grad:linear-gradient(270deg in oklch shorter hue,#a855f7 0%,#4d93f8 100%);--dts-seat-border:#6041ff;--dts-composer-border:#6041ff}",
-      "body[data-ds-dark-theme]{--dts-seat-border:#b392ff;--dts-composer-border:#b392ff;--dts-fg-26:" + fgTint("#e8e9ec", FG_TINT_DARK_PCT) + "}",
+      "body[" + HOST_DARK_ATTR + "]{--dts-seat-border:#b392ff;--dts-composer-border:#b392ff;--dts-fg-26:" + fgTint("#e8e9ec", FG_TINT_DARK_PCT) + "}",
       // 在实际使用元素组合辉光：CSS 变量在声明元素计算，根节点组合会锁定亮色。
       SEAT_HOSTS + "[data-dts-seat-glow='1']{--dts-seat-glow-shadow:" + fourLayerGlow("var(--dts-seat-border,#6041ff)") + "}",
       AMBIENCE_HOSTS + "[data-dts-glow='1']{--dts-z-glow-shadow:" + fourLayerGlow("var(--dts-composer-border,#6041ff)") + "}",

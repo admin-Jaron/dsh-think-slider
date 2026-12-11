@@ -106,9 +106,7 @@
         // 出现双空格/NBSP 也不失联（fail-open 锚点是全插件最不能静默让位的一环）。
         var label = compactText(raw);
         if (raw !== "" && seen.length < 8) seen.push(raw);
-        for (var k = 0; k < EFFORT_ROW_LABELS_COMPACT.length; k += 1) {
-          if (label !== "" && label === EFFORT_ROW_LABELS_COMPACT[k]) return items[j];
-        }
+        if (label !== "" && EFFORT_ROW_LABELS_COMPACT.indexOf(label) >= 0) return items[j];
       }
       if (seen.length > 0) warnRowAnchorLost(menu, seen.join(" / "));
       return null;
@@ -482,7 +480,9 @@
           applyComposerAmbience(lastComposerAmbience);
         },
         composerRect: function () {
-          var composer = composerOf();
+          // 复用 scan 已解析的 composer（粒子帧循环 30fps 进这里，别每帧重走祖先链）；
+          // null（尚未扫到）才现走一次 composerOf。
+          var composer = lastComposer !== null ? lastComposer : composerOf();
           if (!composer || typeof composer.getBoundingClientRect !== "function") return null;
           try {
             var rect = composer.getBoundingClientRect();

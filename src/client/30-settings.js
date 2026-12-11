@@ -1,7 +1,9 @@
     /* ════════ 设置（主题模型 v3：结构开关 + 单一可调主题 + 内置 HS 触发）════════ */
 
-    var SETTINGS_KEY = "dsh-think-slider.settings";
-    var SETTINGS_EVENT = "dsh-think-slider:settings";
+    /* 存储键/广播事件名从包名派生（00-prologue 注释：包名字面量只 ENTRY_ID 一处）——
+       改包名时存储与事件键自动跟随，不会静默失联。 */
+    var SETTINGS_KEY = PACKAGE_ID + ".settings";
+    var SETTINGS_EVENT = PACKAGE_ID + ":settings";
     var SETTINGS_VERSION = 3;
 
     /* 旧版键名 → 现行键名（v1 扁平配置的迁移表；normalize / flatToTheme 读取时自动映射） */

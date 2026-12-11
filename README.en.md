@@ -2,77 +2,48 @@
 
 English | [中文](README.md)
 
-A **reasoning-level UI plugin** for DeepSeek Harness (DSH): the effort slider inside the
-model menu, the Think energy bars on the model seat, and composer ambience — with the
-whole look **adjustable on the plugin's detail page** (start from either preset, ZCode
-normal or HighSpeed, then tune colors, gradients, bubbles, borders, glow and particles
-with a live preview and draft/save). Pure configuration plugin: one theme, no
-auto-switching.
+A reasoning-effort UI plugin for DeepSeek Harness (DSH). It adds a level slider to the model menu and configurable styling to the model selector and composer. Adjust settings and preview them on the plugin's detail page.
 
 ## Features
 
-1. **Menu slider** — a capsule track under the model menu's reasoning-effort row: white
-   thumb, level dots (hover grow, optional), a bubble effect rising at the top level (count/speed/threshold configurable).
-   Discrete dragging, **commits on release**, auto-rollback if the host does not confirm
-   within 10s; the menu and model-button labels, meter and text color follow the drag preview.
-   The meter and text-color switches work independently. Pointer handling is taken over so
-   the official menu behavior is untouched.
-   An unset effort uses the Off appearance without adding a Default level or writing Off;
-   the actual default strength is determined by the model.
-2. **Model seat Think styling** — energy bars beside the effort name (spring refill,
-   counting only "thinking" levels) + effort text that follows the level color or uses a fixed color (independent switch).
-3. **Composer ambience** — border + four-layer glow + 96 floating particles (a
-   HighSpeed-style look, all optional); seat and composer are two independent configs.
-4. **Adjustable styles** — the detail-page settings card:
-   - two theme presets: **ZCode** (green→blue, no ambience, 12 bubbles) /
-     **HighSpeed** (blue→purple, full ambience, 32 bubbles);
-   - every theme field editable: color range, gradient color space
-     (OKLab/OKLCH/sRGB), top-level gradient (threshold/pair), bubbles
-     (count/speed/threshold), meter colors (follow/fixed/gradient), effort text colors (follow/fixed), seat and composer
-     borders (light/dark) and glow, particles (light/dark);
-   - live preview + draft/save/reset, changes visible immediately.
+- **Level slider:** A slider appears in the model menu's reasoning-effort row. Drag to preview a level and release to submit; keyboard controls are also supported. Level dots, hover enlargement, and the level effect can be configured independently. The current effect uses bubbles, with adjustable count, speed multiplier (0.2–4×), and start position.
+- **Model selector:** An energy meter appears beside the effort label. The label can follow the level color or use a fixed color. The meter and label coloring can be disabled independently.
+- **Composer:** Configure the border, glow, and floating particles independently. Border and glow share colors for light and dark modes; the model selector and composer have separate settings.
+- **Colors and presets:** Start with ZCode (green to blue) or HighSpeed (blue to purple), then adjust the color range, gradient color space and start position, gradient pair, and other colors. Use the color picker or enter HEX: six digits with or without `#` are accepted; three-digit shorthand expands when the field loses focus.
+- **Live preview:** Edits enter a draft and appear in the preview immediately. Light, dark, and system appearance choices affect the preview only. Select **Save** to apply the draft to sessions, **Discard** to abandon it, or **Reset to defaults** to reset and save all settings immediately. The preview simulates 1–6 thinking levels; actual model levels come from DSH and are not limited by the preview.
 
-## Settings storage
+An unset effort uses the Off appearance without adding a Default level or writing Off. The model determines the actual default strength. If the host does not confirm a submitted level within 10 seconds, the plugin restores the display and reports a timeout; an already issued host request is not necessarily canceled.
 
-Settings live in DSH's localStorage (key `dsh-think-slider.settings`, versioned, with
-automatic legacy-key migration). Uninstalling does not clear the key; reinstalling reuses
-prior settings. To wipe it: DevTools → Application → Local Storage → delete the key.
+## Settings and reduced motion
 
-## Coexistence
+Settings are stored in DSH localStorage under `dsh-think-slider.settings`, with migration of legacy settings. Disabling or uninstalling the plugin does not remove them. To clear them, delete the key in DevTools → Application → Local Storage.
 
-If the target row already holds another reasoning-slider plugin (`.ces-inline` /
-`.sse-inline` / `.zshs-inline`), this plugin **yields**; they can be enabled together
-without fighting (the slider row yields; visual decorations do not — keep one of a kind
-enabled). `prefers-reduced-motion: reduce` freezes bubbles/scrolling/springs.
+With `prefers-reduced-motion: reduce`, bubbles are hidden, floating particles do not start, and the relevant slider, meter, border, and glow transitions are disabled.
 
 ## Install and use
 
-Published on npm as `dsh-think-slider`; either path works:
+The plugin is published on npm as `dsh-think-slider`. npm installs the published version; changes in this repository become available through npm after publication.
 
 ```sh
-# CLI (web profile shown; replace the profile name for others)
+# Replace web with the desired profile name
 dsh plugin --profile web add dsh-think-slider
 ```
 
-Or in DSH Desktop: **Plugins → Add plugin → Install third-party plugin**, enter the
-package name `dsh-think-slider` (pick this directory for local development). Open a
-**new session**, open the model menu from the composer, and the slider appears under
-the reasoning-effort row; adjust styles on this plugin's detail page.
+In DSH Desktop, you can also choose **Plugins → Add plugin → Install third-party plugin** and enter the package name. For local development, choose this directory. Enable the plugin, open a session and the model menu, and use the slider in the reasoning-effort row. Adjust styles on the plugin detail page.
+
+The slider requires at least two valid levels from the current model, an enabled plugin, and a recognizable reasoning-effort row in the host menu. The slider is hidden for a single valid level; model selector styling is controlled independently.
 
 ## Development
 
+The following commands and the `src/`, `scripts/`, `test/`, and `docs/` directories are available in the source repository; the npm package does not include these development files.
+
 ```bash
-pnpm install    # react trio for tests only
-npm test        # builds src/client → lib/client.js, then offline assertions + real-React render smokes
-npm run build   # build only (zero-dependency, idempotent)
+pnpm install    # install development and test dependencies
+npm test        # build the client bundle and run offline, render, commit, interaction, and particle tests
+npm run build   # build the client bundle only
 ```
 
-Client artifact contract: `lib/client.js` is a single-file `window.__ModuleLoader__.load`
-factory; source is split into ordered modules in `src/client/` (fragments of one factory
-closure) and concatenated by `scripts/build.mjs`; tests evaluate the real artifact. See
-`docs/STRUCTURE.md` for layout and naming, `docs/DESIGN.md` for the technical design,
-`docs/CONFIG-DESIGN.md` for the configuration model, `docs/AUDIT.md` for the per-item
-ZCode visual replication reference, and `docs/VERIFY.md` for verification status.
+`lib/client.js` is a single-file `window.__ModuleLoader__.load` factory, assembled from the ordered `src/client/` fragments by `scripts/build.mjs`. Tests evaluate the generated bundle. See `docs/` in the repository for structure, design, and verification records.
 
 ## License
 

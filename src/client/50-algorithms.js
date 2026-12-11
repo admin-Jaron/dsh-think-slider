@@ -58,13 +58,25 @@
       };
     }
 
+    /** 渐变阈值判定（比较尺的单一归属）：全档线性滑杆位置（display.sliderPct）≥ 主题
+     *  阈值即过渐变。席位竖条（seatThinkColors）与滑杆填充（90-slider-visual 的 data-max）
+     *  共用——「哪个百分比 × 哪个阈值」只此一处，加第三种阈值驱动的视觉不再重新选尺。 */
+    function sliderGradientOn(vc, display) {
+      return display.filled === true && display.sliderPct >= vc.sliderGradientThreshold;
+    }
+
+    /** 气泡出现阈值判定（同一把位置尺，气泡自己的阈值字段）：滑杆填充层的气泡开关。 */
+    function sliderBubblesOn(vc, display) {
+      return display.sliderPct >= vc.sliderBubbleThreshold;
+    }
+
     /** 席位 Think 配色（竖条背景 + 档位名文字色）：未填充档两值皆空（= 官方观感）。
      *  会话（seatData 下发）与详情页预览共用——席位配色语义只此一份，改这里两处同生效。
      *  竖条色对（meterPair）从 vc 自派生：不存在「非 vc 投影来源」的色对，签名只收 vc。 */
     function seatThinkColors(vc, display) {
       if (display.filled !== true) return { background: "", textColor: "" };
       return {
-        background: meterBackgroundFor(vc, display.sliderPct >= vc.sliderGradientThreshold, display.fraction),
+        background: meterBackgroundFor(vc, sliderGradientOn(vc, display), display.fraction),
         textColor: vc.seatTextMode === "solid" ? vc.seatTextFixedColor : mixRgb(display.fraction, vc.effortFrom, vc.effortTo),
       };
     }
@@ -286,9 +298,10 @@
 
     /** 亮/暗两块变量声明的选择器包装（单一事实源）：会话挂 :root + body 暗属性；
      *  预览传自己的暗选择器（PREVIEW_DARK_SCOPE——舞台外观不跟随宿主 body），亮暗判定
-     *  属性或组合方式变了只改这里。 */
+     *  属性或组合方式变了只改这里（暗属性名 = HOST_DARK_ATTR，00-prologue 同源）。 */
     function scopedThemeVarsCss(decls, scope, darkSelector) {
-      var darkScope = darkSelector || (scope === ":root" ? "body[data-ds-dark-theme]" : "body[data-ds-dark-theme] " + scope);
+      var hostDark = "body[" + HOST_DARK_ATTR + "]";
+      var darkScope = darkSelector || (scope === ":root" ? hostDark : hostDark + " " + scope);
       return scope + "{" + decls.light + "}" + darkScope + "{" + decls.dark + "}";
     }
 

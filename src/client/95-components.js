@@ -65,16 +65,16 @@
       }, [enabled, scopeKey, paletteKey, hostKey]);
     }
 
-    /** 宿主 body 暗色标记。粒子帧本身已经受 30fps 节流，单次属性读取比维护全局
-     *  MutationObserver 更容易正确处理 body 替换、卸载和热重载。 */
-    function readBodyDark() {
+    /** 宿主 body 暗色标记（HOST_DARK_ATTR 的唯一运行时读取点：95 的会话粒子与
+     *  80-particles 的 getDark 缺省回退共用；doc 缺省全局 document，测试桩可传自定义 doc）。
+     *  粒子帧本身已经受 30fps 节流，单次属性读取比维护全局 MutationObserver 更容易
+     *  正确处理 body 替换、卸载和热重载。 */
+    function readBodyDark(doc) {
       try {
-        return typeof document !== "undefined" && document.body
-          ? document.body.getAttribute("data-ds-dark-theme") !== null
-          : false;
+        var body = doc && doc.body ? doc.body : (typeof document !== "undefined" ? document.body : null);
+        return body ? body.getAttribute(HOST_DARK_ATTR) !== null : false;
       } catch (error) { return false; }
     }
-    function bodyDark() { return readBodyDark(); }
 
     /**
      * 会话主组件：不可见锚点 + 菜单滑杆（portal 进官方行）+ 模型选框/HS 视效调度。
@@ -166,6 +166,9 @@
       // 生效视觉（纯配置插件）：恒为用户主题的扁平投影（无模型判定）。
       // 结构开关（sliderOn/seatThink/…）也在投影里——组件统一只读 vc。
       var vc = effectiveVisual(settings);
+      // 「菜单滑杆行该不该活」的单一谓词：menuActiveRef（桥的 active 门）、气泡时长
+      // 层的启停、menuUi 渲染门三处共用（此前同条件手抄三份）。
+      var menuSliderActive = vc.sliderOn === true && levelCount > 1;
 
       var effectiveId = effectiveEffortId(state);
       var committedIndex = indexOfLevel(levels, effectiveId);
@@ -194,7 +197,7 @@
       levelsRef.current = levels;
       // 单档模型没有可调范围（ZCode：只出标题不出滑杆）；busy 不算「不可用」——
       // 提交中拆容器再挂回来会闪一下，禁用交互交给滑杆自己的 aria-disabled。
-      menuActiveRef.current = levelCount > 1 && vc.sliderOn === true;
+      menuActiveRef.current = menuSliderActive;
 
       /* 桥：找到官方菜单那一行，把滑杆容器挂进去 */
       React.useEffect(function () {
@@ -211,6 +214,12 @@
         if (bridge === null) return undefined;
         bridgeRef.current = bridge;
         bridge.start();
+        // 桥生命周期统一重放：换会话重建后桥内 lastSeatData/lastComposerAmbience 归零，
+        // 创建期从渲染期存好的 ref 补发当期数据——「桥诞生 = 自动重放」成为桥生命周期
+        // 的内建行为，各下发 effect 的 deps 只跟数据本身，不再手工补 sessionId/isPrimary
+        // 生命周期补偿键（升主开门场景由桥 scan 的 composer 变化重放覆盖）。
+        bridge.setSeatThink(seatModelRef.current);
+        bridge.setComposerAmbience(ambienceDataRef.current);
         return function () {
           bridgeRef.current = null;
           bridge.dispose();
@@ -294,29 +303,27 @@
       seatNamesRef.current = seatNames;
 
       var menuSliderRef = React.useRef(null);
-      useBubbleDistanceDuration(menuSliderRef, host !== null && vc.sliderOn === true && levelCount > 1);
+      useBubbleDistanceDuration(menuSliderRef, host !== null && menuSliderActive);
       /* 模型选框 Think 样式（能量竖条 + 文字换色/HS 描边）：
          桥负责建/更新（官方重渲染换节点时由 scan 重建）。
          color = 竖条背景（MAX 是渐变串，只能进 background）；
          textColor = 滑杆渐变采样实色，给档位名文字（HS/非 HS 都生效）；
-         labelOverride = 拖动草稿的档位名预览（桥统一应用/还原，与竖条同一数据通道）。 */
+         labelOverride = 拖动草稿的档位名预览（桥统一应用/还原，与竖条同一数据通道）。
+         开关→字段的映射收在 seatVisualModel（与详情页预览同一份），会话侧只补
+         档位数判定与拖动草稿通道。数据渲染期算好存 ref：下发 effect 只跟数据本身，
+         桥生命周期（换会话重建/升主开门）由桥 effect 创建期的补发统一覆盖。 */
+      var seatModel = seatVisualModel(vc, display);
+      seatModel.visible = seatModel.visible && levelCount > 0;
+      seatModel.labelOverride = draftLevel ? draftLevel.name : "";
+      var seatModelRef = React.useRef(seatModel);
+      seatModelRef.current = seatModel;
       React.useEffect(function () {
-        // 能量竖条（seatThink）/档位名文字换色（seatTextColor）/选框描边（seatBorderOn → glow）
-        // 三者互相独立：能量竖条 / 文字换色 / 描边+辉光（辉光色由选框描边色派生，开关独立）。
-        // 开关→字段的映射收在 seatVisualModel（与详情页预览同一份），会话侧只补
-        // 档位数判定与拖动草稿通道。
-        var seatModel = seatVisualModel(vc, display);
-        seatModel.visible = seatModel.visible && levelCount > 0;
-        seatModel.labelOverride = draftLevel ? draftLevel.name : "";
         if (bridgeRef.current === null) return;
-        bridgeRef.current.setSeatThink(seatModel);
-        // sessionId/isPrimary 在 deps 里：换会话 = 桥被重建（lastSeatData 清零）；
-        // 升为主实例 = 锚点门刚开。两者发生时即使派生值相同也必须重新下发，
-        // 否则新会话竖条/文字换色全丢。
+        bridgeRef.current.setSeatThink(seatModelRef.current);
       // presentation（含拖动草稿）整体跟：显示意图变了就重下发；无关重渲染不抖。
       // 下发数据由整份配置拼成（effort 采样色/色彩空间/渐变阈值都在里面）——按 vc 整体跟，
       // 否则改颜色区间/色彩空间这类不在 deps 里的键，保存后席位竖条/文字颜色不刷新。
-      }, [vc, levelCount, presentation, host, sessionId, isPrimary]);
+      }, [vc, levelCount, presentation]);
 
       // CSS 变量覆盖层跟配置走（原地 textContent）
       React.useEffect(function () {
@@ -327,16 +334,20 @@
          （1040ms 过渡；摘掉即还原；桥的 setComposerAmbience 一次下发，deps 变化即重新下发）。
          卸载时的还原由 bridge.dispose 统一承担（清册遍历 composerFlagHosts 摘全部标记），
          组件层不重复兜底——桥 effect 的 cleanup 先把 bridgeRef 置 null，任何「卸载再下发」
-         的兜底 effect 都必然拿不到桥。 */
+         的兜底 effect 都必然拿不到桥。非主实例不手工 AND：桥的锚点门让 composerOf() 恒
+         null、setComposerFlag 自然 no-op——主实例判定只收敛在锚点门单一机制。 */
+      var ambienceData = {
+        backdrop: vc.composerBorderOn === true,
+        glow: vc.composerGlowOn === true,
+      };
+      var ambienceDataRef = React.useRef(ambienceData);
+      ambienceDataRef.current = ambienceData;
       React.useEffect(function () {
         if (bridgeRef.current === null) return;
-        bridgeRef.current.setComposerAmbience({
-          backdrop: vc.composerBorderOn === true && isPrimary === true,
-          glow: vc.composerGlowOn === true && isPrimary === true,
-        });
-        // sessionId/isPrimary 在 deps 里：换会话 = 桥被重建、升为主实例 = 锚点门刚开，
-        // 两者发生时即使开关值相同也必须重新下发，否则新会话氛围全丢。
-      }, [vc.composerBorderOn, vc.composerGlowOn, sessionId, isPrimary]);
+        bridgeRef.current.setComposerAmbience(ambienceDataRef.current);
+        // 换会话/升主的重下发不经这里：桥 effect 创建期补发 + 桥 scan 的 composer
+        // 变化重放（70-bridge 的 lastComposerAmbience）共同覆盖。
+      }, [vc.composerBorderOn, vc.composerGlowOn]);
 
 
       /* 漂浮粒子：HS 开着就常驻（ZCode stable 相位），关掉即淡出拆除。
@@ -350,7 +361,7 @@
         function () { return composerHost; },
         particlePalette,
         sessionId,
-        bodyDark,
+        readBodyDark,
         composerHost,
       );
 
@@ -447,7 +458,7 @@
       }
 
       var menuUi = null;
-      if (host !== null && host.container && vc.sliderOn === true && levelCount > 1) {
+      if (host !== null && host.container && menuSliderActive) {
         var handlePointerDown = function (event) {
           event.stopPropagation();
           // preventDefault：拦掉官方菜单行对 pointerdown 的默认处理，否则原生拖拽起不来

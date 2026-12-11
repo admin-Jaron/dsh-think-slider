@@ -23,13 +23,13 @@ section("包形状");
 {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   check("package.json: name = dsh-think-slider", pkg.name === "dsh-think-slider");
-  check("package.json: version 0.2.2", pkg.version === "0.2.2");
+  check("package.json: version 0.2.3", pkg.version === "0.2.3");
   check("package.json: 声明了 dsh.bundle.patch", pkg.dsh?.bundle?.patch === "./cordis.patch.yml");
   check("package.json: 声明了 web 客户端", pkg.dsh?.client?.platform === "web");
   check("package.json: inject 声明 locale 服务（官方 i18n 规范）",
     Array.isArray(pkg.dsh?.client?.inject) && pkg.dsh.client.inject.includes("@deepseek-ai/dsh-client-locale"));
   check("package.json: exports 含 ./client", typeof pkg.exports?.["./client"] === "string");
-  for (const rel of ["lib/index.js", "lib/client.js", "cordis.patch.yml", "locale/zh.json", "locale/en.json", "icon.svg", "LICENSE", "README.md"]) {
+  for (const rel of ["lib/index.js", "lib/client.js", "cordis.patch.yml", "locale/zh.json", "locale/en.json", "icon.svg", "LICENSE", "README.md", "README.en.md"]) {
     check(`文件存在: ${rel}`, existsSync(join(ROOT, rel)));
   }
   const patch = readFileSync(join(ROOT, "cordis.patch.yml"), "utf8");
@@ -149,6 +149,7 @@ const DICT_SRC = BUNDLE.slice(BUNDLE.indexOf("var PACKAGE_ID = "), BUNDLE.indexO
 const SCHEMA_SRC_RE = /var SETTINGS_SCHEMA = \[[\s\S]*?\n    \];/;
 
 const constantNames = [
+  "PACKAGE_ID", "HOST_DARK_ATTR",
   "NO_THOUGHT_LEVEL_VALUES", "EFFORT_BUBBLES",
   "PARTICLE_COUNT", "PARTICLE_SPRITE_SIZE", "PARTICLE_RADIUS",
   "HIGHLIGHT_PARTICLE_RADIUS", "HIGHLIGHT_PARTICLE_BLUR",
@@ -245,8 +246,12 @@ check("速度倍率范围 0.2–4×、步进 0.1×", C.BUBBLE_SPEED_MIN === 0.2 
     Math.abs(lib.bubblesFor({ speed: 0.01 })[3].duration - 18) < 1e-12 &&
     Math.abs(lib.bubblesFor({ speed: 99 })[3].duration - 0.9) < 1e-12 &&
     JSON.stringify(lib.bubblesFor()) === JSON.stringify(normal));
-  check("阈值门：气泡出现时机由 bubbleThreshold 控制（顶格渐变阈值语义同款）",
-    BUNDLE.includes("vc.sliderBubbles && fraction * 100 >= sliderBubbleThreshold") &&
+  check("阈值门：比较尺收口 50-algorithms（sliderGradientOn/sliderBubblesOn），席位竖条与滑杆填充同一把尺",
+    BUNDLE.includes("vc.sliderBubbles && sliderBubblesOn(vc, display)") &&
+    BUNDLE.includes('"data-max": sliderGradientOn(vc, display) ? "true" : undefined') &&
+    BUNDLE.includes("meterBackgroundFor(vc, sliderGradientOn(vc, display), display.fraction)") &&
+    BUNDLE.includes("function sliderGradientOn(vc, display) {") &&
+    BUNDLE.includes("function sliderBubblesOn(vc, display) {") &&
     BUNDLE.includes("bubblesFor({ speed: vc.sliderBubbleSpeed, count: vc.sliderBubbleCount })"));
   check("气泡播放时长按实际动画层距离缩放：速度倍率与预览/会话共用",
     BUNDLE.includes("useBubbleDistanceDuration") &&
@@ -326,7 +331,9 @@ section("设置 schema（主题模型 v3）");
   // normalizeTheme 引用 50-algorithms 的 clampNumber/气泡钳制与域常量（跨模块共享一把尺）——注入声明
   const bubbleConsts = ["BUBBLE_COUNT_MIN", "BUBBLE_COUNT_MAX", "BUBBLE_SPEED_MIN", "BUBBLE_SPEED_MAX", "BUBBLE_SPEED_STEP"]
     .map((n) => `var ${n} = ${JSON.stringify(C[n])};`).join("\n");
+  // SETTINGS_KEY/SETTINGS_EVENT 从包名派生（30-settings 复用 00-prologue 的单一包名来源）
   const env = Function(`"use strict";
+var PACKAGE_ID = ${JSON.stringify(C.PACKAGE_ID)};
 ${extractFunction(BUNDLE, "isValidHex")}
 ${extractFunction(BUNDLE, "clampNumber")}
 ${extractFunction(BUNDLE, "clampBubbleCount")}
@@ -418,7 +425,7 @@ section("CSS");
   // ——eval 前注入声明（派生串常量从求值后的 C 取值，天然带上了 AMBIENCE_MS）
   const cssConstNames = [
     "STOP_INSET_PX", "THUMB_W_PX", "PARTICLE_FADE_MS", "AMBIENCE_MS", "AMBIENCE_EASE", "AMBIENCE_BEZIER",
-    "FG_TINT_LIGHT_PCT", "FG_TINT_DARK_PCT",
+    "FG_TINT_LIGHT_PCT", "FG_TINT_DARK_PCT", "HOST_DARK_ATTR",
     "SEAT_HOSTS", "AMBIENCE_HOSTS", "PREVIEW_STAGE_SCOPE", "PREVIEW_DARK_SCOPE",
   ];
   const cssConsts = cssConstNames.map((n) => `var ${n} = ${JSON.stringify(C[n])};`).join("\n");
@@ -480,11 +487,11 @@ section("CSS");
   check("能量竖条 = 镜像滑杆填充（MAX 整条渐变 / 非 MAX 采样纯色；经内联背景下发；height/background 同 display/color 一样先比较再写）",
     css.includes(".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success)") &&
     !css.includes(".dts-seat__meterFill[data-max") &&
-    BUNDLE.includes("background: meterBackgroundFor(vc, display.sliderPct >= vc.sliderGradientThreshold, display.fraction)") &&
+    BUNDLE.includes("background: meterBackgroundFor(vc, sliderGradientOn(vc, display), display.fraction)") &&
     BUNDLE.includes('setStyleIfChanged(fill.style, "background", typeof data.color === "string" ? data.color : "");') &&
     BUNDLE.includes('setStyleIfChanged(fill.style, "height", clampNumber(data.pct, 0, 100) + "%");'));
   check("胶囊填充色同步颜色区间（用户设计）：非(MAX+渐变) = 采样纯色，思考档线性尺（与文字同源）",
-    BUNDLE.includes("background: filled ? mixRgb(colorT, effortPair.from, effortPair.to) : undefined") &&
+    BUNDLE.includes("background: filled ? mixRgb(colorT, vc.effortFrom, vc.effortTo) : undefined") &&
     BUNDLE.includes("var colorT = display.fraction;") &&
     css.includes("transition:width 120ms ease-out,background-color 200ms ease-out") &&
     (css.match(/background-color 200ms ease-out/g) ?? []).length >= 2);   // 滑杆 fill + 竖条 fill
@@ -492,10 +499,14 @@ section("CSS");
     BUNDLE.includes("textColor: vc.seatTextMode === \"solid\" ? vc.seatTextFixedColor : mixRgb(display.fraction, vc.effortFrom, vc.effortTo)") &&
     BUNDLE.includes('setStyleIfChanged(seatMeter.textEl.style, "color", typeof data.textColor === "string" ? data.textColor : "");') &&
     !BUNDLE.includes("tStyle.color = data.color"));
-  check("会话切换（DSH 原地换 sessionId 不重挂组件）：目录按 sid 重建、三条视效与兜底档位都跟 sid/主实例走",
+  check("会话切换（DSH 原地换 sessionId 不重挂组件）：目录按 sid 重建、三条视效由桥创建期补发统一重放",
     BUNDLE.includes("return ctx && sessionId !== null ? createDirectoryAccess(ctx, sessionId, timers) : null;") &&
-    BUNDLE.includes("}, [vc, levelCount, presentation, host, sessionId, isPrimary]);") &&
-    BUNDLE.includes("[vc.composerBorderOn, vc.composerGlowOn, sessionId, isPrimary]") &&
+    BUNDLE.includes("}, [vc, levelCount, presentation]);") &&
+    BUNDLE.includes("[vc.composerBorderOn, vc.composerGlowOn]") &&
+    // 桥 effect 创建期从渲染期存好的 ref 补发当期数据（换会话桥重建后 lastSeatData/
+    // lastComposerAmbience 归零，由这里覆盖——deps 不再手工补 sessionId/isPrimary 生命周期键）
+    BUNDLE.includes("bridge.setSeatThink(seatModelRef.current);") &&
+    BUNDLE.includes("bridge.setComposerAmbience(ambienceDataRef.current);") &&
     BUNDLE.includes("[enabled, scopeKey, paletteKey, hostKey]") &&
     BUNDLE.includes("[levelCount, vc.sliderOn, isPrimary]") &&
     BUNDLE.includes("if (lastSidRef.current !== sessionId) {"));

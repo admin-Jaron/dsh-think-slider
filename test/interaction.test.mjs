@@ -260,6 +260,32 @@ section('设置保存后同步已打开的会话');
   s.close();
 }
 
+section('桥重放与主实例切换');
+{
+  const first = setup();
+  const composer = makeEl('div'); composer.setAttribute('data-composer-card', '1');
+  const anchor = makeEl('span'); anchor.parentNode = composer;
+  const seat = makeEl('button');
+  const value = makeSpan('High'); value.closest = () => seat;
+  seat.appendChild(makeSpan('Model')); seat.appendChild(value);
+  seat.querySelectorAll = selector => selector === 'span' ? seat.children.filter(node => node.tagName === 'SPAN') : [];
+  composer.querySelectorAll = selector => selector.includes('aria-haspopup') ? [seat] : [];
+  const levels = [{ id: 'off', name: 'Off' }, { id: 'low', name: 'Low' }, { id: 'high', name: 'High' }, { id: 'max', name: 'Max' }];
+  const snapshot = makeSnapshot({ provider: 'p', model: 'm', effort: 'high', levels });
+  const directory = { store: { getSnapshot: () => snapshot, subscribe: () => () => {} }, load: () => Promise.resolve() };
+  const ctx = { modelDirectories: { directoryFor: () => directory } };
+  let second;
+  TestRenderer.act(() => { second = TestRenderer.create(React.createElement(first.lib.HighSpeedPanel, { sessionId: 's2', __ctx: ctx }), {
+    createNodeMock: node => node.props['data-dts-part'] === 'anchor' ? anchor : null,
+  }); });
+  check('非主实例不会修改输入框样式', composer.getAttribute('data-dts-glow') === null);
+  TestRenderer.act(() => first.renderer.unmount());
+  check('主实例卸载后幸存实例重新应用输入框辉光', composer.getAttribute('data-dts-glow') === '1');
+  check('主实例卸载后幸存实例重新应用选框颜色和描边', value.style.color !== '' && seat.getAttribute('data-dts-seat') === '1');
+  TestRenderer.act(() => second.unmount());
+  delete globalThis.document; delete globalThis.window;
+}
+
 section('输入框重建与粒子迁移');
 {
   const s = setup({ particles: true });
@@ -291,6 +317,43 @@ for (const [label, levels, id, threshold, expected] of [
   const s = setup({ levels, initial: id, settings: { theme: { maxGradient: { threshold } } } });
   check(label + '：滑杆和竖条同时判断渐变位置', (s.fill().props['data-max'] === 'true') === expected &&
     s.seatFill().style.background.startsWith('linear-gradient') === expected);
+  s.close();
+}
+
+section('拖动和悬停时布局变化');
+{
+  const s = setup(); let width = 300, left = 0;
+  s.target.getBoundingClientRect = () => ({ left, width });
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
+  width = 200; left = 20;
+  TestRenderer.act(() => s.range().props.onPointerMove(s.event(206)));
+  check('轨道移动且变窄后拖动预览使用最新位置', s.range().props['aria-valuetext'] === 'Max' && s.seatValue.textContent === 'Max');
+  TestRenderer.act(() => s.range().props.onPointerUp(s.event(206)));
+  check('轨道变化后松手提交实际落点', s.calls.length === 1 && s.calls[0].reasoningEffort === 'max');
+  s.close();
+}
+{
+  const s = setup(); let width = 300;
+  s.target.getBoundingClientRect = () => ({ left: 0, width });
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
+  width = 200;
+  TestRenderer.act(() => s.range().props.onPointerUp(s.event(186)));
+  check('松手前未收到移动事件时仍按最新轨道提交', s.calls.length === 1 && s.calls[0].reasoningEffort === 'max');
+  s.close();
+}
+{
+  const s = setup(); let left = 0;
+  s.target.getBoundingClientRect = () => ({ left, width: 300 });
+  const hover = x => s.range().props.onPointerMove({ ...s.event(x), pointerType: 'mouse' });
+  const hovered = () => s.renderer.root.findAllByProps({ 'data-dts-part': 'stop' }).findIndex(n => n.props['data-hovered'] === 'true');
+  TestRenderer.act(() => hover(14));
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
+  TestRenderer.act(() => s.range().props.onPointerCancel(s.event(14)));
+  TestRenderer.act(() => hover(14));
+  check('取消拖动后相同坐标仍能恢复圆点悬停', hovered() === 0);
+  left = 100;
+  TestRenderer.act(() => hover(14));
+  check('轨道位置变化后相同坐标重新计算悬停', hovered() === -1);
   s.close();
 }
 

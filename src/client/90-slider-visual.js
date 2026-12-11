@@ -24,15 +24,9 @@
       var filled = display.filled === true;
       var colorT = display.fraction;
       var vc = options.vc;
-      // 两个调用方（会话/预览）都传 effectiveVisual 投影，阈值恒为 normalizeTheme 钳过的数
-      var gradientThreshold = vc.sliderGradientThreshold;
-      var sliderBubbleThreshold = vc.sliderBubbleThreshold;
-      var effortPair = { from: vc.effortFrom, to: vc.effortTo };
-      // 填充颜色与档位名文字同一把尺：思考档线性（off 不参与，无填充无颜色）。
-      // 之前用全档位 fraction（把 off 算进去）导致胶囊与文字在中间档错位。
 
       var bubbles = null;
-      if (filled && options.disabled !== true && vc.sliderBubbles && fraction * 100 >= sliderBubbleThreshold) {
+      if (filled && options.disabled !== true && vc.sliderBubbles && sliderBubblesOn(vc, display)) {
         var bubbleKey = vc.sliderBubbleSpeed + "\u0000" + vc.sliderBubbleCount;
         if (bubbleTreeCache.key !== bubbleKey) {
           var specs = bubblesFor({ speed: vc.sliderBubbleSpeed, count: vc.sliderBubbleCount });
@@ -91,13 +85,14 @@
             {
               className: "dts-slider__fill",
               "data-dts-part": "fill",
-              "data-max": filled && fraction * 100 >= gradientThreshold ? "true" : undefined,
+              "data-max": sliderGradientOn(vc, display) ? "true" : undefined,
               style: {
                 width: filled ? fillWidthCss(fraction) : "0px",
                 // 胶囊颜色同步渐变区间（用户设计）：非(MAX+渐变)时填充 =
                 // 渐变区间在当前滑杆位置的采样纯色，随档位/拖动实时变；
                 // (MAX+渐变) 时 ::before 渐变层照旧盖在上面（200ms 淡入）。
-                background: filled ? mixRgb(colorT, effortPair.from, effortPair.to) : undefined,
+                // 填充颜色与档位名文字同一把尺：思考档线性（off 不参与，无填充无颜色）。
+                background: filled ? mixRgb(colorT, vc.effortFrom, vc.effortTo) : undefined,
               },
             },
             bubbles,

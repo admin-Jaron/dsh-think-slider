@@ -6,14 +6,19 @@
      *  注：官方选框列表还会在 efforts[] 前插 provider-default 兜底行（文案 "Default"，
      *  模型没给 defaultEffort 时的「用模型默认推理」项，非自建档）——示例里不放它。 */
     var PREVIEW_LEVEL_NAMES = ["Low", "Medium", "High", "Max", "Ultra", "Extreme"];
-    /** 预览档位数的可配域：makePreviewLevels 的钳制（被测试钉住）与设置卡拖动条边界同一把尺。 */
+    /** 预览档位数的可配域：clampPreviewCount 的钳制（被测试钉住）与设置卡拖动条边界同一把尺。 */
     var PREVIEW_LEVELS_MIN = 1;
     var PREVIEW_LEVELS_MAX = 6;
-    function makePreviewLevels(count) {
-      var numeric = Number(count);
-      var total = Number.isFinite(numeric)
+    /** 档位数归一（Number → isFinite → 取整 → 钳域）：makePreviewLevels 的构造与
+     *  setShape 的拖动条写入共用——域或归一规则只此一处，两处不漂移。 */
+    function clampPreviewCount(value) {
+      var numeric = Number(value);
+      return Number.isFinite(numeric)
         ? clampNumber(Math.round(numeric), PREVIEW_LEVELS_MIN, PREVIEW_LEVELS_MAX)
         : PREVIEW_LEVELS_MIN;
+    }
+    function makePreviewLevels(count) {
+      var total = clampPreviewCount(count);
       var out = [{ id: "off", name: "Off" }];
       for (var i = 0; i < total; i += 1) out.push({ id: "lvl" + (i + 1), name: PREVIEW_LEVEL_NAMES[i] });
       return out;
@@ -38,7 +43,7 @@
           if (rule.selectorText.indexOf("body") < 0) continue;
           var selectors = rule.selectorText.split(",").map(function (s) { return s.trim(); });
           var isLight = selectors.indexOf("body") >= 0;
-          var isDark = selectors.indexOf("body[data-ds-dark-theme]") >= 0 || selectors.indexOf('body[data-ds-dark-theme=""]') >= 0;
+          var isDark = selectors.indexOf("body[" + HOST_DARK_ATTR + "]") >= 0 || selectors.indexOf('body[' + HOST_DARK_ATTR + '=""]') >= 0;
           if (!isLight && !isDark) continue;
           for (var j = 0; j < rule.style.length; j += 1) {
             var name = rule.style[j];
@@ -103,10 +108,7 @@
       var countState = React.useState(5);
       var count = countState[0];
       var setShape = function (n) {
-        var numeric = Number(n);
-        var next = Number.isFinite(numeric)
-          ? clampNumber(Math.round(numeric), PREVIEW_LEVELS_MIN, PREVIEW_LEVELS_MAX)
-          : PREVIEW_LEVELS_MIN;
+        var next = clampPreviewCount(n);
         countState[1](next);
         indexState[1](next);   // 顶格：气泡（MAX 限定）与阈值渐变一眼可见
       };
@@ -221,8 +223,7 @@
               // 受控 range 无 preventDefault：拖动/键盘的值变化都由 onChange 提交
               onChange: function (event) { setIndex(Number(event.currentTarget.value)); },
               onPointerMove: function (event) {
-                // 悬停判定与真实菜单滑杆同一套几何（50-algorithms）；同值不 setState
-                // （悬停空白区时 pointermove 高频触发，别白跑整次渲染）
+                // 几何或档位数可能变化，同坐标也要重新判定；命中不变时不重渲染。
                 var next = hoveredStopIndex(event.currentTarget.getBoundingClientRect(), event.clientX, event.pointerType, levelCount);
                 if (next !== hovered) setHovered(next);
               },
@@ -266,20 +267,14 @@
             ),
           ),
         ),
-        React.createElement(
-          "div",
-          { className: "dts-card__rowCol", "data-dts-part": "preview-count" },
-          React.createElement(
-            "div",
-            { className: "dts-card__rowHead" },
-            React.createElement("span", null, t("档位数")),
-            React.createElement("span", { className: "dts-card__val" }, String(count)),
-          ),
+        themeSliderRow(
+          t("档位数"), String(count),
           React.createElement("input", {
             type: "range", className: "dts-card__range", min: PREVIEW_LEVELS_MIN, max: PREVIEW_LEVELS_MAX, step: 1, value: count,
             "aria-label": t("档位数"),
             onChange: function (event) { setShape(Number(event.currentTarget.value)); },
           }),
+          "preview-count", { "data-dts-part": "preview-count" },
         ),
       );
     }
@@ -300,11 +295,12 @@
       },
       React.createElement("span", null, label), control);
     }
-    /** 数值行：标签 + 实时值同行（拖动即变），整行原生拖动条在下。 */
-    function themeSliderRow(labelText, valueText, input, key) {
-      return React.createElement("div", {
+    /** 数值行：标签 + 实时值同行（拖动即变），整行原生拖动条在下。attrs 透传外层
+     *  div（预览档位数行的 data-dts-part 标记由此携带）。 */
+    function themeSliderRow(labelText, valueText, input, key, attrs) {
+      return React.createElement("div", Object.assign({
         className: "dts-card__rowCol", key: key,
-      },
+      }, attrs),
       React.createElement(
         "div",
         { className: "dts-card__rowHead" },
@@ -313,20 +309,27 @@
       ),
       input);
     }
-    /** 保留输入中间态；只把合法颜色写入草稿。失焦时支持三位简写并还原无效输入。 */
+    /** 保留输入中间态；只把合法颜色写入草稿。失焦时支持三位简写并还原无效输入。
+     *  完整 hex 规则复用 50-algorithms 的 isValidHex（6 位串在库内只此一份）；
+     *  hexDraftOk 是输入框中间态的宽容判定（# 可省、允许三位简写）。 */
     function ColorInput(props) {
       var textState = React.useState(props.value);
       var text = textState[0];
       var setText = textState[1];
       React.useEffect(function () { setText(props.value); }, [props.value]);
+      var HEX3_RE = /^[0-9a-fA-F]{3}$/;
+      function stripped(raw) { return raw.trim().replace(/^#/, ""); }
       function fullHex(raw) {
-        var hex = raw.trim().replace(/^#/, "");
-        if (!/^[0-9a-fA-F]{6}$/.test(hex)) return null;
-        return "#" + hex.toLowerCase();
+        var hex = stripped(raw);
+        return isValidHex("#" + hex) ? "#" + hex.toLowerCase() : null;
+      }
+      function hexDraftOk(raw) {
+        var hex = stripped(raw);
+        return HEX3_RE.test(hex) || isValidHex("#" + hex);
       }
       function finish() {
-        var hex = text.trim().replace(/^#/, "");
-        if (/^[0-9a-fA-F]{3}$/.test(hex)) hex = hex.replace(/./g, function (ch) { return ch + ch; });
+        var hex = stripped(text);
+        if (HEX3_RE.test(hex)) hex = hex.replace(/./g, function (ch) { return ch + ch; });
         var next = fullHex(hex);
         setText(next || props.value);
         if (next && next !== props.value) props.onChange(next);
@@ -337,7 +340,7 @@
       });
       return React.createElement(UI.Input, {
         type: "text", className: "dts-card__color", icon: swatch, value: text,
-        "aria-label": props.label + " HEX", "aria-invalid": text !== "" && !/^#?[0-9a-fA-F]{3}$|^#?[0-9a-fA-F]{6}$/.test(text.trim()) || undefined,
+        "aria-label": props.label + " HEX", "aria-invalid": text !== "" && !hexDraftOk(text) || undefined,
         spellCheck: false, autoComplete: "off", placeholder: "#RRGGBB",
         onChange: function (event) {
           var raw = event.currentTarget.value;
@@ -407,6 +410,14 @@
           var suffix = f.field === "from" ? t("起始色") : f.field === "to" ? t("结束色") : f.field;
           return themeColorInput(th[section][f.field], accessible + " " + suffix, function (v) { patchField(section, f.field, v); }, f.key);
         })), key, "div");
+      };
+      /** 亮/暗双色网格（席位/输入框描边辉光、悬浮粒子配色共用）：section 的亮暗两字段
+       *  各一行，aria 名 = 前缀 + 模式词。keys = [网格 key, 亮行 key, 暗行 key]。 */
+      var lightDarkColorGrid = function (section, fields, keys, ariaPrefix) {
+        return React.createElement("div", { className: "dts-card__colorGrid", key: keys[0] }, [
+          themeColorRow(section, fields[0], "浅色模式", keys[1], ariaPrefix + " " + t("浅色模式")),
+          themeColorRow(section, fields[1], "深色模式", keys[2], ariaPrefix + " " + t("深色模式")),
+        ]);
       };
       /** 数值行（标签 + fmt 实时值同行，整行原生拖动条在下；min/max/step 与 patch 都走 section.field；
        *  ariaText = 无障碍名，缺省用行标签）。 */
@@ -555,10 +566,10 @@
         makeThemeSwitch("theme.seat.glowOn", "seat", "glowOn", "辉光"),
       ])];
       if (th.seat.borderOn !== false || th.seat.glowOn === true) {
-        seatBorderRows.push(React.createElement("div", { className: "dts-card__colorGrid", key: "seat-border-colors" }, [
-          themeColorRow("seat", "borderLight", "浅色模式", "seat-border-light", t("模型选框") + " " + t("描边") + " / " + t("辉光") + " " + t("浅色模式")),
-          themeColorRow("seat", "borderDark", "深色模式", "seat-border-dark", t("模型选框") + " " + t("描边") + " / " + t("辉光") + " " + t("深色模式")),
-        ]));
+        seatBorderRows.push(lightDarkColorGrid("seat",
+          ["borderLight", "borderDark"],
+          ["seat-border-colors", "seat-border-light", "seat-border-dark"],
+          t("模型选框") + " " + t("描边") + " / " + t("辉光")));
       }
       seatRows.push(settingsGroup("seat-border-group", seatBorderRows));
 
@@ -569,18 +580,18 @@
         makeThemeSwitch("theme.composer.glowOn", "composer", "glowOn", "辉光"),
       ])];
       if (th.composer.borderOn !== false || th.composer.glowOn === true) {
-        composerBorderRows.push(React.createElement("div", { className: "dts-card__colorGrid", key: "composer-border-colors" }, [
-          themeColorRow("composer", "borderLight", "浅色模式", "border-light", t("输入框") + " " + t("描边") + " / " + t("辉光") + " " + t("浅色模式")),
-          themeColorRow("composer", "borderDark", "深色模式", "border-dark", t("输入框") + " " + t("描边") + " / " + t("辉光") + " " + t("深色模式")),
-        ]));
+        composerBorderRows.push(lightDarkColorGrid("composer",
+          ["borderLight", "borderDark"],
+          ["composer-border-colors", "border-light", "border-dark"],
+          t("输入框") + " " + t("描边") + " / " + t("辉光")));
       }
       composerRows.push(settingsGroup("composer-border-group", composerBorderRows));
       var particleRows = [makeThemeSwitch("theme.composer.particlesOn", "composer", "particlesOn", "悬浮粒子")];
       if (th.composer.particlesOn !== false) {
-        particleRows.push(React.createElement("div", { className: "dts-card__colorGrid", key: "particle-colors" }, [
-          themeColorRow("composer", "particlesLight", "浅色模式", "particle-light", t("输入框") + " " + t("悬浮粒子") + " " + t("浅色模式")),
-          themeColorRow("composer", "particlesDark", "深色模式", "particle-dark", t("输入框") + " " + t("悬浮粒子") + " " + t("深色模式")),
-        ]));
+        particleRows.push(lightDarkColorGrid("composer",
+          ["particlesLight", "particlesDark"],
+          ["particle-colors", "particle-light", "particle-dark"],
+          t("输入框") + " " + t("悬浮粒子")));
       }
       composerRows.push(settingsGroup("particle-group", particleRows));
 

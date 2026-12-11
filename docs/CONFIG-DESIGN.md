@@ -94,7 +94,7 @@ HS 等价性验证：模型名含 highspeed/flashx → 规则命中 → highspee
    `--dts-success / --dts-blue / --dts-max-grad / --dts-seat-border / --dts-composer-border`
    写入**变量覆盖层 `<style id="dts-theme-vars">`**（**原地更新 textContent**——HMR 教训）；暗色分支用 `body[data-ds-dark-theme]` 同层选择器（预览舞台则按 `data-dts-appearance` 局部选择，见 20-styles）。四层辉光不设变量——在使用元素上以 color-mix 从描边色按 1/4/15/26% 现场派生（fourLayerGlow）。
 2. JS 消费方改读主题：`seatThinkColors` 色对、`gradientCss` 渐变串（含插值空间 oklch/oklab/sRGB）、`particlePaletteFrom`、气泡 count/speed——签名不变，来源换主题。
-3. 阈值：`data-max` 判定 = `fraction * 100 >= sliderGradientThreshold`（竖条 = meterPct 对 sliderGradientThreshold）。
+3. 阈值：`data-max` 判定与竖条渐变开关都走 50-algorithms 的 `sliderGradientOn(vc, display)` = 全档线性滑杆位置 `sliderPct >= sliderGradientThreshold`（同一把比较尺，单一归属；气泡出现位置另走 `sliderBubblesOn`，位置尺同、阈值字段不同）。
 4. 广播：writeSettings → SETTINGS_EVENT → useSettings（useSyncExternalStore）→ 全组件即时刷新（链路已有）。
 
 ## 5. 详情页预览改动
