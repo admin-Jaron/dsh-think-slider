@@ -76,7 +76,7 @@ section("包形状");
     ["ja", "es", "fr", "de", "ru", "pt"]
       .every((c) => BUNDLE.includes(`identityDict(DICT_${c.toUpperCase()}, "${c}")`)));
   check("bundle: 中文即源键（en 词典有翻译、zh 恒等映射构造器在场）",
-    BUNDLE.includes('"菜单滑杆": "Menu slider"') &&
+    BUNDLE.includes('"思考档位": "Think level"') &&
     BUNDLE.includes('"恢复默认": "Reset to defaults"') &&
     BUNDLE.includes("function identityDict"));
   check("快捷设置面板已移除（右键/长按不再劫持，配置统一走详情页卡片）",
@@ -379,6 +379,14 @@ return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, vi
     env.normalizeSettings({ theme: { meter: { mode: "solid" } } }).theme.meter.mode === "solid" &&
     env.normalizeSettings({ theme: { meter: { mode: "custom" } } }).theme.meter.mode === "custom" &&
     env.normalizeSettings({ theme: { meter: { mode: "nope" } } }).theme.meter.mode === "follow");
+  check("旧主题默认文字跟随，固定文字色可保存并拒绝非法模式或颜色", (() => {
+    const old = env.normalizeSettings({ theme: { effort: { from: "#123456" } } });
+    const fixed = env.normalizeSettings({ theme: { text: { mode: "solid", color: "#abcdef" } } });
+    const invalid = env.normalizeSettings({ theme: { text: { mode: "custom", color: "bad" } } });
+    return old.theme.text.mode === "follow" && fixed.theme.text.mode === "solid" &&
+      env.effectiveVisual(fixed).seatTextFixedColor === "#abcdef" && invalid.theme.text.mode === "follow" &&
+      invalid.theme.text.color === "#a855f7";
+  })());
   check("无既有主题数据 → 主题跟预设选择器（选 ZCode 即 ZCode 观感起步）",
     env.normalizeSettings({ activeThemeId: "preset:zcode" }).theme.effort.from === "#22c55e");
   const s = env.normalizeSettings({ theme: { effort: { from: "#22c55e", to: "#4d93f8", space: "oklch" } } });
@@ -397,7 +405,7 @@ return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, vi
         r.v === env.SETTINGS_VERSION;
     })());
   check("分组齐：模型选框 / 菜单滑杆（纯结构开关两组）",
-    ["模型选框", "菜单滑杆"].every((g) => env.SETTINGS_SCHEMA.some((item) => item.group === g)));
+    ["模型选框", "思考档位"].every((g) => env.SETTINGS_SCHEMA.some((item) => item.group === g)));
 }
 
 /* ───────────────── 10. CSS（真求值）──────────────────────── */
@@ -481,7 +489,7 @@ section("CSS");
     css.includes("transition:width 120ms ease-out,background-color 200ms ease-out") &&
     (css.match(/background-color 200ms ease-out/g) ?? []).length >= 2);   // 滑杆 fill + 竖条 fill
   check("档位名文字换色：textColor 采样实色单独下发（独立开关 seatTextColor；渐变串绝不进 color）",
-    BUNDLE.includes("textColor: mixRgb(display.fraction, vc.effortFrom, vc.effortTo)") &&
+    BUNDLE.includes("textColor: vc.seatTextMode === \"solid\" ? vc.seatTextFixedColor : mixRgb(display.fraction, vc.effortFrom, vc.effortTo)") &&
     BUNDLE.includes('setStyleIfChanged(seatMeter.textEl.style, "color", typeof data.textColor === "string" ? data.textColor : "");') &&
     !BUNDLE.includes("tStyle.color = data.color"));
   check("会话切换（DSH 原地换 sessionId 不重挂组件）：目录按 sid 重建、三条视效与兜底档位都跟 sid/主实例走",
@@ -534,7 +542,7 @@ section("i18n 词典");
     DICTS.zh["locale.code"] === "zh-CN" && DICTS.en["locale.code"] === "en" && DICTS.ja["locale.code"] === "ja");
   check("zh 恒等映射（中文即源键，零维护）", DICTS.zh["思考档位"] === "思考档位" && DICTS.zh["档位切换失败"] === "档位切换失败");
   check("非英语种翻译生效（与源键不同）",
-    ["ja", "es", "fr", "de", "ru", "pt"].every((c) => DICTS[c]["菜单滑杆"] !== "菜单滑杆" && DICTS[c]["思考档位"] !== "思考档位"));
+    ["ja", "es", "fr", "de", "ru", "pt"].every((c) => DICTS[c]["档位滑杆"] !== "档位滑杆" && DICTS[c]["思考档位"] !== "思考档位"));
   check("词典无死键（每个键都在词典之外的源码里被引用；退役功能的翻译不残留）",
     (() => {
       const outside = BUNDLE.slice(0, BUNDLE.indexOf("var LOCALE_NS = ")) + BUNDLE.slice(BUNDLE.indexOf("function t(key, params)"));
@@ -717,7 +725,7 @@ section("共存守卫 + DOM 桥");
   {
     const w = makeWorld();
     w.bridge.start();
-    w.bridge.setSeatThink({ visible: true, pct: 50, seatBorder: true, seatGlow: true });
+    w.bridge.setSeatThink({ visible: true, pct: 50, border: true, glow: true });
     w.bridge.setComposerAmbience({ backdrop: true, glow: true });
     w.bridge.dispose();
     check("dispose 清除选框辉光与聊天框标记", !w.seat.attributes.has("data-dts-seat") &&
@@ -740,7 +748,7 @@ section("共存守卫 + DOM 桥");
   {
     const w = makeWorld();
     w.bridge.start();
-    w.bridge.setSeatThink({ visible: true, pct: 75, seatBorder: true, seatGlow: true, color: "var(--dts-blue)", textColor: "rgb(77, 147, 248)" });
+    w.bridge.setSeatThink({ visible: true, pct: 75, border: true, glow: true, color: "var(--dts-blue)", textColor: "rgb(77, 147, 248)" });
     const container = w.seat.children.find((c) => c.className === "dts-seat");
     check("Think 容器建在模型选框里、档位名之前（能量竖条；闪电图标已整体移除）",
       container !== undefined && w.seat.children.indexOf(container) === 1 &&
@@ -752,7 +760,7 @@ section("共存守卫 + DOM 桥");
     check("模型选框描边/辉光：模型按钮分别挂 data-dts-seat 与 data-dts-seat-glow",
       w.seat.attributes.get("data-dts-seat") === "1" &&
       w.seat.attributes.get("data-dts-seat-glow") === "1");
-    w.bridge.setSeatThink({ visible: true, pct: 100, seatBorder: false, seatGlow: false, color: "linear-gradient(0deg in oklch shorter hue, var(--dts-blue) 0%, var(--dts-success) 100%)", textColor: "rgb(63, 164, 197)" });
+    w.bridge.setSeatThink({ visible: true, pct: 100, border: false, glow: false, color: "linear-gradient(0deg in oklch shorter hue, var(--dts-blue) 0%, var(--dts-success) 100%)", textColor: "rgb(63, 164, 197)" });
     const meterInSeat = container.children[0];
     const fillInSession = meterInSeat && meterInSeat.children[0];
     check("会话路径：MAX 渐变串真实写到竖条 fill 内联背景（与滑杆同款）",

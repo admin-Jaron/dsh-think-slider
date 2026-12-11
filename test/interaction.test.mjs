@@ -15,6 +15,7 @@ function setup({ captureFails = false, initial = 'high', settings = null } = {})
     setInterval: () => 1, clearInterval: () => {},
     addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); },
     removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
+    dispatchEvent(event) { this.dispatch(event.type, event); return true; },
     dispatch(type, event) { for (const fn of [...(listeners.get(type) || [])]) fn(event); },
   };
   const composer = makeEl('div'); composer.setAttribute('data-composer-card', '1');
@@ -33,8 +34,9 @@ function setup({ captureFails = false, initial = 'high', settings = null } = {})
   row.appendChild(rowLabel); row.appendChild(rowValue);
   row.querySelectorAll = selector => selector === 'span' ? [rowLabel, rowValue] : [];
   const menu = makeEl('div'); menu.querySelectorAll = () => [row];
-  const doc = { body: makeEl('body'), head: makeEl('head'), documentElement: { contains: () => true },
-    getElementById: id => id === 'menu-1' ? menu : null, createElement: tag => makeEl(tag) };
+  const head = makeEl('head');
+  const doc = { body: makeEl('body'), head, documentElement: { contains: () => true },
+    getElementById: id => id === 'menu-1' ? menu : head.children.find(node => node.id === id) || null, createElement: tag => makeEl(tag) };
   const requireShim = makeRequireShim({ createPortal: children => children });
   delete globalThis.document;
   const lib = evaluateBundle(BUNDLE, win, requireShim).__internals;
@@ -63,7 +65,7 @@ function setup({ captureFails = false, initial = 'high', settings = null } = {})
   const fill = () => renderer.root.findByProps({ 'data-dts-part': 'fill' });
   const event = (clientX, pointerId = 1) => ({ currentTarget: target, clientX, pointerId, button: 0,
     stopPropagation() {}, preventDefault() {} });
-  return { renderer, range, fill, event, calls, target, win, listeners, rowValue, seatValue, seat,
+  return { lib, renderer, range, fill, event, calls, target, win, listeners, rowValue, seatValue, seat, composer, doc,
     changeModel(provider, model, effort) {
       snapshot = makeSnapshot({ provider, model, effort, levels });
       for (const listener of storeListeners) listener();
@@ -187,6 +189,67 @@ section('拖动中切换模型');
   check('同批次切 provider 和窗口松手不提交并清理监听', s.calls.length === 0 && pointerListenersCleared(s.listeners));
   s.close();
 }
+section('设置保存后同步已打开的会话');
+{
+  const s = setup();
+  let card;
+  TestRenderer.act(() => { card = TestRenderer.create(React.createElement(s.lib.PluginSettingsCard)); });
+  const toggle = key => card.root.findByProps({ 'data-dts-key': key }).findByProps({ role: 'switch' }).props.onClick();
+  const select = label => card.root.findByProps({ 'aria-label': label });
+  const input = label => card.root.findAllByType('input').find(node => node.props['aria-label'] === label);
+  const save = () => card.root.findByProps({ className: 'dts-card__save' }).props.onClick();
+  check('模型选框默认描边和辉光在会话中启用', s.seat.getAttribute('data-dts-seat') === '1' && s.seat.getAttribute('data-dts-seat-glow') === '1');
+  TestRenderer.act(() => toggle('theme.seat.borderOn'));
+  TestRenderer.act(() => toggle('theme.composer.glowOn'));
+  TestRenderer.act(() => select('档位文字配色').props.onChange({ currentTarget: { value: 'solid' } }));
+  TestRenderer.act(() => input('档位文字颜色 HEX').props.onChange({ currentTarget: { value: '#123456' } }));
+  check('未保存前会话保持原样', s.seat.getAttribute('data-dts-seat') === '1' && s.composer.getAttribute('data-dts-glow') === '1' && s.seatValue.style.color !== '#123456');
+  TestRenderer.act(save);
+  check('保存后会话独立更新选框描边与辉光', s.seat.getAttribute('data-dts-seat') === null && s.seat.getAttribute('data-dts-seat-glow') === '1');
+  check('保存后会话更新输入框辉光和档位文字固定色', s.composer.getAttribute('data-dts-glow') === null && s.seatValue.style.color === '#123456');
+  TestRenderer.act(() => toggle('theme.seat.borderOn'));
+  TestRenderer.act(() => toggle('theme.seat.glowOn'));
+  TestRenderer.act(() => toggle('sliderStops'));
+  TestRenderer.act(save);
+  check('再次保存后独立切换选框描边与辉光', s.seat.getAttribute('data-dts-seat') === '1' && s.seat.getAttribute('data-dts-seat-glow') === null);
+  check('再次保存后会话滑杆圆点同步关闭', s.renderer.root.findAllByProps({ 'data-dts-part': 'stop' }).length === 0);
+  TestRenderer.act(() => select('竖条配色').props.onChange({ currentTarget: { value: 'solid' } }));
+  TestRenderer.act(() => input('颜色 HEX').props.onChange({ currentTarget: { value: '#10a020' } }));
+  TestRenderer.act(() => input('颜色区间 起始色 HEX').props.onChange({ currentTarget: { value: '#234567' } }));
+  TestRenderer.act(() => input('模型选框 描边 / 辉光 浅色模式 HEX').props.onChange({ currentTarget: { value: '#345678' } }));
+  TestRenderer.act(() => input('输入框 描边 / 辉光 深色模式 HEX').props.onChange({ currentTarget: { value: '#456789' } }));
+  TestRenderer.act(() => toggle('theme.maxGradient.follow'));
+  TestRenderer.act(() => input('渐变色对 起始色 HEX').props.onChange({ currentTarget: { value: '#6789ab' } }));
+  TestRenderer.act(() => input('渐变位置').props.onChange({ currentTarget: { value: '0' } }));
+  TestRenderer.act(() => input('动效速度').props.onChange({ currentTarget: { value: '2' } }));
+  TestRenderer.act(() => input('动效数量').props.onChange({ currentTarget: { value: '5' } }));
+  TestRenderer.act(() => input('动效出现位置').props.onChange({ currentTarget: { value: '0' } }));
+  TestRenderer.act(save);
+  const vars = s.doc.getElementById('dts-theme-vars').textContent;
+  check('保存后会话竖条应用固定颜色', s.seatFill().style.background.includes('#10a020 0%, #10a020 100%'));
+  check('保存后会话主题变量应用颜色区间及选框、输入框颜色', vars.includes('--dts-success:#234567;') && vars.includes('--dts-seat-border:#345678;') && vars.includes('--dts-composer-border:#456789;'));
+  check('保存后会话档位动效使用新数量和出现位置', s.renderer.root.findAllByProps({ className: 'dts-slider__bubble' }).length === 5);
+  check('保存后会话渐变使用新位置和自定义色对', s.fill().props['data-max'] === 'true' && vars.includes('#6789ab'));
+  check('保存后会话动效使用新速度', s.renderer.root.findAllByProps({ className: 'dts-slider__bubble' })[0].props.style.animationDuration === 'calc(1.3s * var(--dts-bubble-distance, 1))');
+
+  TestRenderer.act(() => toggle('seatThink'));
+  TestRenderer.act(() => toggle('seatTextColor'));
+  TestRenderer.act(() => toggle('sliderBubbles'));
+  TestRenderer.act(save);
+  check('保存后竖条、文字和档位动效开关独立生效', s.seatMeter().style.display === 'none' && s.seatValue.style.color === '' && s.renderer.root.findAllByProps({ className: 'dts-slider__bubble' }).length === 0);
+  TestRenderer.act(() => card.root.findAllByType('button').find(node => node.children.includes('恢复默认')).props.onClick());
+  check('恢复默认立即同步会话开关与配色', s.seat.getAttribute('data-dts-seat-glow') === '1' && s.seatMeter().style.display === '' && s.seatValue.style.color !== '' && s.doc.getElementById('dts-theme-vars').textContent.includes('--dts-success:#4d93f8;'));
+  TestRenderer.act(() => toggle('sliderOn'));
+  TestRenderer.act(save);
+  check('保存关闭档位滑杆后会话滑杆卸载', s.renderer.root.findAllByProps({ 'data-dts-part': 'range' }).length === 0);
+  TestRenderer.act(() => toggle('sliderOn'));
+  TestRenderer.act(save);
+  check('保存重新开启档位滑杆后会话滑杆恢复', s.renderer.root.findAllByProps({ 'data-dts-part': 'range' }).length === 1);
+
+  TestRenderer.act(() => card.unmount());
+  s.close();
+}
+
 section('模型按钮拖动预览与独立开关');
 {
   const s = setup();
@@ -198,6 +261,15 @@ section('模型按钮拖动预览与独立开关');
   check('拖到 Max 时能量条和文字颜色同步更新', s.seatFill().style.height === '100%' && s.seatValue.style.color !== originalColor && s.seatValue.textContent === 'Max');
   TestRenderer.act(() => s.range().props.onPointerCancel(s.event(286)));
   check('取消拖动恢复原档位的能量条和文字颜色', s.seatFill().style.height === originalHeight && s.seatValue.style.color === originalColor && s.calls.length === 0);
+  s.close();
+}
+{
+  const s = setup({ settings: { theme: { text: { mode: 'solid', color: '#123456' } } } });
+  check('会话使用固定文字颜色', s.seatValue.style.color === '#123456');
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(286)));
+  check('拖到其他思考档时文字保持固定颜色，竖条仍更新', s.seatValue.style.color === '#123456' && s.seatFill().style.height === '100%');
+  TestRenderer.act(() => s.range().props.onPointerMove(s.event(14)));
+  check('拖到 Off 时固定文字颜色也恢复官方样式', s.seatValue.style.color === '');
   s.close();
 }
 {

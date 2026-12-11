@@ -63,7 +63,7 @@
       if (display.filled !== true) return { background: "", textColor: "" };
       return {
         background: meterBackgroundFor(vc, display.meterPct >= vc.sliderGradientThreshold, display.fraction),
-        textColor: mixRgb(display.fraction, vc.effortFrom, vc.effortTo),
+        textColor: vc.seatTextMode === "solid" ? vc.seatTextFixedColor : mixRgb(display.fraction, vc.effortFrom, vc.effortTo),
       };
     }
 

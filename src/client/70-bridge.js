@@ -355,8 +355,8 @@
         }
         // 描边/辉光挂在模型选框按钮上（两件事两个属性，样式全在 CSS）
         if (seatMeter.button) {
-          setAttrIfChanged(seatMeter.button, SEAT_GLOW_ATTR, data.seatBorder === true);
-          setAttrIfChanged(seatMeter.button, SEAT_GLOW2_ATTR, data.seatGlow === true);
+          setAttrIfChanged(seatMeter.button, SEAT_GLOW_ATTR, data.border === true);
+          setAttrIfChanged(seatMeter.button, SEAT_GLOW2_ATTR, data.glow === true);
         }
       }
 

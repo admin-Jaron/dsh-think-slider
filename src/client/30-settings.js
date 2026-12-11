@@ -39,6 +39,7 @@
         maxGradient: { threshold: 100, follow: true, from: "#22c55e", to: "#4d93f8" },
         bubbles: { count: 12, speed: 1, threshold: 100 },
         meter: { mode: "follow", from: "#22c55e", to: "#4d93f8" },
+        text: { mode: "follow", color: "#4d93f8" },
         seat: { borderOn: false, borderLight: "#6041ff", borderDark: "#b392ff", glowOn: false },
         composer: { borderOn: false, borderLight: "#6041ff", borderDark: "#b392ff", glowOn: false,
           particlesOn: false, particlesLight: "#7453b0", particlesDark: "#b392ff" },
@@ -48,6 +49,7 @@
         maxGradient: { threshold: 100, follow: true, from: "#4d93f8", to: "#a855f7" },
         bubbles: { count: 32, speed: 1, threshold: 100 },
         meter: { mode: "follow", from: "#4d93f8", to: "#a855f7" },
+        text: { mode: "follow", color: "#a855f7" },
         seat: { borderOn: true, borderLight: "#6041ff", borderDark: "#b392ff", glowOn: true },
         composer: { borderOn: true, borderLight: "#6041ff", borderDark: "#b392ff", glowOn: true,
           particlesOn: true, particlesLight: "#7453b0", particlesDark: "#b392ff" },
@@ -81,6 +83,8 @@
       ["meter", "mode", "seatMeterMode", "mode"],
       ["meter", "from", "seatMeterFrom", "hex"],
       ["meter", "to", "seatMeterTo", "hex"],
+      ["text", "mode", "seatTextMode", "textMode"],
+      ["text", "color", "seatTextFixedColor", "hex"],
       ["seat", "borderOn", "seatBorderOn", "bool"],
       ["seat", "borderLight", "seatBorderLight", "hex"],
       ["seat", "borderDark", "seatBorderDark", "hex"],
@@ -104,6 +108,7 @@
       pct: function (value, theme, section, field) { if (typeof value === "number") theme[section][field] = clampNumber(value, 0, 100); },
       space: function (value, theme, section, field) { if (value === "oklab" || value === "oklch" || value === "srgb") theme[section][field] = value; },
       mode: function (value, theme, section, field) { if (value === "solid" || value === "custom") theme[section][field] = value; },
+      textMode: function (value, theme, section, field) { if (value === "solid") theme[section][field] = value; },
       count: function (value, theme, section, field) { if (typeof value === "number") theme[section][field] = clampBubbleCount(value, BUBBLE_COUNT_MIN); },
       speed: function (value, theme, section, field) { if (typeof value === "number") theme[section][field] = clampBubbleSpeed(value, BUBBLE_SPEED_MIN); },
     };
@@ -115,11 +120,11 @@
     /* 结构开关（组件存在性）；视觉参数全部走 theme 字段（主题模型；纯配置插件，无自动切换） */
     var SETTINGS_SCHEMA = [
       { key: "seatThink", kind: "switch", group: "模型选框", label: "能量竖条", default: true },
-      { key: "seatTextColor", kind: "switch", group: "模型选框", label: "档位名文字换色", default: true },
-      { key: "sliderOn", kind: "switch", group: "菜单滑杆", label: "菜单推理档位滑杆", default: true },
-      { key: "sliderStops", kind: "switch", group: "菜单滑杆", label: "档位圆点", default: true },
-      { key: "sliderStopsHoverGrow", kind: "switch", group: "菜单滑杆", label: "圆点悬停放大", default: true },
-      { key: "sliderBubbles", kind: "switch", group: "菜单滑杆", label: "气泡动效", default: true },
+      { key: "seatTextColor", kind: "switch", group: "模型选框", label: "档位文字", default: true },
+      { key: "sliderOn", kind: "switch", group: "思考档位", label: "档位滑杆", default: true },
+      { key: "sliderStops", kind: "switch", group: "思考档位", label: "档位圆点", default: true },
+      { key: "sliderStopsHoverGrow", kind: "switch", group: "思考档位", label: "悬停放大", default: true },
+      { key: "sliderBubbles", kind: "switch", group: "思考档位", label: "档位动效", default: true },
     ];
 
     function schemaDefaults() {

@@ -20,8 +20,7 @@ auto-switching.
    An unset effort uses the Off appearance without adding a Default level or writing Off;
    the actual default strength is determined by the model.
 2. **Model seat Think styling** — energy bars beside the effort name (spring refill,
-   counting only "thinking" levels) + effort-name text colored by the sampled level
-   color (independent switch).
+   counting only "thinking" levels) + effort text that follows the level color or uses a fixed color (independent switch).
 3. **Composer ambience** — border + four-layer glow + 96 floating particles (a
    HighSpeed-style look, all optional); seat and composer are two independent configs.
 4. **Adjustable styles** — the detail-page settings card:
@@ -29,7 +28,7 @@ auto-switching.
      **HighSpeed** (blue→purple, full ambience, 32 bubbles);
    - every theme field editable: color range, gradient color space
      (OKLab/OKLCH/sRGB), top-level gradient (threshold/pair), bubbles
-     (count/speed/threshold), meter colors (follow/solid/gradient), seat and composer
+     (count/speed/threshold), meter colors (follow/fixed/gradient), effort text colors (follow/fixed), seat and composer
      borders (light/dark) and glow, particles (light/dark);
    - live preview + draft/save/reset, changes visible immediately.
 

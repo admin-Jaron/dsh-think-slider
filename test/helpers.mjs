@@ -20,7 +20,7 @@ export const UI_PRIMITIVES = {
     onClick: () => onChange(!checked),
   }),
   MenuSurface: ({ children, ...props }) => React.createElement("div", props, children),
-  Input: ({ className, ...props }) => React.createElement("span", { className }, React.createElement("input", props)),
+  Input: ({ className, icon, ...props }) => React.createElement("span", { className }, icon && React.createElement("span", null, icon), React.createElement("input", props)),
 };
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
