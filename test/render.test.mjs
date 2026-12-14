@@ -224,7 +224,7 @@ section("PluginSettingsCard 渲染");
     })());
   check("数值行带实时值：标签+值同行、整行拖动条在下（阈值/数量/速度/动效出现位置/档位数 5 行；档位数上限 6）",
     (card.match(/dts-card__rowHead/g) ?? []).length >= 5 &&
-    (card.match(/>100%</g) ?? []).length === 2 && card.includes(">32<") && card.includes(">1.0×<") &&
+    (card.match(/>100%</g) ?? []).length === 2 && card.includes(">32<") && card.includes(">3.2×<") &&
     card.includes('max="6"'));
   check("动效数量配置即时生效（此前非 HS 分支忽略 count/speed → 预览恒 12 颗）",
     (() => {

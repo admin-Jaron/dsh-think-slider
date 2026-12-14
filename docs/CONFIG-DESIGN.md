@@ -4,9 +4,10 @@
 > （ZCode / HighSpeed）+ 单一可调主题（effort / maxGradient / bubbles /
 > meter / seat / composer 六段），渲染层经 themeToFlat 投影消费——扁平形状是
 > 渲染层的派生视图，主题才是事实源。
-> **已按需求移除**：自动切换（autoHs / isGlmHighspeedModel / data-hs / HS 气泡
-> 节拍）与触发引擎（resolveActiveTheme / triggerMatches / validateTheme /
+> **已按需求移除**：自动切换（autoHs / isGlmHighspeedModel / data-hs / HS 专属逐颗气泡时序表
+> 与触发引擎（resolveActiveTheme / triggerMatches / validateTheme /
 > migrateLegacySettings，连同其测试）；多配置（用户主题名录 / 导入导出）不做。
+> HighSpeed 预设使用 3.2× 共享气泡表；「恢复默认」总是采用当前版本预设值，不迁移或覆盖已保存主题。
 > 本文 §0–§8 中关于触发规则、锁存、userThemes 的章节为**已退役的设计史**，
 > 仅供溯源；§1 宿主数据源调研结论仍有效。ZCode 原值基线见 `AUDIT.md`。
 

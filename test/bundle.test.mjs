@@ -23,11 +23,13 @@ section("包形状");
 {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   check("package.json: name = dsh-think-slider", pkg.name === "dsh-think-slider");
-  check("package.json: version 0.2.3", pkg.version === "0.2.3");
+  check("package.json: version 0.2.4", pkg.version === "0.2.4");
   check("package.json: 声明了 dsh.bundle.patch", pkg.dsh?.bundle?.patch === "./cordis.patch.yml");
   check("package.json: 声明了 web 客户端", pkg.dsh?.client?.platform === "web");
   check("package.json: inject 声明 locale 服务（官方 i18n 规范）",
     Array.isArray(pkg.dsh?.client?.inject) && pkg.dsh.client.inject.includes("@deepseek-ai/dsh-client-locale"));
+  check("package.json: inject 声明使用的 UI 基元",
+    pkg.dsh?.client?.inject?.includes("@deepseek-ai/dsh-client-ui-primitives"));
   check("package.json: exports 含 ./client", typeof pkg.exports?.["./client"] === "string");
   for (const rel of ["lib/index.js", "lib/client.js", "cordis.patch.yml", "locale/zh.json", "locale/en.json", "icon.svg", "LICENSE", "README.md", "README.en.md"]) {
     check(`文件存在: ${rel}`, existsSync(join(ROOT, rel)));
@@ -229,6 +231,14 @@ check("原表 12 颗（缺省数量 = 原表条数）", lib.EFFORT_BUBBLES.lengt
 check("原表时长 2.6–3.6s（区间）", lib.EFFORT_BUBBLES.every((b) => b.duration >= 2.6 && b.duration <= 3.6));
 check("速度倍率范围 0.2–4×、步进 0.1×", C.BUBBLE_SPEED_MIN === 0.2 && C.BUBBLE_SPEED_MAX === 4 && C.BUBBLE_SPEED_STEP === 0.1);
 {
+  const highspeed = lib.bubblesFor({ count: 32, speed: 3.2 });
+  const highspeedAverage = highspeed.reduce((sum, bubble) => sum + bubble.duration, 0) / highspeed.length;
+  const sourceAverage = 31.7 / 32; // ZCode HIGHSPEED_BUBBLES: six 0.8–1.2 cycles plus 0.8, 0.9.
+  check("HS 预设速度倍率在 0.1 步进下最接近 ZCode HS 平均周期",
+    Math.abs(highspeedAverage - sourceAverage) < Math.abs(lib.bubblesFor({ count: 32, speed: 3.1 })
+      .reduce((sum, bubble) => sum + bubble.duration, 0) / 32 - sourceAverage));
+}
+{
   const normal = lib.bubblesFor();
   const count5 = lib.bubblesFor({ count: 5, speed: 1 });
   const count20 = lib.bubblesFor({ count: 20, speed: 1 });
@@ -350,7 +360,7 @@ return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, vi
     full.activeThemeId === env.PRESET_HS_ID &&
     full.theme.effort.from === "#4d93f8" && full.theme.effort.to === "#a855f7" && full.theme.effort.space === "oklab" &&
     full.theme.maxGradient.threshold === 100 && full.theme.maxGradient.follow === true &&
-    full.theme.bubbles.count === 32 && full.theme.bubbles.speed === 1 && full.theme.bubbles.threshold === 100 &&
+    full.theme.bubbles.count === 32 && full.theme.bubbles.speed === 3.2 && full.theme.bubbles.threshold === 100 &&
     full.theme.meter.mode === "follow" && full.theme.seat.borderOn === true && full.theme.seat.glowOn === true &&
     full.theme.composer.borderOn === true && full.theme.composer.glowOn === true && full.theme.composer.particlesOn === true &&
     full.theme.composer.borderLight === "#6041ff" && full.theme.composer.particlesLight === "#7453b0");
@@ -407,7 +417,7 @@ return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, vi
   check("恢复默认：整份设置立即重置为插件默认（复用 writeSettings 写路径；与「放弃」只丢草稿不同）",
     (() => {
       const r = env.resetSettings();
-      return r.theme.effort.from === "#4d93f8" && r.theme.bubbles.count === 32 &&
+      return r.theme.effort.from === "#4d93f8" && r.theme.bubbles.count === 32 && r.theme.bubbles.speed === 3.2 &&
         r.activeThemeId === env.PRESET_HS_ID && r.sliderStops === true &&
         r.v === env.SETTINGS_VERSION;
     })());

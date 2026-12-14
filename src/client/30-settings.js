@@ -49,7 +49,8 @@
       "preset:highspeed": {
         effort: { from: "#4d93f8", to: "#a855f7", space: "oklab" },
         maxGradient: { threshold: 100, follow: true, from: "#4d93f8", to: "#a855f7" },
-        bubbles: { count: 32, speed: 1, threshold: 100 },
+        // 3.2× brings the shared template's 32-bubble average close to ZCode HS's ~0.99s cycle.
+        bubbles: { count: 32, speed: 3.2, threshold: 100 },
         meter: { mode: "follow", from: "#4d93f8", to: "#a855f7" },
         text: { mode: "follow", color: "#a855f7" },
         seat: { borderOn: true, borderLight: "#6041ff", borderDark: "#b392ff", glowOn: true },

@@ -13,7 +13,7 @@
       // 官方规范：词典注册进 DSH locale 服务；语言选择/回退/插值归宿主管理。
       try {
         if (ctx.locale && typeof ctx.locale.register === "function") {
-          if (typeof ctx.effect === "function") ctx.effect(function () { ctx.locale.register(LOCALE_NS, DICTS); }, "think-slider.locale");
+          if (typeof ctx.effect === "function") ctx.effect(function () { return ctx.locale.register(LOCALE_NS, DICTS); }, "think-slider.locale");
           else ctx.locale.register(LOCALE_NS, DICTS);
         }
         if (ctx.locale && typeof ctx.locale.bind === "function") boundT = ctx.locale.bind(LOCALE_NS);
