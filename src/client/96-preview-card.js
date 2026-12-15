@@ -194,13 +194,13 @@
             "aria-hidden": "true",
             ref: layerRef,
           }),
-          vc.sliderOn === true ? React.createElement(
+          (vc.sliderOn === true || vc.menuTextColor === true) ? React.createElement(
             UI.MenuSurface,
             { className: "dts-preview__menu", "data-dts-part": "preview-menu" },
             React.createElement("div", { className: "dts-preview__menuLabel" },
               React.createElement("span", null, t("思考档位")),
-              React.createElement("span", null, levels[index].name)),
-            React.createElement(
+              React.createElement("span", { "data-dts-part": "preview-menu-value", style: { color: menuEffortTextColor(vc, display) || undefined } }, levels[index].name)),
+            vc.sliderOn === true ? React.createElement(
             "div",
             { className: "dts-slider", "data-dts-part": "preview-slider", "data-disabled": "false", ref: previewSliderRef },
             sliderVisualNodes({
@@ -229,7 +229,7 @@
               },
               onPointerLeave: function () { setHovered(-1); },
             }),
-            ),
+            ) : null,
           ) : null,
           React.createElement(
             UI.Button,
@@ -471,6 +471,24 @@
       /* 菜单滑杆：开关 → 结构件 → 气泡（子项随开关折叠；气泡参数在主题 bubbles 段） */
       var sliderRows = [];
       sliderRows.push(makeSwitch("sliderOn"));
+      var menuTextHeads = [makeSwitch("menuTextColor")];
+      var menuTextRows = [];
+      if (vc.menuTextColor === true) {
+        menuTextHeads.push(themeFieldRow(t("配色"), React.createElement("select", {
+          className: "dts-card__select", value: th.menuText.mode,
+          onChange: function (event) { patchTheme({ menuText: { mode: event.currentTarget.value } }); },
+          "aria-label": t("思考档位") + " " + t("档位文字配色"),
+        }, [
+          React.createElement("option", { key: "follow", value: "follow" }, t("跟随档位")),
+          React.createElement("option", { key: "solid", value: "solid" }, t("固定")),
+        ]), "menu-text-mode"));
+        if (th.menuText.mode === "solid") {
+          menuTextRows.push(themeFieldRow(t("颜色"), themeColorInput(th.menuText.color,
+            t("思考档位") + " " + t("档位文字颜色"), function (v) { patchField("menuText", "color", v); }, "menu-text-color"), "menu-text-color", "div"));
+        }
+      }
+      menuTextRows.unshift(settingsInlineGrid("menu-text-controls", menuTextHeads));
+      sliderRows.push(settingsGroup("menu-text-group", menuTextRows));
       if (vc.sliderOn !== false) {
         var stopsRows = [makeSwitch("sliderStops")];
         if (vc.sliderStops !== false) stopsRows.push(makeSwitch("sliderStopsHoverGrow"));

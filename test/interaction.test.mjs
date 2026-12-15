@@ -74,7 +74,7 @@ function setup({ captureFails = false, initial = 'high', settings = null, levels
   const fill = () => renderer.root.findByProps({ 'data-dts-part': 'fill' });
   const event = (clientX, pointerId = 1) => ({ currentTarget: target, clientX, pointerId, button: 0,
     stopPropagation() {}, preventDefault() {} });
-  return { lib, renderer, range, slider, fill, event, calls, target, win, listeners, rowValue, seatValue, seat, composer, doc, anchor,
+  return { lib, renderer, range, slider, fill, event, calls, target, win, listeners, row, rowValue, seatValue, seat, composer, doc, anchor,
     scan() { if (scanTask) scanTask(); },
     finishParticleCleanup() { for (const fn of cleanupTasks.splice(0)) fn(); },
     changeModel(provider, model, effort, nextLevels = levels) {
@@ -231,6 +231,46 @@ section('拖动中切换模型');
   s.close();
 }
 section('设置保存后同步已打开的会话');
+{
+  const s = setup();
+  let card;
+  TestRenderer.act(() => { card = TestRenderer.create(React.createElement(s.lib.PluginSettingsCard)); });
+  const toggle = card.root.findByProps({ 'data-dts-key': 'menuTextColor' }).findByProps({ role: 'switch' });
+  TestRenderer.act(() => toggle.props.onClick());
+  TestRenderer.act(() => card.root.findByProps({ 'aria-label': '思考档位 档位文字配色' }).props.onChange({ currentTarget: { value: 'solid' } }));
+  TestRenderer.act(() => card.root.findByProps({ 'aria-label': '思考档位 档位文字颜色 HEX' }).props.onChange({ currentTarget: { value: '#2468ac' } }));
+  check('菜单文字草稿保存前不改变会话', !s.rowValue.style.color);
+  TestRenderer.act(() => card.root.findByProps({ className: 'dts-card__save' }).props.onClick());
+  check('菜单文字草稿保存后实时应用到会话', s.rowValue.style.color === '#2468ac');
+  TestRenderer.act(() => card.unmount());
+  s.close();
+}
+{
+  const s = setup({ settings: { menuTextColor: true } });
+  check('菜单文字跟随档位时与模型选框使用同一颜色', s.rowValue.style.color === s.seatValue.style.color && !!s.rowValue.style.color);
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(105)));
+  check('拖动到其他档位时菜单和选框文字同步变色', s.rowValue.style.color === s.seatValue.style.color && !!s.rowValue.style.color);
+  TestRenderer.act(() => s.range().props.onPointerCancel(s.event(105)));
+  s.close();
+}
+{
+  const s = setup({ settings: { menuTextColor: true, seatTextColor: false, theme: { menuText: { mode: 'solid', color: '#123456' } } } });
+  check('会话菜单文字应用独立固定色', s.rowValue.style.color === '#123456' && !s.seatValue.style.color);
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
+  check('拖到 Off 时菜单文字恢复官方颜色', s.rowValue.style.color === '');
+  TestRenderer.act(() => s.range().props.onPointerMove(s.event(286)));
+  check('拖到思考档时菜单文字同步恢复固定色', s.rowValue.style.color === '#123456');
+  TestRenderer.act(() => s.range().props.onPointerCancel(s.event(286)));
+  const replacement = makeSpan('High');
+  s.row.removeChild(s.rowValue); s.row.insertBefore(replacement, s.row.children[1]);
+  TestRenderer.act(() => s.scan());
+  check('官方替换档位文字后重新应用颜色并恢复旧节点', replacement.style.color === '#123456' && s.rowValue.style.color === '');
+  TestRenderer.act(() => s.lib.writeSettings({ sliderOn: false }));
+  check('关闭滑杆后菜单文字设置仍生效', replacement.style.color === '#123456' && s.renderer.root.findAllByProps({ 'data-dts-part': 'range' }).length === 0);
+  TestRenderer.act(() => s.lib.writeSettings({ menuTextColor: false }));
+  check('关闭菜单文字换色后恢复官方颜色', replacement.style.color === '');
+  s.close();
+}
 {
   const s = setup();
   let card;

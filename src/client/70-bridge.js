@@ -167,6 +167,8 @@
       var lastComposer = null;
       var lastComposerAmbience = null;
       var draftTexts = { row: null, seat: null };
+      var menuTextColor = "";
+      var menuTextRecord = null;
       var composerFlagHosts = {}; // data 属性 → 上次挂过的 composer 壳（换壳时摘旧挂新）
       var observer = null;
       var timer = null;
@@ -209,10 +211,10 @@
         draftTexts.row = null;
         draftTexts.seat = null;
       }
-      function draftRowValue() {
-        if (!current || !current.row || !current.row.children) return null;
+      function rowValue(row) {
+        if (!row || !row.children) return null;
         var names = normalizedNames(typeof seatLabels === "function" ? seatLabels() : []);
-        var children = current.row.children;
+        var children = row.children;
         var seenLabel = false;
         for (var i = 0; i < children.length; i += 1) {
           var child = children[i];
@@ -221,6 +223,26 @@
           if (names.indexOf(compactText(child.textContent)) >= 0) return child;
         }
         return null;
+      }
+      function draftRowValue() { return rowValue(current && current.row); }
+      function restoreMenuTextColor() {
+        if (menuTextRecord === null) return;
+        var record = menuTextRecord;
+        if (record.el.style && record.el.style.color === record.written) record.el.style.color = record.original;
+        menuTextRecord = null;
+      }
+      function syncMenuTextColor(row) {
+        var el = menuTextColor ? rowValue(row) : null;
+        if (menuTextRecord && menuTextRecord.el !== el) restoreMenuTextColor();
+        if (!el || !el.style) return;
+        if (menuTextRecord === null) menuTextRecord = { el: el, original: el.style.color || "", written: null, requested: null };
+        else if (el.style.color !== menuTextRecord.written) menuTextRecord.original = el.style.color || "";
+        // CSSOM 会把 #RRGGBB 读回 rgb(...)，按写入后的规范值比较避免每次扫描都重写。
+        if (menuTextRecord.requested !== menuTextColor || el.style.color !== menuTextRecord.written) {
+          el.style.color = menuTextColor;
+          menuTextRecord.written = el.style.color;
+          menuTextRecord.requested = menuTextColor;
+        }
       }
       function writeDraftText(key, el, text) {
         var record = draftTexts[key];
@@ -389,12 +411,16 @@
             if (lastComposerAmbience !== null) applyComposerAmbience(lastComposerAmbience);
             if (typeof onComposerChange === "function") onComposerChange(composer);
           }
-          if (composer === null) { detach(); releaseSeatMeter(); return; }
+          if (composer === null) { detach(); restoreMenuTextColor(); releaseSeatMeter(); return; }
           // 菜单没开/没档位只影响滑杆行；模型选框的 Think 样式在收起态也要活着，
           // 只按组件给的 lastSeatData 重新同步（官方重渲染换节点时在这里重建，
           // 席位档位名的草稿预览也随重建的 textEl 重新落上）。
           applySeatData(lastSeatData, composer);
-          if (active() !== true) { detach(); return; }
+          if (active() !== true) {
+            detach();
+            syncMenuTextColor(menuTextColor ? findEffortRow(doc, composer, seatBtn !== null && seatBtn.isConnected === true ? seatBtn : null) : null);
+            return;
+          }
 
           // 稳态快路径：容器已挂、行仍在文档里且未换节点（官方重渲染换节点后旧行
           // 脱离文档）、无外来滑条进驻 → 跳过 findEffortRow 的子树扫描。
@@ -404,11 +430,11 @@
             stillInDoc(doc, current.row) &&
             current.row.contains(current.container) &&
             !foreignSliderIn(current.row)
-          ) return;
+          ) { syncMenuTextColor(current.row); return; }
 
           var row = findEffortRow(doc, composer, seatBtn !== null && seatBtn.isConnected === true ? seatBtn : null);
-          if (row === null) { detach(); return; }
-          if (foreignSliderIn(row)) { detach(); return; }
+          if (row === null) { detach(); restoreMenuTextColor(); return; }
+          if (foreignSliderIn(row)) { detach(); restoreMenuTextColor(); return; }
           // 复挂同一行只可能经上面的稳态快路径（findEffortRow 只会返回文档树内的行，
           // 旧行若还在文档里且未换外来滑条，快路径早已 return）——这里直接 detach 重挂。
           detach();
@@ -430,6 +456,7 @@
           row.appendChild(container);
 
           current = { row: row, container: container, previous: previous };
+          syncMenuTextColor(row);
           onChange(current);
           // 不派发 resize：官方菜单在 resize 上有 dismiss 监听，会让菜单刚开就关。
         } catch (error) {
@@ -488,6 +515,12 @@
         setDraftText: setDraftText,
         clearDraftText: clearDraftText,
         acceptDraftText: acceptDraftText,
+        setMenuTextColor: function (color) {
+          menuTextColor = typeof color === "string" ? color : "";
+          if (current !== null) syncMenuTextColor(current.row);
+          else if (menuTextColor === "") restoreMenuTextColor();
+          else scan();
+        },
         setSeatThink: function (data) {
           lastSeatData = data;
           applySeatData(data, composerOf());
@@ -510,6 +543,7 @@
         },
         dispose: function () {
           disposed = true;
+          restoreMenuTextColor();
           if (observer !== null) {
             try { observer.disconnect(); } catch (error) { /* 忽略 */ }
             observer = null;

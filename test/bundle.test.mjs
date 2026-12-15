@@ -331,7 +331,7 @@ section("设置 schema（主题模型 v3）");
     settingsSrc.includes("function writeSettings"));
   const schemaSrc = SCHEMA_SRC_RE.exec(settingsSrc)?.[0] ?? "";
   const keys = [...schemaSrc.matchAll(/key: "([a-zA-Z]+)"/g)].map((m) => m[1]);
-  const wanted = ["seatThink", "seatTextColor", "sliderOn", "sliderStops", "sliderStopsHoverGrow", "sliderBubbles"];
+  const wanted = ["seatThink", "seatTextColor", "menuTextColor", "sliderOn", "sliderStops", "sliderStopsHoverGrow", "sliderBubbles"];
   check("6 个开关都在 schema（纯结构开关；统一组件前缀命名；旧 HS/渐变/粒子/描边开关退役）",
     wanted.every((k) => keys.includes(k)) &&
     !keys.includes("highSpeed") && !keys.includes("maxGradient") &&
@@ -403,6 +403,12 @@ return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, vi
     return old.theme.text.mode === "follow" && fixed.theme.text.mode === "solid" &&
       env.effectiveVisual(fixed).seatTextFixedColor === "#abcdef" && invalid.theme.text.mode === "follow" &&
       invalid.theme.text.color === "#a855f7";
+  })());
+  check("旧设置默认关闭菜单文字换色，新配置与选框文字独立", (() => {
+    const old = env.normalizeSettings({ theme: { text: { mode: "solid", color: "#abcdef" } } });
+    const configured = env.normalizeSettings({ menuTextColor: true, theme: { menuText: { mode: "solid", color: "#123456" }, text: { mode: "solid", color: "#abcdef" } } });
+    return old.menuTextColor === false && old.theme.text.color === "#abcdef" &&
+      configured.menuTextColor === true && configured.theme.menuText.color === "#123456" && configured.theme.text.color === "#abcdef";
   })());
   check("无既有主题数据 → 主题跟预设选择器（选 ZCode 即 ZCode 观感起步）",
     env.normalizeSettings({ activeThemeId: "preset:zcode" }).theme.effort.from === "#22c55e");

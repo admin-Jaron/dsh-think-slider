@@ -232,9 +232,9 @@ section("PluginSettingsCard 渲染");
       return (cardB.match(/class="dts-slider__bubble"/g) ?? []).length === 5 &&
         cardB.includes(">5<");
     })());
-  check("12 个官方 Switch（6 结构 + 渐变自定义 + 选框描边/辉光 + 输入框描边/辉光/粒子；主题字段用路径键）",
-    (card.match(/role="switch"/g) ?? []).length === 12 &&
-    (card.match(/data-dts-key="/g) ?? []).length === 12 &&
+  check("13 个官方 Switch（7 结构 + 渐变自定义 + 选框描边/辉光 + 输入框描边/辉光/粒子；主题字段用路径键）",
+    (card.match(/role="switch"/g) ?? []).length === 13 &&
+    (card.match(/data-dts-key="/g) ?? []).length === 13 &&
     card.includes(html`data-dts-key="sliderStopsHoverGrow"`) &&
     card.indexOf(html`data-dts-key="sliderStopsHoverGrow"`) > card.indexOf(html`data-dts-key="sliderStops"`) &&
     card.includes(html`data-dts-key="theme.maxGradient.follow"`) &&
@@ -321,6 +321,24 @@ section("档位文字配色");
   const off = renderCard({ seatTextColor: false, theme: { text: { mode: "solid", color: "#f01234" } } }).html;
   check("默认跟随档位颜色，固定模式在预览使用独立颜色", follow.includes("color:rgb(171, 205, 239)") && fixed.includes("color:#f01234"));
   check("关闭文字配色隐藏其配置且不影响竖条设置", !off.includes("档位文字配色") && !off.includes("档位文字颜色") && off.includes("竖条配色"));
+}
+{
+  const lib = loadBundle().__internals;
+  let renderer;
+  TestRenderer.act(() => { renderer = TestRenderer.create(React.createElement(lib.PluginSettingsCard)); });
+  const switchAt = key => renderer.root.findByProps({ "data-dts-key": key }).findByProps({ role: "switch" });
+  const value = () => renderer.root.findByProps({ "data-dts-part": "preview-menu-value" });
+  check("菜单档位文字默认关闭且保留官方颜色", switchAt("menuTextColor").props["aria-checked"] === false && !value().props.style.color);
+  TestRenderer.act(() => switchAt("menuTextColor").props.onClick());
+  check("开启菜单档位文字后预览跟随档位", value().props.style.color === "rgb(168, 85, 247)");
+  TestRenderer.act(() => renderer.root.findByProps({ "aria-label": "思考档位 档位文字配色" }).props.onChange({ currentTarget: { value: "solid" } }));
+  TestRenderer.act(() => renderer.root.findByProps({ "aria-label": "思考档位 档位文字颜色 HEX" }).props.onChange({ currentTarget: { value: "#123456" } }));
+  check("菜单文字固定色立即预览且不改选框文字", value().props.style.color === "#123456" && renderer.root.findByProps({ className: "dts-preview__seatEffort" }).props.style.color !== "#123456");
+  TestRenderer.act(() => switchAt("sliderOn").props.onClick());
+  check("滑杆关闭时仍可配置和预览菜单档位文字", value().props.style.color === "#123456" && renderer.root.findAllByProps({ "data-dts-part": "preview-slider" }).length === 0);
+  TestRenderer.act(() => renderer.root.findByProps({ className: "dts-card__save" }).props.onClick());
+  check("保存菜单文字配置独立于模型选框", lib.readSettings().menuTextColor && lib.readSettings().theme.menuText.color === "#123456" && lib.readSettings().theme.text.mode === "follow");
+  TestRenderer.act(() => renderer.unmount());
 }
 section("设置卡交互");
 {

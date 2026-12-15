@@ -223,6 +223,7 @@
         if (bridge === null) return undefined;
         bridgeRef.current = bridge;
         bridge.start();
+        bridge.setMenuTextColor(menuTextColorRef.current);
         // 桥生命周期统一重放：换会话重建后桥内 lastSeatData/lastComposerAmbience 归零，
         // 创建期从渲染期存好的 ref 补发当期数据——「桥诞生 = 自动重放」成为桥生命周期
         // 的内建行为，各下发 effect 的 deps 只跟数据本身，不再手工补 sessionId/isPrimary
@@ -300,6 +301,11 @@
       );
       var effectiveIndex = presentation.index;
       var display = presentation.display;
+      var menuTextColorRef = React.useRef("");
+      menuTextColorRef.current = menuEffortTextColor(vc, display);
+      React.useEffect(function () {
+        if (bridgeRef.current !== null) bridgeRef.current.setMenuTextColor(menuTextColorRef.current);
+      }, [vc, display]);
       // 能量条语义（ZCode）：只数思考档；滑杆几何在 sliderVisualNodes 里算。
       var displayLabel = presentation.isDefault ? t("默认档位") : display.label;
 
