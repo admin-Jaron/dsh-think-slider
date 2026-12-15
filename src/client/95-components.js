@@ -170,8 +170,17 @@
       // 层的启停、menuUi 渲染门三处共用（此前同条件手抄三份）。
       var menuSliderActive = vc.sliderOn === true && levelCount > 1;
 
+      var pendingDragState = React.useState(null);
+      var pendingDrag = pendingDragState[0];
+      var setPendingDrag = pendingDragState[1];
+      var pendingDragRef = React.useRef(null);
+      pendingDragRef.current = pendingDrag;
+
       var effectiveId = effectiveEffortId(state);
       var committedIndex = indexOfLevel(levels, effectiveId);
+      var pendingDragIndex = pendingDrag !== null && pendingDrag.modelKey === liveLevelKey
+        ? indexOfLevel(levels, pendingDrag.id) : -1;
+      var pendingDragLevel = pendingDragIndex >= 0 ? levels[pendingDragIndex] : null;
 
       var optimisticState = React.useState(null);
       var optimistic = optimisticState[0];
@@ -314,7 +323,7 @@
          桥生命周期（换会话重建/升主开门）由桥 effect 创建期的补发统一覆盖。 */
       var seatModel = seatVisualModel(vc, display);
       seatModel.visible = seatModel.visible && levelCount > 0;
-      seatModel.labelOverride = draftLevel ? draftLevel.name : "";
+      seatModel.labelOverride = draftLevel ? draftLevel.name : pendingDragLevel ? pendingDragLevel.name : "";
       var seatModelRef = React.useRef(seatModel);
       seatModelRef.current = seatModel;
       React.useEffect(function () {
@@ -324,6 +333,21 @@
       // 下发数据由整份配置拼成（effort 采样色/色彩空间/渐变阈值都在里面）——按 vc 整体跟，
       // 否则改颜色区间/色彩空间这类不在 deps 里的键，保存后席位竖条/文字颜色不刷新。
       }, [vc, levelCount, presentation]);
+
+      // 保留松手后的菜单/席位文字，直到正式档位确认；失败、超时或切模型时恢复官方值。
+      React.useEffect(function () {
+        if (pendingDrag === null) return;
+        var currentModel = modelKeyOf(state);
+        var confirmed = currentModel !== null && currentModel === pendingDrag.modelKey && effectiveId === pendingDrag.id;
+        var abandoned = (currentModel !== null && currentModel !== pendingDrag.modelKey) || (optimistic === null && busy !== true);
+        if (!confirmed && !abandoned) return;
+        pendingDragRef.current = null;
+        if (bridgeRef.current !== null) {
+          if (confirmed && typeof bridgeRef.current.acceptDraftText === "function") bridgeRef.current.acceptDraftText();
+          else bridgeRef.current.clearDraftText();
+        }
+        setPendingDrag(null);
+      }, [pendingDrag, state, effectiveId, optimistic, busy]);
 
       // CSS 变量覆盖层跟配置走（原地 textContent）
       React.useEffect(function () {
@@ -393,11 +417,17 @@
         }
       }
       function cancelDragOnModelSwitch() {
-        if (!draggingRef.current) return;
-        if (bridgeRef.current !== null) bridgeRef.current.clearDraftText();
-        clearDragResources();
-        setDragIndex(null);
-        setHoveredStop(-1);
+        if (draggingRef.current) {
+          if (bridgeRef.current !== null) bridgeRef.current.clearDraftText();
+          clearDragResources();
+          setDragIndex(null);
+          setHoveredStop(-1);
+        }
+        if (pendingDragRef.current !== null) {
+          pendingDragRef.current = null;
+          setPendingDrag(null);
+          if (bridgeRef.current !== null) bridgeRef.current.clearDraftText();
+        }
       }
       function dragModelStillCurrent() {
         var currentKey = access ? modelKeyOf(access.getSnapshot()) : null;
@@ -434,11 +464,20 @@
         if (typeof event.stopPropagation === "function") event.stopPropagation();
         if (commit) updateDragPosition(event);
         var index = dragIndexRef.current;
-        if (bridgeRef.current !== null) bridgeRef.current.clearDraftText();
+        var level = commit && !disabledRef.current && index !== null && index >= 0 ? levelsRef.current[index] : null;
+        if (level && level.id !== effectiveId) {
+          var pending = { modelKey: dragModelRef.current, id: level.id };
+          pendingDragRef.current = pending;
+          setPendingDrag(pending);
+        } else {
+          pendingDragRef.current = null;
+          setPendingDrag(null);
+          if (bridgeRef.current !== null) bridgeRef.current.clearDraftText();
+        }
         clearDragResources();
         setDragIndex(null);
         setHoveredStop(-1);
-        if (commit && !disabledRef.current && index !== null && index >= 0) commitIndex(index);
+        if (level) commitIndex(index);
       }
       function installDragFallback() {
         if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
@@ -464,6 +503,11 @@
           // preventDefault：拦掉官方菜单行对 pointerdown 的默认处理，否则原生拖拽起不来
           event.preventDefault();
           if (sliderDisabled || draggingRef.current || (typeof event.button === "number" && event.button !== 0)) return;
+          if (pendingDragRef.current !== null) {
+            pendingDragRef.current = null;
+            setPendingDrag(null);
+            if (bridgeRef.current !== null) bridgeRef.current.clearDraftText();
+          }
           var dragModel = access ? modelKeyOf(access.getSnapshot()) : null;
           if (dragModel === null) return;
           dragModelRef.current = dragModel;
@@ -493,7 +537,7 @@
             { className: "dts-inline", "data-dts-part": "root" },
             React.createElement(
               "div",
-              { className: "dts-slider", "data-dts-part": "slider", "data-disabled": sliderDisabled ? "true" : "false", ref: menuSliderRef },
+              { className: "dts-slider", "data-dts-part": "slider", "data-disabled": sliderDisabled ? "true" : "false", "data-dragging": draggingRef.current === true ? "true" : "false", ref: menuSliderRef },
               sliderVisualNodes({
                 levels: levels,
                 index: effectiveIndex,

@@ -466,8 +466,11 @@ section("CSS");
   // ZCode composer-thought-slider 一比一的几何与时序
   check("轨道：top 4px / 高 24px；thumb 28px top 2px",
     css.includes("top:4px;height:24px") && css.includes("top:2px;width:28px;height:28px"));
-  check("fill/thumb 120ms ease-out（拖拽也是离散切换，禁用过渡会跳）",
-    css.includes("transition:width 120ms ease-out") && css.includes("transition:left 120ms ease-out"));
+  check("fill/thumb 静止态保留过渡、拖动时即时跟随",
+    css.includes("transition:width 120ms ease-out,background-color 200ms ease-out") &&
+    css.includes("transition:left 120ms ease-out") &&
+    css.includes(".dts-slider[data-dragging='true'] .dts-slider__fill{transition:background-color 200ms ease-out}") &&
+    css.includes(".dts-slider[data-dragging='true'] .dts-slider__thumb{transition:none}"));
   check("MAX 渐变走配置变量（渐变色对 + 色彩空间整串进 --dts-max-grad，::before 只消费变量；HS 专用变量已随自动切换移除）",
     css.includes("background:var(--dts-max-grad,") &&
     !css.includes("max-grad-hs") &&
@@ -752,6 +755,55 @@ section("共存守卫 + DOM 桥");
     check("dispose 清除选框辉光与聊天框标记", !w.seat.attributes.has("data-dts-seat") &&
       !w.seat.attributes.has("data-dts-seat-glow") && !w.composer.attributes.has("data-dts-backdrop") &&
       !w.composer.attributes.has("data-dts-glow"));
+  }
+
+  // 会话标签更新只改文本节点，避免触发 bridge 的全 body childList observer 回扫。
+  {
+    const w = makeWorld();
+    const rowValue = makeSpan("High");
+    const createTextBackedSpan = (el) => {
+      const textNode = { nodeType: 3, nodeValue: el.textContent };
+      Object.defineProperties(el, {
+        firstChild: { get: () => textNode },
+        lastChild: { get: () => textNode },
+        textContent: {
+          get: () => textNode.nodeValue,
+          set: (value) => { throw new Error("textContent replacement should be avoided"); },
+        },
+      });
+      return textNode;
+    };
+    const rowText = createTextBackedSpan(rowValue);
+    const seatText = createTextBackedSpan(w.seatEffortSpan);
+    w.row.appendChild(w.row.selectors.span[0]);
+    w.row.appendChild(rowValue);
+    w.bridge.start();
+    w.bridge.setDraftText("Low");
+    w.bridge.setSeatThink({ visible: true, pct: 50, labelOverride: "Low" });
+    check("会话菜单和模型按钮的档位预览原位更新文本节点",
+      rowText.nodeValue === "Low" && seatText.nodeValue === "Low");
+    w.bridge.clearDraftText();
+    check("取消预览原位恢复先前的档位文字",
+      rowText.nodeValue === "High" && seatText.nodeValue === "High");
+    w.bridge.dispose();
+  }
+
+  // 外部扫描或延迟的 React effect 不能用上一次的席位档位覆盖当前拖动草稿。
+  {
+    const w = makeWorld();
+    const rowValue = makeSpan("High");
+    w.row.appendChild(w.row.selectors.span[0]);
+    w.row.appendChild(rowValue);
+    w.bridge.start();
+    w.bridge.setSeatThink({ visible: true, pct: 75, labelOverride: "High" });
+    w.bridge.setDraftText("Low");
+    w.bridge.scan();
+    w.bridge.setSeatThink({ visible: true, pct: 50, labelOverride: "High" }); // 模拟较晚到达的旧 effect
+    check("扫描与迟到的旧 effect 都保留当前拖动档位文字",
+      rowValue.textContent === "Low" && w.seatEffortSpan.textContent === "Low");
+    w.bridge.clearDraftText();
+    check("清除草稿后恢复扫描前的官方文字", w.seatEffortSpan.textContent === "High");
+    w.bridge.dispose();
   }
 
   // ── active() = false → 不注入；转 true 后 scan 挂上 ──

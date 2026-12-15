@@ -172,6 +172,13 @@
       var timer = null;
       var disposed = false;
 
+      /** 改单一文本子节点时原位写入；childList observer 不会被会话预览自身触发。 */
+      function assignDraftText(el, text) {
+        var textNode = el && el.firstChild;
+        if (textNode && textNode === el.lastChild && textNode.nodeType === 3) textNode.nodeValue = text;
+        else el.textContent = text;
+      }
+
       /** 本会话的 composer 容器：从锚点向上找官方标记。 */
       function composerOf() {
         var node = anchor();
@@ -189,13 +196,18 @@
         var record = draftTexts[key];
         if (record === null) return;
         try {
-          if (record.el.textContent === record.written) record.el.textContent = record.original;
+          if (record.el.textContent === record.written) assignDraftText(record.el, record.original);
         } catch (error) { /* 宿主可能已移除元素 */ }
         draftTexts[key] = null;
       }
       function clearDraftText() {
         restoreDraftText("row");
         restoreDraftText("seat");
+      }
+      /** 宿主已确认拖动档位：保留当前文字，放弃旧值快照，避免提交回报前闪回旧档。 */
+      function acceptDraftText() {
+        draftTexts.row = null;
+        draftTexts.seat = null;
       }
       function draftRowValue() {
         if (!current || !current.row || !current.row.children) return null;
@@ -220,14 +232,15 @@
         } else if (el.textContent !== record.written) {
           record.original = el.textContent;
         }
-        if (el.textContent !== text) el.textContent = text;
+        if (el.textContent !== text) assignDraftText(el, text);
         record.written = text;
       }
-      /** 拖动草稿写进官方菜单行的档位文字（席位文字走 setSeatThink 的 labelOverride 通道）。 */
+      /** 同一份拖动草稿同步写菜单行与收起态模型按钮的档位文字。 */
       function setDraftText(text) {
         if (disposed || typeof text !== "string" || text === "") return;
         try {
           writeDraftText("row", draftRowValue(), text);
+          syncSeatLabel(text, composerOf());
         } catch (error) { /* 找不到文字就保留官方显示 */ }
       }
       /** 席位档位名的草稿预览/还原：优先用已挂竖条的 textEl（免重扫），
@@ -247,7 +260,10 @@
        *  setSeatThink 直发路径共用——给席位再加同步步骤时只改这里，两条路径不再各自记。 */
       function applySeatData(data, composer) {
         try { syncSeatMeter(data, composer); } catch (seatError) { /* fail-open */ }
-        try { syncSeatLabel(data && data.labelOverride, composer); } catch (seatError) { /* fail-open */ }
+        // 拖动草稿比 React effect / MutationObserver 的上次快照新；迟到的旧数据不得闪回席位文字。
+        var draft = draftTexts.row !== null ? draftTexts.row : draftTexts.seat;
+        var labelOverride = draft !== null ? draft.written : data && data.labelOverride;
+        try { syncSeatLabel(labelOverride, composer); } catch (seatError) { /* fail-open */ }
       }
 
       function detach() {
@@ -471,6 +487,7 @@
         start: start,
         setDraftText: setDraftText,
         clearDraftText: clearDraftText,
+        acceptDraftText: acceptDraftText,
         setSeatThink: function (data) {
           lastSeatData = data;
           applySeatData(data, composerOf());

@@ -66,6 +66,7 @@
       ".dts-slider__border{position:absolute;inset:0;border-radius:inherit;border:1px solid var(--dts-fg-10)}",
       /* 填充：纯色绿；MAX 时渐变层淡入（纯色↔渐变不能直接插值，用透明度过渡） */
       ".dts-slider__fill{position:absolute;top:0;bottom:0;left:0;border-radius:9999px;overflow:hidden;background:var(--dts-success);transition:width 120ms ease-out,background-color 200ms ease-out}",
+      ".dts-slider[data-dragging='true'] .dts-slider__fill{transition:background-color 200ms ease-out}",
       ".dts-slider__fill::before{content:\"\";position:absolute;inset:0;border-radius:inherit;opacity:0;transition:opacity 200ms ease-out;background:var(--dts-max-grad,linear-gradient(270deg in oklch shorter hue,#4d93f8 0%,#22c55e 100%))}",
       ".dts-slider__fill[data-max='true']::before{opacity:1}",
       ".dts-slider__bubbles{position:absolute;inset:0}",
@@ -77,6 +78,7 @@
       ".dts-slider__stop[data-filled='true']{background:#fff;opacity:0.3}",
       ".dts-slider__stop[data-hovered='true']{transform:scale(1.75);opacity:1}",
       ".dts-slider__thumb{position:absolute;top:2px;width:" + THUMB_W_PX + "px;height:" + THUMB_W_PX + "px;border-radius:9999px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,0.12),0 0 0 0.5px rgba(0,0,0,0.06);transition:left 120ms ease-out}",
+      ".dts-slider[data-dragging='true'] .dts-slider__thumb{transition:none}",
       /* 原生 range 透明覆盖：轨道/滑钮尺寸与可视层一致，首尾档位与点击坐标才对齐。
          拖拽由插件自己接管指针（preventDefault + setPointerCapture）——官方菜单行
          会吃掉/取消原生拖拽的默认行为， NATIVE range 在里面拖不动（实测教训）。 */
