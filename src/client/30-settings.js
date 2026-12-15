@@ -30,7 +30,7 @@
     };
 
     /* ── 主题预设（内置两个；用户从中起步调样式，v1 不保存多份主题，见 CONFIG-DESIGN.md）──
-     *  preset:zcode      = ZCode 观感：绿→蓝、无氛围装饰、12 颗气泡；
+     *  preset:zcode      = Default：绿→蓝、无氛围装饰、12 颗气泡；内部 ID 保持不变。
      *  preset:highspeed  = ZCode HighSpeed 观感：蓝→紫、全套氛围、32 颗气泡（默认起步）。 */
     var PRESET_ZCODE_ID = "preset:zcode";
     var PRESET_HS_ID = "preset:highspeed";
@@ -39,7 +39,7 @@
       "preset:zcode": {
         effort: { from: "#22c55e", to: "#4d93f8", space: "oklch" },
         maxGradient: { threshold: 100, follow: true, from: "#22c55e", to: "#4d93f8" },
-        bubbles: { count: 12, speed: 1, threshold: 100 },
+        bubbles: { rhythm: "default", count: 12, speed: 1, threshold: 100 },
         meter: { mode: "follow", from: "#22c55e", to: "#4d93f8" },
         text: { mode: "follow", color: "#4d93f8" },
         menuText: { mode: "follow", color: "#4d93f8" },
@@ -50,8 +50,7 @@
       "preset:highspeed": {
         effort: { from: "#4d93f8", to: "#a855f7", space: "oklab" },
         maxGradient: { threshold: 100, follow: true, from: "#4d93f8", to: "#a855f7" },
-        // 3.2× brings the shared template's 32-bubble average close to ZCode HS's ~0.99s cycle.
-        bubbles: { count: 32, speed: 3.2, threshold: 100 },
+        bubbles: { rhythm: "highspeed", count: 32, speed: 1, threshold: 100 },
         meter: { mode: "follow", from: "#4d93f8", to: "#a855f7" },
         text: { mode: "follow", color: "#a855f7" },
         menuText: { mode: "follow", color: "#a855f7" },
@@ -83,6 +82,7 @@
       ["maxGradient", "from", "sliderGradientFrom", "hex"],
       ["maxGradient", "to", "sliderGradientTo", "hex"],
       ["bubbles", "count", "sliderBubbleCount", "count"],
+      ["bubbles", "rhythm", "sliderBubbleRhythm", "rhythm"],
       ["bubbles", "speed", "sliderBubbleSpeed", "speed"],
       ["bubbles", "threshold", "sliderBubbleThreshold", "pct"],
       ["meter", "mode", "seatMeterMode", "mode"],
@@ -116,6 +116,7 @@
       space: function (value, theme, section, field) { if (value === "oklab" || value === "oklch" || value === "srgb") theme[section][field] = value; },
       mode: function (value, theme, section, field) { if (value === "solid" || value === "custom") theme[section][field] = value; },
       textMode: function (value, theme, section, field) { if (value === "solid") theme[section][field] = value; },
+      rhythm: function (value, theme, section, field) { if (value === "default" || value === "highspeed") theme[section][field] = value; },
       count: function (value, theme, section, field) { if (typeof value === "number") theme[section][field] = clampBubbleCount(value, BUBBLE_COUNT_MIN); },
       speed: function (value, theme, section, field) { if (typeof value === "number") theme[section][field] = clampBubbleSpeed(value, BUBBLE_SPEED_MIN); },
     };
@@ -214,6 +215,11 @@
         var migrated = flatToTheme(source);
         if (migrated !== null) out.theme = normalizeTheme(migrated);
         else out.theme = presetTheme(out.activeThemeId);
+      }
+      // 旧配置没有节奏字段时，沿用原先由样式预设决定的节奏。
+      var storedRhythm = source.theme && source.theme.bubbles ? source.theme.bubbles.rhythm : source.sliderBubbleRhythm;
+      if (storedRhythm !== "default" && storedRhythm !== "highspeed") {
+        out.theme.bubbles.rhythm = out.activeThemeId === PRESET_ZCODE_ID ? "default" : "highspeed";
       }
       return out;
     }

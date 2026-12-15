@@ -7,6 +7,7 @@ import { check, section, finish, evaluateBundle, BUNDLE, makeEl, makeSpan, makeS
 /** 拖拽窗口兜底监听集（多处「结束后监听已清空」断言共用同一契约）。 */
 const WINDOW_POINTER_EVENTS = ['pointermove', 'pointerup', 'pointercancel'];
 const pointerListenersCleared = (listeners) => WINDOW_POINTER_EVENTS.every((k) => !listeners.get(k)?.size);
+const segment = (root, label, choice) => root.findByProps({ role: 'group', 'aria-label': label }).findAllByType('button').find(node => node.children.includes(choice));
 
 function setup({ captureFails = false, initial = 'high', settings = null, levels: configuredLevels = null, particles = false, selectResult = null } = {}) {
   const listeners = new Map(), frames = new Map(), cleanupTasks = [];
@@ -232,12 +233,63 @@ section('拖动中切换模型');
 }
 section('设置保存后同步已打开的会话');
 {
+  const s = setup({ initial: 'max' });
+  let card;
+  TestRenderer.act(() => { card = TestRenderer.create(React.createElement(s.lib.PluginSettingsCard)); });
+  const rhythm = choice => segment(card.root, '动效流动方式', choice);
+  const preview = () => card.root.findAllByProps({ className: 'dts-slider__bubble' });
+  const session = () => s.renderer.root.findAllByProps({ className: 'dts-slider__bubble' });
+  const initial = s.lib.readSettings();
+  TestRenderer.act(() => rhythm('平缓').props.onClick());
+  check('单独调整动效节奏即时预览但不改变会话与其他配置',
+    preview()[0].props.style.animationDuration === 'calc(2.6s * var(--dts-bubble-distance, 1))' &&
+    session()[0].props.style.animationDuration === 'calc(0.8s * var(--dts-bubble-distance, 1))' &&
+    s.lib.readSettings() === initial && rhythm('平缓').props['aria-pressed'] === true);
+  TestRenderer.act(() => card.root.findByProps({ className: 'dts-card__discard' }).props.onClick());
+  check('放弃后恢复已保存的动效节奏', rhythm('活跃').props['aria-pressed'] === true && preview()[0].props.style.animationDuration === session()[0].props.style.animationDuration);
+  TestRenderer.act(() => rhythm('平缓').props.onClick());
+  TestRenderer.act(() => card.root.findByProps({ className: 'dts-card__save' }).props.onClick());
+  check('保存节奏后会话同步且预设与其他参数保持原值', s.lib.readSettings().theme.bubbles.rhythm === 'default' &&
+    s.lib.readSettings().activeThemeId === initial.activeThemeId && s.lib.readSettings().theme.bubbles.count === initial.theme.bubbles.count &&
+    s.lib.readSettings().theme.effort.from === initial.theme.effort.from && session()[0].props.style.animationDuration === preview()[0].props.style.animationDuration);
+  TestRenderer.act(() => card.unmount());
+  TestRenderer.act(() => { card = TestRenderer.create(React.createElement(s.lib.PluginSettingsCard)); });
+  check('重新打开设置后保留独立选择的节奏', rhythm('平缓').props['aria-pressed'] === true);
+  TestRenderer.act(() => card.unmount());
+  s.close();
+}
+{
+  const s = setup({ initial: 'max' });
+  let card;
+  TestRenderer.act(() => { card = TestRenderer.create(React.createElement(s.lib.PluginSettingsCard)); });
+  const preview = () => card.root.findAllByProps({ className: 'dts-slider__bubble' });
+  const session = () => s.renderer.root.findAllByProps({ className: 'dts-slider__bubble' });
+  const input = label => card.root.findAllByType('input').find(node => node.props['aria-label'] === label);
+  const save = () => card.root.findByProps({ className: 'dts-card__save' }).props.onClick();
+  TestRenderer.act(() => input('动效速度').props.onChange({ currentTarget: { value: '2' } }));
+  TestRenderer.act(save);
+  check('HighSpeed 预览与会话使用同一官方节奏', preview()[0].props.style.animationDuration === 'calc(0.4s * var(--dts-bubble-distance, 1))' &&
+    preview()[1].props.style.animationDelay === session()[1].props.style.animationDelay &&
+    preview()[0].props.style.animationDuration === session()[0].props.style.animationDuration);
+  TestRenderer.act(() => card.root.findByProps({ 'data-dts-preset': 'preset:zcode' }).props.onClick());
+  TestRenderer.act(() => input('动效数量').props.onChange({ currentTarget: { value: '32' } }));
+  TestRenderer.act(() => input('动效速度').props.onChange({ currentTarget: { value: '2' } }));
+  check('切换预设后相同数量与速度仍各用对应节奏，保存前会话不变',
+    preview()[0].props.style.animationDuration === 'calc(1.3s * var(--dts-bubble-distance, 1))' &&
+    session()[0].props.style.animationDuration === 'calc(0.4s * var(--dts-bubble-distance, 1))');
+  TestRenderer.act(save);
+  check('保存 Default 预设后会话与预览使用同一节奏', session()[0].props.style.animationDuration === preview()[0].props.style.animationDuration &&
+    session()[1].props.style.animationDelay === preview()[1].props.style.animationDelay);
+  TestRenderer.act(() => card.unmount());
+  s.close();
+}
+{
   const s = setup();
   let card;
   TestRenderer.act(() => { card = TestRenderer.create(React.createElement(s.lib.PluginSettingsCard)); });
   const toggle = card.root.findByProps({ 'data-dts-key': 'menuTextColor' }).findByProps({ role: 'switch' });
   TestRenderer.act(() => toggle.props.onClick());
-  TestRenderer.act(() => card.root.findByProps({ 'aria-label': '思考档位 档位文字配色' }).props.onChange({ currentTarget: { value: 'solid' } }));
+  TestRenderer.act(() => segment(card.root, '思考档位 档位文字配色', '固定').props.onClick());
   TestRenderer.act(() => card.root.findByProps({ 'aria-label': '思考档位 档位文字颜色 HEX' }).props.onChange({ currentTarget: { value: '#2468ac' } }));
   check('菜单文字草稿保存前不改变会话', !s.rowValue.style.color);
   TestRenderer.act(() => card.root.findByProps({ className: 'dts-card__save' }).props.onClick());
@@ -276,13 +328,12 @@ section('设置保存后同步已打开的会话');
   let card;
   TestRenderer.act(() => { card = TestRenderer.create(React.createElement(s.lib.PluginSettingsCard)); });
   const toggle = key => card.root.findByProps({ 'data-dts-key': key }).findByProps({ role: 'switch' }).props.onClick();
-  const select = label => card.root.findByProps({ 'aria-label': label });
   const input = label => card.root.findAllByType('input').find(node => node.props['aria-label'] === label);
   const save = () => card.root.findByProps({ className: 'dts-card__save' }).props.onClick();
   check('模型选框默认描边和辉光在会话中启用', s.seat.getAttribute('data-dts-seat') === '1' && s.seat.getAttribute('data-dts-seat-glow') === '1');
   TestRenderer.act(() => toggle('theme.seat.borderOn'));
   TestRenderer.act(() => toggle('theme.composer.glowOn'));
-  TestRenderer.act(() => select('档位文字配色').props.onChange({ currentTarget: { value: 'solid' } }));
+  TestRenderer.act(() => segment(card.root, '档位文字配色', '固定').props.onClick());
   TestRenderer.act(() => input('档位文字颜色 HEX').props.onChange({ currentTarget: { value: '#123456' } }));
   check('未保存前会话保持原样', s.seat.getAttribute('data-dts-seat') === '1' && s.composer.getAttribute('data-dts-glow') === '1' && s.seatValue.style.color !== '#123456');
   TestRenderer.act(save);
@@ -294,7 +345,7 @@ section('设置保存后同步已打开的会话');
   TestRenderer.act(save);
   check('再次保存后独立切换选框描边与辉光', s.seat.getAttribute('data-dts-seat') === '1' && s.seat.getAttribute('data-dts-seat-glow') === null);
   check('再次保存后会话滑杆圆点同步关闭', s.renderer.root.findAllByProps({ 'data-dts-part': 'stop' }).length === 0);
-  TestRenderer.act(() => select('竖条配色').props.onChange({ currentTarget: { value: 'solid' } }));
+  TestRenderer.act(() => segment(card.root, '竖条配色', '固定').props.onClick());
   TestRenderer.act(() => input('颜色 HEX').props.onChange({ currentTarget: { value: '#10a020' } }));
   TestRenderer.act(() => input('颜色区间 起始色 HEX').props.onChange({ currentTarget: { value: '#234567' } }));
   TestRenderer.act(() => input('模型选框 描边 / 辉光 浅色模式 HEX').props.onChange({ currentTarget: { value: '#345678' } }));
@@ -311,7 +362,7 @@ section('设置保存后同步已打开的会话');
   check('保存后会话主题变量应用颜色区间及选框、输入框颜色', vars.includes('--dts-success:#234567;') && vars.includes('--dts-seat-border:#345678;') && vars.includes('--dts-composer-border:#456789;'));
   check('保存后会话档位动效使用新数量和出现位置', s.renderer.root.findAllByProps({ className: 'dts-slider__bubble' }).length === 5);
   check('保存后会话渐变使用新位置和自定义色对', s.fill().props['data-max'] === 'true' && vars.includes('#6789ab'));
-  check('保存后会话动效使用新速度', s.renderer.root.findAllByProps({ className: 'dts-slider__bubble' })[0].props.style.animationDuration === 'calc(1.3s * var(--dts-bubble-distance, 1))');
+  check('保存后会话动效使用新速度', s.renderer.root.findAllByProps({ className: 'dts-slider__bubble' })[0].props.style.animationDuration === 'calc(0.4s * var(--dts-bubble-distance, 1))');
 
   TestRenderer.act(() => toggle('seatThink'));
   TestRenderer.act(() => toggle('seatTextColor'));

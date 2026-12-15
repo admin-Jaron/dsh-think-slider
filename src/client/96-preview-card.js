@@ -276,6 +276,7 @@
           }),
           "preview-count", { "data-dts-part": "preview-count" },
         ),
+        props.actions,
       );
     }
 
@@ -288,6 +289,17 @@
     }
     function settingsInlineGrid(key, children) {
       return React.createElement("div", { className: "dts-card__inlineGrid", key: key }, children);
+    }
+    /** 多选一沿用官方按钮；每个选项可键盘聚焦并通过 aria-pressed 声明选中状态。 */
+    function segmentedControl(label, value, options, onChange) {
+      return React.createElement("div", { className: "dts-card__segments", role: "group", "aria-label": label },
+        options.map(function (option) {
+          var selected = option.value === value;
+          return React.createElement(UI.Button, {
+            key: option.value, type: "button", size: "sm", variant: selected ? "primary" : "outline",
+            "aria-pressed": selected, onClick: function () { onChange(option.value); },
+          }, option.label);
+        }));
     }
     function themeFieldRow(label, control, key, tag) {
       return React.createElement(tag || "label", {
@@ -356,7 +368,7 @@
       return React.createElement(ColorInput, { key: key, value: value, label: label, onChange: onChange });
     }
     /** 插件详情页设置卡片（plugins.bundle.config 插槽渲染）——主题编辑器：
-     *  预设二选一（ZCode / HighSpeed）起步 → 主题字段逐项可调（改动进草稿、
+     *  预设二选一（Default / HighSpeed）起步 → 主题字段逐项可调（改动进草稿、
      *  预览即时生效）→ 保存落 localStorage。纯配置插件：不保存多份主题、无自动切换。
      *  三键语义：保存 = 草稿写存储；放弃 = 只丢草稿回已保存值；恢复默认 = 立即清
      *  已保存配置回出厂观感（写存储，无需再保存）。 */
@@ -447,7 +459,7 @@
         }, labelText);
       };
 
-      /* 主题预设：二选一起步（点击 = 整份主题载入该预设；之后仍可逐项调整） */
+      /* 样式预设：载入颜色、装饰与动效参数；气泡节奏可继续单独调整。 */
       var presetRows = [];
       presetRows.push(React.createElement(
         "div",
@@ -463,38 +475,36 @@
             onClick: function () {
               setDraft(Object.assign({}, draft, { activeThemeId: id, theme: presetTheme(id) }));
             },
-          }, t(id === PRESET_ZCODE_ID ? "ZCode" : "HighSpeed"));
+          }, t(id === PRESET_ZCODE_ID ? "默认" : "高速"));
         }),
       ));
 
 
       /* 菜单滑杆：开关 → 结构件 → 气泡（子项随开关折叠；气泡参数在主题 bubbles 段） */
       var sliderRows = [];
-      sliderRows.push(makeSwitch("sliderOn"));
+      var sliderGroupRows = [makeSwitch("sliderOn")];
       var menuTextHeads = [makeSwitch("menuTextColor")];
       var menuTextRows = [];
       if (vc.menuTextColor === true) {
-        menuTextHeads.push(themeFieldRow(t("配色"), React.createElement("select", {
-          className: "dts-card__select", value: th.menuText.mode,
-          onChange: function (event) { patchTheme({ menuText: { mode: event.currentTarget.value } }); },
-          "aria-label": t("思考档位") + " " + t("档位文字配色"),
-        }, [
-          React.createElement("option", { key: "follow", value: "follow" }, t("跟随档位")),
-          React.createElement("option", { key: "solid", value: "solid" }, t("固定")),
-        ]), "menu-text-mode"));
+        menuTextHeads.push(themeFieldRow(t("配色"), segmentedControl(t("思考档位") + " " + t("档位文字配色"), th.menuText.mode, [
+          { value: "follow", label: t("跟随档位") }, { value: "solid", label: t("固定") },
+        ], function (value) { patchTheme({ menuText: { mode: value } }); }), "menu-text-mode", "div"));
         if (th.menuText.mode === "solid") {
           menuTextRows.push(themeFieldRow(t("颜色"), themeColorInput(th.menuText.color,
             t("思考档位") + " " + t("档位文字颜色"), function (v) { patchField("menuText", "color", v); }, "menu-text-color"), "menu-text-color", "div"));
         }
       }
       menuTextRows.unshift(settingsInlineGrid("menu-text-controls", menuTextHeads));
-      sliderRows.push(settingsGroup("menu-text-group", menuTextRows));
       if (vc.sliderOn !== false) {
         var stopsRows = [makeSwitch("sliderStops")];
         if (vc.sliderStops !== false) stopsRows.push(makeSwitch("sliderStopsHoverGrow"));
-        sliderRows.push(settingsGroup("stops-group", [settingsInlineGrid("stops-controls", stopsRows)]));
-        var bubbleRows = [makeSwitch("sliderBubbles")];
+        sliderGroupRows.push(settingsGroup("stops-group", [settingsInlineGrid("stops-controls", stopsRows)]));
+        var bubbleHeads = [makeSwitch("sliderBubbles")];
+        var bubbleRows = [];
         if (vc.sliderBubbles !== false) {
+          bubbleHeads.push(themeFieldRow(t("流动方式"), segmentedControl(t("动效流动方式"), th.bubbles.rhythm, [
+            { value: "default", label: t("平缓") }, { value: "highspeed", label: t("活跃") },
+          ], function (value) { patchTheme({ bubbles: { rhythm: value } }); }), "bubble-rhythm", "div"));
           var bubbleParameters = [];
           bubbleParameters.push(themeRangeRow("bubbles", "count", "数量", BUBBLE_COUNT_MIN, BUBBLE_COUNT_MAX, 1,
             function (v) { return String(v); }, "bubble-count", "动效数量"));
@@ -504,23 +514,20 @@
             function (v) { return String(v) + "%"; }, "bubble-threshold", "动效出现位置"));
           bubbleRows.push(React.createElement("div", { className: "dts-card__grid", key: "bubble-parameters" }, bubbleParameters));
         }
-        sliderRows.push(settingsGroup("bubbles-group", bubbleRows));
+        bubbleRows.unshift(settingsInlineGrid("bubble-controls", bubbleHeads));
+        sliderGroupRows.push(settingsGroup("bubbles-group", bubbleRows));
       }
+      sliderRows.push(settingsGroup("slider-group", sliderGroupRows));
+      sliderRows.push(settingsGroup("menu-text-group", menuTextRows));
 
       /* 颜色：滑杆胶囊/档位名文字/竖条（跟随态）共用同一把采样尺（主题 effort 段） */
       var colorRows = [];
       colorRows.push(themeColorPairRow("effort",
         [{ field: "from", key: "effort-from" }, { field: "to", key: "effort-to" }], "颜色区间", "effort"));
       var gradientSettings = [];
-      gradientSettings.push(themeFieldRow(t("渐变色彩空间"),
-        React.createElement("select", {
-          className: "dts-card__select", value: th.effort.space,
-          onChange: function (event) { patchTheme({ effort: { space: event.currentTarget.value } }); },
-        }, [
-          React.createElement("option", { key: "oklab", value: "oklab" }, "OKLab"),
-          React.createElement("option", { key: "oklch", value: "oklch" }, "OKLCH"),
-          React.createElement("option", { key: "srgb", value: "srgb" }, "sRGB"),
-        ]), "space"));
+      gradientSettings.push(themeFieldRow(t("渐变色彩空间"), segmentedControl(t("渐变色彩空间"), th.effort.space, [
+        { value: "oklab", label: "OKLab" }, { value: "oklch", label: "OKLCH" }, { value: "srgb", label: "sRGB" },
+      ], function (value) { patchTheme({ effort: { space: value } }); }), "space", "div"));
       gradientSettings.push(themeRangeRow("maxGradient", "threshold", "渐变位置", 0, 100, 5,
         function (v) { return String(v) + "%"; }, "max-threshold"));
       colorRows.push(settingsInlineGrid("gradient-settings", gradientSettings));
@@ -542,16 +549,9 @@
       var meterHeads = [makeSwitch("seatThink")];
       var meterRows = [];
       if (vc.seatThink !== false) {
-        meterHeads.push(themeFieldRow(t("配色"),
-          React.createElement("select", {
-            className: "dts-card__select", value: th.meter.mode,
-            onChange: function (event) { patchTheme({ meter: { mode: event.currentTarget.value } }); },
-            "aria-label": t("竖条配色"),
-          }, [
-            React.createElement("option", { key: "follow", value: "follow" }, t("跟随档位")),
-            React.createElement("option", { key: "solid", value: "solid" }, t("固定")),
-            React.createElement("option", { key: "custom", value: "custom" }, t("渐变")),
-          ]), "meter-mode"));
+        meterHeads.push(themeFieldRow(t("配色"), segmentedControl(t("竖条配色"), th.meter.mode, [
+          { value: "follow", label: t("跟随档位") }, { value: "solid", label: t("固定") }, { value: "custom", label: t("渐变") },
+        ], function (value) { patchTheme({ meter: { mode: value } }); }), "meter-mode", "div"));
         if (th.meter.mode === "solid") {
           meterRows.push(themeColorRow("meter", "from", "颜色", "meter-color"));
         } else if (th.meter.mode === "custom") {
@@ -564,15 +564,9 @@
       var textHeads = [makeSwitch("seatTextColor")];
       var textRows = [];
       if (vc.seatTextColor !== false) {
-        textHeads.push(themeFieldRow(t("配色"),
-          React.createElement("select", {
-            className: "dts-card__select", value: th.text.mode,
-            onChange: function (event) { patchTheme({ text: { mode: event.currentTarget.value } }); },
-            "aria-label": t("档位文字配色"),
-          }, [
-            React.createElement("option", { key: "follow", value: "follow" }, t("跟随档位")),
-            React.createElement("option", { key: "solid", value: "solid" }, t("固定")),
-          ]), "text-mode"));
+        textHeads.push(themeFieldRow(t("配色"), segmentedControl(t("档位文字配色"), th.text.mode, [
+          { value: "follow", label: t("跟随档位") }, { value: "solid", label: t("固定") },
+        ], function (value) { patchTheme({ text: { mode: value } }); }), "text-mode", "div"));
         if (th.text.mode === "solid") {
           textRows.push(themeColorRow("text", "color", "颜色", "text-color", "档位文字颜色"));
         }
@@ -614,7 +608,7 @@
       composerRows.push(settingsGroup("particle-group", particleRows));
 
       var presetSection = React.createElement("div", { className: "dts-card__section", key: "sec-preset" },
-        themeSectionTitle(t("主题预设")),
+        themeSectionTitle(t("样式预设")),
         presetRows,
       );
       var sliderSection = React.createElement("div", { className: "dts-card__section", key: "sec-slider" },
@@ -634,16 +628,7 @@
         composerRows,
       );
 
-      return React.createElement(
-        "div",
-        { className: "dts-card", "data-dts-part": "settings-card" },
-        React.createElement(SliderPreview, { vc: vc }),
-        presetSection,
-        sliderSection,
-        colorSection,
-        seatSection,
-        composerSection,
-        React.createElement(
+      var actions = React.createElement(
           "div",
           { className: "dts-card__actions" },
           React.createElement(UI.Button, {
@@ -661,6 +646,15 @@
             type: "button", variant: "primary", size: "sm", className: "dts-card__save", disabled: dirty === false,
             onClick: function () { writeSettings(draft); setDraft(null); },
           }, t(dirty === true ? "保存" : "已保存")),
-        ),
+        );
+      return React.createElement(
+        "div",
+        { className: "dts-card", "data-dts-part": "settings-card" },
+        React.createElement(SliderPreview, { vc: vc, actions: actions }),
+        presetSection,
+        colorSection,
+        sliderSection,
+        seatSection,
+        composerSection,
       );
     }

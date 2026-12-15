@@ -6,11 +6,11 @@ A reasoning-effort UI plugin for DeepSeek Harness (DSH). It adds a level slider 
 
 ## Features
 
-- **Level slider:** A slider appears in the model menu's reasoning-effort row. Drag to preview a level and release to submit; keyboard controls are also supported. Level dots, hover enlargement, and the level effect can be configured independently. The current effect uses bubbles, with adjustable count, speed multiplier (0.2–4×), and start position.
+- **Level slider:** A slider appears in the model menu's reasoning-effort row. Drag to preview a level and release to submit; keyboard controls are also supported. Level dots, hover enlargement, and the level effect can be configured independently. The bubble effect supports Calm or Lively flow, with adjustable count, speed multiplier (0.2–4×), and start position.
 - **Menu level text:** Enable independent coloring that follows the level or uses a fixed color. It also works when the slider is off.
 - **Model selector:** An energy meter appears beside the effort label. The label can follow the level color or use a fixed color. The meter and label coloring can be disabled independently.
 - **Composer:** Configure the border, glow, and floating particles independently. Border and glow share colors for light and dark modes; the model selector and composer have separate settings.
-- **Colors and presets:** Start with ZCode (green to blue) or HighSpeed (blue to purple), then adjust the color range, gradient color space and start position, gradient pair, and other colors. Use the color picker or enter HEX: six digits with or without `#` are accepted; three-digit shorthand expands when the field loses focus.
+- **Style presets:** Default (green to blue) and High speed (blue to purple) set colors, decoration parameters, and bubble flow style. Flow style, the color range, gradients, and effect parameters remain independently adjustable. Use the color picker or enter HEX: six digits with or without `#` are accepted; three-digit shorthand expands when the field loses focus.
 - **Live preview:** Edits enter a draft and appear in the preview immediately. Light, dark, and system appearance choices affect the preview only. Select **Save** to apply the draft to sessions, **Discard** to abandon it, or **Reset to defaults** to reset and save all settings immediately. The preview simulates 1–6 thinking levels; actual model levels come from DSH and are not limited by the preview.
 
 An unset effort uses the Off appearance without adding a Default level or writing Off. The model determines the actual default strength. If the host does not confirm a submitted level within 10 seconds, the plugin restores the display and reports a timeout; an already issued host request is not necessarily canceled.

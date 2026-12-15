@@ -220,20 +220,22 @@
       { top: 7, size: 4, duration: 3.6, delay: -3.1 },
     ];
 
-    /** 气泡动效原表（ZCode ComposerModelMenu.tsx 移植；固定种子错峰流动）。
-     *  cfg.count 覆盖数量（缺省 = 原表条数），cfg.speed 倍率缩放时长（钳 0.4~18s）；
-     *  count/speed 的钳制与存储侧同走 clampBubbleCount/clampBubbleSpeed。 */
+    /** 两种预设共用形状和渲染；HighSpeed 的周期/错峰取 ZCode 原公式。
+     *  速度同时缩放周期和延迟，保持每颗气泡的初始相位。 */
     function bubblesFor(cfg) {
       var speed = clampBubbleSpeed(cfg && cfg.speed, 1);
       var count = clampBubbleCount(cfg && cfg.count, EFFORT_BUBBLES.length);
+      var highspeed = cfg && cfg.rhythm === "highspeed";
       var out = [];
       for (var i = 0; i < count; i += 1) {
         var template = EFFORT_BUBBLES[i % EFFORT_BUBBLES.length];
+        var duration = highspeed ? (8 + i % 5) / 10 : template.duration;
+        var delay = highspeed ? -i * 0.137 : template.delay;
         out.push({
           top: template.top,
           size: template.size,
-          duration: clampNumber(template.duration / speed, 0.4, 18),
-          delay: template.delay,
+          duration: duration / speed,
+          delay: delay / speed,
         });
       }
       return out;

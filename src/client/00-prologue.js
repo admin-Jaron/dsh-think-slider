@@ -6,7 +6,7 @@
  *      气泡动效（顶格冒泡；数量/速度/阈值可配）+ oklch/oklab 渐变填充；
  *   2. 模型选框 Think 样式（ComposerThoughtIndicator）：能量竖条（300ms 弹性
  *      回填）+ 档位名采样色换色，挂在官方模型按钮上；
- *   3. 样式全部走主题模型：ZCode / HighSpeed 两套预设起步，详情页逐项可调；
+ *   3. 样式全部走主题模型：Default / HighSpeed 两套预设起步，详情页逐项可调；
  *      无模型自动切换（自动 HighSpeed 已按需求移除）。
  *
  * 锚点全用语义属性：button[aria-haspopup][aria-expanded][aria-controls]、

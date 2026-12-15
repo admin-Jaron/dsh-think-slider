@@ -12,7 +12,7 @@
 | 填充 | `var(--color-success)`；宽 `calc(14px + (100% - 28px) * p)`；120ms ease-out | 🔶 **用户设计偏移**：非(MAX+渐变)时填充 = `meterColorFor` 采样纯色，**思考档线性尺（与档位名文字/能量竖条三处同源）**，off 不参与（灰/无填充）；ZCode 是固定 success/blue 且无多纯色示例；MAX+渐变开的 `::before` 淡入保持原样；另加 background-color 200ms 过渡 |
 | MAX 渐变（普通） | `linear-gradient(270deg in oklch shorter hue, blue → success)`，200ms 淡入 | ✅ |
 | MAX 渐变（HS） | 填充变蓝；`linear-gradient(90deg in oklab, blue → purple)` | ✅（关「MAX 渐变」时同样回落采样纯色） |
-| MAX 气泡 | 普通 12 颗（2.6–3.6s 原表）；HS 32 颗沿用普通表，预设 speed=3.2×，280px 参考轨道平均周期约 0.98s（ZCode HS 约 0.99s）；单颗 duration / delay 排列不同 | 🔶 平均速度近似，未复制 ZCode 的 HS 专属时序表 |
+| MAX 气泡 | 普通 12 颗使用原表；HS 32 颗复用形状并使用官方周期、错峰公式 | ✅ 基准宽度与 1× 下时序一致；其他宽度按距离缩放以保持流速 |
 | 档位圆点 | size-1；filled 白 30%；hover scale 1.75；120ms | ✅ |
 | 圆钮 | 28px 白、shadow-sm、top 2px、`left calc((100% - 28px) * p)`、120ms | ✅ |
 | 原生 range 覆盖 | thumb 28px / margin-top 2px / 轨道 32px 全透明 | ✅ + 自接管指针（官方菜单行会取消原生拖拽，见 README） |
@@ -81,8 +81,7 @@ sin-hash seededUnit；startTop 94–100%、startLeft 0–100%、升浮 72–136p
 | 马赛克像素来源：官方取它自己渲染层的像素 | 🔶 DOM 读不到 → 官方同公式下的 surface+accent 混色马赛克（唯一近似，README 注明）
 ## 6. HighSpeed 模型面（HighspeedModelIndicator / isGlmHighspeedModel / useHighspeedComposerEntrance）
 
-- `isGlmHighspeedModel`（/glm/i + /highspeed|flashx/i，只看显示名）❌ 已移除（2026-12-04，
-  纯配置插件定案）：模型自动判定、data-hs 标记与 HS 专属逐颗气泡时序表一并删除；HS 预设保留 3.2× 的共享表速度倍率，观感完全由主题决定。
+- `isGlmHighspeedModel`（/glm/i + /highspeed|flashx/i，只看显示名）❌ 已移除：模型不再自动判定，预设载入的气泡节奏可手动修改。
 - 雷电图标 + "X HighSpeed" 标签 ➖（同上，无模型可标）。
 - activate/restore 锁定 ✅。
 
@@ -143,7 +142,7 @@ DSH 目录、扩散像素来源），1 项按用户指示移除（脑图标）�
 
 | 项 | 现状 | 对 ZCode |
 |---|---|---|
-| 配置组织 | 主题对象六段（effort / maxGradient / bubbles / meter / seat / composer）+ 预设二选一（ZCode / HighSpeed）起步 | 🔶 ZCode 为固定主题值，本插件逐项开放 |
+| 配置组织 | 主题对象 + 预设二选一（Default / HighSpeed）起步 | 🔶 ZCode 为固定主题值，本插件逐项开放 |
 | HS 观感切换 | 已移除：观感完全由用户主题决定，无模型判定（纯配置插件定案） | 🔶 ZCode HS 绑定模型类型 |
 | 多配置 | v1 不保存多份主题（无用户主题名录/导入导出/自定义触发规则；引擎已入库带测试，见 CONFIG-DESIGN 分期） | — 新增能力延后 |
 | 渲染消费 | themeToFlat 把主题投影为扁平视觉视图（渲染管线与全部原值不变） | — 实现形态 |

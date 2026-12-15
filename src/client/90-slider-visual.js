@@ -27,9 +27,9 @@
 
       var bubbles = null;
       if (filled && options.disabled !== true && vc.sliderBubbles && sliderBubblesOn(vc, display)) {
-        var bubbleKey = vc.sliderBubbleSpeed + "\u0000" + vc.sliderBubbleCount;
+        var bubbleKey = vc.sliderBubbleRhythm + "\u0000" + vc.sliderBubbleSpeed + "\u0000" + vc.sliderBubbleCount;
         if (bubbleTreeCache.key !== bubbleKey) {
-          var specs = bubblesFor({ speed: vc.sliderBubbleSpeed, count: vc.sliderBubbleCount });
+          var specs = bubblesFor({ rhythm: vc.sliderBubbleRhythm, speed: vc.sliderBubbleSpeed, count: vc.sliderBubbleCount });
           var nodes = [];
           for (var i = 0; i < specs.length; i += 1) {
             var spec = specs[i];

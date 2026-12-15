@@ -152,6 +152,7 @@ const SCHEMA_SRC_RE = /var SETTINGS_SCHEMA = \[[\s\S]*?\n    \];/;
 
 const constantNames = [
   "PACKAGE_ID", "HOST_DARK_ATTR",
+  "PRESET_HS_ID",
   "NO_THOUGHT_LEVEL_VALUES", "EFFORT_BUBBLES",
   "PARTICLE_COUNT", "PARTICLE_SPRITE_SIZE", "PARTICLE_RADIUS",
   "HIGHLIGHT_PARTICLE_RADIUS", "HIGHLIGHT_PARTICLE_BLUR",
@@ -231,12 +232,14 @@ check("原表 12 颗（缺省数量 = 原表条数）", lib.EFFORT_BUBBLES.lengt
 check("原表时长 2.6–3.6s（区间）", lib.EFFORT_BUBBLES.every((b) => b.duration >= 2.6 && b.duration <= 3.6));
 check("速度倍率范围 0.2–4×、步进 0.1×", C.BUBBLE_SPEED_MIN === 0.2 && C.BUBBLE_SPEED_MAX === 4 && C.BUBBLE_SPEED_STEP === 0.1);
 {
-  const highspeed = lib.bubblesFor({ count: 32, speed: 3.2 });
-  const highspeedAverage = highspeed.reduce((sum, bubble) => sum + bubble.duration, 0) / highspeed.length;
-  const sourceAverage = 31.7 / 32; // ZCode HIGHSPEED_BUBBLES: six 0.8–1.2 cycles plus 0.8, 0.9.
-  check("HS 预设速度倍率在 0.1 步进下最接近 ZCode HS 平均周期",
-    Math.abs(highspeedAverage - sourceAverage) < Math.abs(lib.bubblesFor({ count: 32, speed: 3.1 })
-      .reduce((sum, bubble) => sum + bubble.duration, 0) / 32 - sourceAverage));
+  const highspeed = lib.bubblesFor({ rhythm: "highspeed", count: 32, speed: 1 });
+  const fast = lib.bubblesFor({ rhythm: "highspeed", count: 32, speed: 4 });
+  check("HighSpeed 逐颗使用官方周期、错峰及共用形状",
+    highspeed.every((bubble, i) => Math.abs(bubble.duration - (8 + i % 5) / 10) < 1e-12 &&
+      Math.abs(bubble.delay + i * 0.137) < 1e-12 && bubble.top === lib.EFFORT_BUBBLES[i % 12].top && bubble.size === lib.EFFORT_BUBBLES[i % 12].size));
+  check("HighSpeed 倍速同步缩放周期和错峰，4×不受额外时长下限限制",
+    fast.every((bubble, i) => Math.abs(bubble.duration - highspeed[i].duration / 4) < 1e-12 &&
+      Math.abs(bubble.delay - highspeed[i].delay / 4) < 1e-12) && fast[0].duration === 0.2);
 }
 {
   const normal = lib.bubblesFor();
@@ -251,6 +254,7 @@ check("速度倍率范围 0.2–4×、步进 0.1×", C.BUBBLE_SPEED_MIN === 0.2 
     lib.bubblesFor({ count: 99 }).length === 48 &&
     count20[15].top === normal[3].top &&
     fast[0].duration === normal[0].duration / 2 &&
+    fast[0].delay === normal[0].delay / 2 &&
     Math.abs(slowest[3].duration - 18) < 1e-12 &&
     Math.abs(fastest[3].duration - 0.9) < 1e-12 &&
     Math.abs(lib.bubblesFor({ speed: 0.01 })[3].duration - 18) < 1e-12 &&
@@ -262,7 +266,7 @@ check("速度倍率范围 0.2–4×、步进 0.1×", C.BUBBLE_SPEED_MIN === 0.2 
     BUNDLE.includes("meterBackgroundFor(vc, sliderGradientOn(vc, display), display.fraction)") &&
     BUNDLE.includes("function sliderGradientOn(vc, display) {") &&
     BUNDLE.includes("function sliderBubblesOn(vc, display) {") &&
-    BUNDLE.includes("bubblesFor({ speed: vc.sliderBubbleSpeed, count: vc.sliderBubbleCount })"));
+    BUNDLE.includes("bubblesFor({ rhythm: vc.sliderBubbleRhythm, speed: vc.sliderBubbleSpeed, count: vc.sliderBubbleCount })"));
   check("气泡播放时长按实际动画层距离缩放：速度倍率与预览/会话共用",
     BUNDLE.includes("useBubbleDistanceDuration") &&
     BUNDLE.includes('animationDuration: "calc(" + spec.duration + "s * var(--dts-bubble-distance, 1))"') &&
@@ -360,7 +364,7 @@ return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, vi
     full.activeThemeId === env.PRESET_HS_ID &&
     full.theme.effort.from === "#4d93f8" && full.theme.effort.to === "#a855f7" && full.theme.effort.space === "oklab" &&
     full.theme.maxGradient.threshold === 100 && full.theme.maxGradient.follow === true &&
-    full.theme.bubbles.count === 32 && full.theme.bubbles.speed === 3.2 && full.theme.bubbles.threshold === 100 &&
+    full.theme.bubbles.count === 32 && full.theme.bubbles.speed === 1 && full.theme.bubbles.threshold === 100 &&
     full.theme.meter.mode === "follow" && full.theme.seat.borderOn === true && full.theme.seat.glowOn === true &&
     full.theme.composer.borderOn === true && full.theme.composer.glowOn === true && full.theme.composer.particlesOn === true &&
     full.theme.composer.borderLight === "#6041ff" && full.theme.composer.particlesLight === "#7453b0");
@@ -412,6 +416,12 @@ return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, vi
   })());
   check("无既有主题数据 → 主题跟预设选择器（选 ZCode 即 ZCode 观感起步）",
     env.normalizeSettings({ activeThemeId: "preset:zcode" }).theme.effort.from === "#22c55e");
+  check("节奏独立保存，缺失或非法时按预设回退", (() => {
+    const selected = env.normalizeSettings({ activeThemeId: "preset:highspeed", theme: { bubbles: { rhythm: "default" } } });
+    return env.effectiveVisual(selected).sliderBubbleRhythm === "default" &&
+      env.normalizeSettings({ activeThemeId: "preset:zcode", theme: { bubbles: { count: 4 } } }).theme.bubbles.rhythm === "default" &&
+      env.normalizeSettings({ activeThemeId: "preset:highspeed", theme: { bubbles: { rhythm: "bad" } } }).theme.bubbles.rhythm === "highspeed";
+  })());
   const s = env.normalizeSettings({ theme: { effort: { from: "#22c55e", to: "#4d93f8", space: "oklch" } } });
   const norm = env.effectiveVisual(s);
   check("生效视觉（纯配置插件）：恒为用户主题的扁平投影（无模型判定、无触发参数）",
@@ -423,7 +433,7 @@ return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, vi
   check("恢复默认：整份设置立即重置为插件默认（复用 writeSettings 写路径；与「放弃」只丢草稿不同）",
     (() => {
       const r = env.resetSettings();
-      return r.theme.effort.from === "#4d93f8" && r.theme.bubbles.count === 32 && r.theme.bubbles.speed === 3.2 &&
+      return r.theme.effort.from === "#4d93f8" && r.theme.bubbles.count === 32 && r.theme.bubbles.speed === 1 &&
         r.activeThemeId === env.PRESET_HS_ID && r.sliderStops === true &&
         r.v === env.SETTINGS_VERSION;
     })());
