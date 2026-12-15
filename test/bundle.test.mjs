@@ -23,7 +23,7 @@ section("包形状");
 {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   check("package.json: name = dsh-think-slider", pkg.name === "dsh-think-slider");
-  check("package.json: version 0.2.4", pkg.version === "0.2.4");
+  check("package.json: version 0.2.5", pkg.version === "0.2.5");
   check("package.json: 声明了 dsh.bundle.patch", pkg.dsh?.bundle?.patch === "./cordis.patch.yml");
   check("package.json: 声明了 web 客户端", pkg.dsh?.client?.platform === "web");
   check("package.json: inject 声明 locale 服务（官方 i18n 规范）",
@@ -336,7 +336,7 @@ section("设置 schema（主题模型 v3）");
   const schemaSrc = SCHEMA_SRC_RE.exec(settingsSrc)?.[0] ?? "";
   const keys = [...schemaSrc.matchAll(/key: "([a-zA-Z]+)"/g)].map((m) => m[1]);
   const wanted = ["seatThink", "seatTextColor", "menuTextColor", "sliderOn", "sliderStops", "sliderStopsHoverGrow", "sliderBubbles"];
-  check("6 个开关都在 schema（纯结构开关；统一组件前缀命名；旧 HS/渐变/粒子/描边开关退役）",
+  check("结构开关都在 schema（纯结构开关；旧 HS/渐变/粒子/描边开关退役）",
     wanted.every((k) => keys.includes(k)) &&
     !keys.includes("highSpeed") && !keys.includes("maxGradient") &&
     !keys.includes("menuSlider") && !keys.includes("stops") && !keys.includes("bubbles") &&

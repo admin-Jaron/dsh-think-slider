@@ -1,6 +1,6 @@
-    /* ══════════════════════════ 样式（ZCode 一比一移植）═════════════════════════ */
+    /* ══════════════════════════ 样式（参考 ZCode 并适配 DSH）═════════════════════════ */
 
-    /** 四层辉光串（3/4/6.8/12px × 1/4/15/26%）：席位与聊天框（composer）同一派生，
+    /** 四层辉光串（3/4/6.8/12px × 1/4/15/26%）：席位与输入框（composer）同一派生，
      *  只差描边色变量——调层只改这里，两侧观感不漂移。 */
     function fourLayerGlow(borderVar) {
       return "0 0 3px color-mix(in srgb," + borderVar + " 1%,transparent)," +
@@ -9,7 +9,7 @@
         "0 0 12px color-mix(in srgb," + borderVar + " 26%,transparent)";
     }
 
-    /** 辉光态的内层 24px 3% 泛光：会话聊天框与预览舞台同一份（不与 fourLayerGlow
+    /** 辉光态的内层 24px 3% 泛光：会话输入框与预览舞台同一份（不与 fourLayerGlow
      *  合并——那是按描边色派生的四层串，这是恒定 3% 的内衬，语义不同）。 */
     function innerGlow(borderVar) {
       return "inset 0 0 24px color-mix(in srgb," + borderVar + " 3%,transparent)";
@@ -23,7 +23,7 @@
       return "color-mix(in srgb,var(--dsw-alias-label-primary," + fallback + ") " + pct + "%,transparent)";
     }
 
-    /** 席位宿主（会话官方按钮 + 详情页预览席位）与氛围宿主（会话聊天框 + 预览舞台）
+    /** 席位宿主（会话官方按钮 + 详情页预览席位）与氛围宿主（会话输入框 + 预览舞台）
      *  的选择器收口：三态规则、辉光变量声明、reduced-motion 清单都从这两串派生——
      *  加一种组合态或换宿主元素只改这里。 */
     var SEAT_HOSTS = ":is(button,.dts-preview__seat)";
@@ -92,8 +92,8 @@
       ".dts-seat__meter{position:relative;display:inline-block;width:4px;height:16px;overflow:hidden;border-radius:9999px;background:color-mix(in srgb,currentColor 10%,transparent);flex-shrink:0;margin:0;vertical-align:middle}",
       ".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success);transition:height 300ms cubic-bezier(0.34,1.56,0.64,1),background-color 200ms ease-out}",
       /* ── HS 输入框氛围（紫描边 + 四层辉光 + AMBIENCE_MS 的 cubic-bezier(0.45,0,0.55,1)；
-          辉光色 = 描边色派生；底色跟宿主聊天框自身背景，不覆盖）。
-          会话聊天框与预览舞台经 AMBIENCE_HOSTS 同一组规则（!important 只为盖宿主对
+          辉光色 = 描边色派生；底色跟宿主输入框自身背景，不覆盖）。
+          会话输入框与预览舞台经 AMBIENCE_HOSTS 同一组规则（!important 只为盖宿主对
           composer 的自带样式，预览舞台是自家元素不受影响）── */
       AMBIENCE_HOSTS + "[data-dts-backdrop='1']{border:1px solid var(--dts-composer-border,#6041ff) !important;transition:border-color " + AMBIENCE_BEZIER + "}",
       AMBIENCE_HOSTS + "[data-dts-glow='1']{box-shadow:var(--dts-z-glow-shadow)," + innerGlow("var(--dts-composer-border,#6041ff)") + " !important;transition:box-shadow " + AMBIENCE_BEZIER + "}",
@@ -109,7 +109,7 @@
          氛围宿主清单纯从 SEAT_HOSTS/AMBIENCE_HOSTS 派生——会话与预览一并覆盖。
          transition:none 带 !important：状态规则的组合选择器（含 :not）特异度更高，
          不加压不住——旧版这里从未真正静止过）。 */
-      "@media (prefers-reduced-motion: reduce){.dts-slider__bubbles{display:none}.dts-slider__bubble{animation:none}.dts-slider__stop,.dts-slider__thumb,.dts-slider__fill,.dts-slider__fill::before,.dts-seat__meterFill{transition:none}" + SEAT_HOSTS + "[data-dts-seat='1']," + SEAT_HOSTS + "[data-dts-seat-glow='1']," + AMBIENCE_HOSTS + "[data-dts-backdrop='1']," + AMBIENCE_HOSTS + "[data-dts-glow='1']{transition:none !important}}",
+      "@media (prefers-reduced-motion: reduce){.dts-slider__bubbles{display:none}.dts-slider__bubble{animation:none}.dts-slider__stop,.dts-slider__thumb,.dts-slider__fill,.dts-slider__fill::before,.dts-seat__meterFill,.dts-canvas--particles{transition:none}" + SEAT_HOSTS + "[data-dts-seat='1']," + SEAT_HOSTS + "[data-dts-seat-glow='1']," + AMBIENCE_HOSTS + "[data-dts-backdrop='1']," + AMBIENCE_HOSTS + "[data-dts-glow='1']{transition:none !important}}",
       /* ── 设置面板（挂在 body 上，样式必须是全局的）── */
       ".dts-card{display:flex;flex-direction:column;gap:12px;min-width:0;font-family:var(--dsw-font-family,inherit);color:var(--dsw-alias-label-primary,#1b1c20)}",
       ".dts-card *,.dts-card *::before,.dts-card *::after{box-sizing:border-box}",

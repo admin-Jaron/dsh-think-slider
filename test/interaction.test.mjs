@@ -12,8 +12,13 @@ const segment = (root, label, choice) => root.findByProps({ role: 'group', 'aria
 function setup({ captureFails = false, initial = 'high', settings = null, levels: configuredLevels = null, particles = false, selectResult = null } = {}) {
   const listeners = new Map(), frames = new Map(), cleanupTasks = [];
   let scanTask = null, frameId = 0;
+  const motionListeners = new Set();
+  const motion = { matches: !particles,
+    addEventListener(type, fn) { if (type === 'change') motionListeners.add(fn); },
+    removeEventListener(type, fn) { if (type === 'change') motionListeners.delete(fn); },
+  };
   const win = {
-    matchMedia: () => ({ matches: !particles }),
+    matchMedia: () => motion,
     setInterval(fn) { scanTask = fn; return 1; }, clearInterval() { scanTask = null; },
     requestAnimationFrame(fn) { frames.set(++frameId, fn); return frameId; }, cancelAnimationFrame(id) { frames.delete(id); },
     setTimeout(fn) { cleanupTasks.push(fn); return cleanupTasks.length; },
@@ -78,6 +83,8 @@ function setup({ captureFails = false, initial = 'high', settings = null, levels
   return { lib, renderer, range, slider, fill, event, calls, target, win, listeners, row, rowValue, seatValue, seat, composer, doc, anchor,
     scan() { if (scanTask) scanTask(); },
     finishParticleCleanup() { for (const fn of cleanupTasks.splice(0)) fn(); },
+    setReducedMotion(value) { motion.matches = value; for (const fn of [...motionListeners]) fn(motion); },
+    motionListenerCount() { return motionListeners.size; },
     changeModel(provider, model, effort, nextLevels = levels) {
       snapshot = makeSnapshot({ provider, model, effort, levels: nextLevels });
       for (const listener of storeListeners) listener();
@@ -428,6 +435,32 @@ section('输入框重建与粒子迁移');
   TestRenderer.act(() => { s.anchor.parentNode = next; s.scan(); });
   check('输入框恢复后粒子和标记重新启用', count(next) === 1 && next.getAttribute('data-dts-glow') === '1');
   s.close(); s.finishParticleCleanup();
+}
+section('运行时切换减少动态效果');
+{
+  const s = setup({ particles: true });
+  const particles = () => s.composer.children.filter(node => node.getAttribute('data-dts-part') === 'particles');
+  check('开启前粒子运行且监听系统设置', particles().length === 1 && s.motionListenerCount() === 1);
+  TestRenderer.act(() => s.setReducedMotion(true));
+  check('运行中启用减少动态效果立即隐藏粒子', particles()[0]?.style.opacity === '0');
+  s.finishParticleCleanup();
+  check('减少动态效果下粒子退出并恢复宿主样式', particles().length === 0 && s.composer.style.isolation === '');
+  TestRenderer.act(() => s.setReducedMotion(false));
+  check('关闭减少动态效果后粒子重新启动', particles().length === 1);
+  s.close(); s.finishParticleCleanup();
+  check('卸载时移除动态效果设置监听', s.motionListenerCount() === 0);
+}
+{
+  const s = setup();
+  const particles = () => s.composer.children.filter(node => node.getAttribute('data-dts-part') === 'particles');
+  check('初始减少动态效果时不创建粒子', particles().length === 0 && s.motionListenerCount() === 1);
+  TestRenderer.act(() => s.setReducedMotion(false));
+  check('关闭初始减少动态效果后启动粒子', particles().length === 1);
+  TestRenderer.act(() => s.lib.writeSettings({ theme: { composer: { particlesOn: false } } }));
+  s.finishParticleCleanup();
+  TestRenderer.act(() => { s.setReducedMotion(true); s.setReducedMotion(false); });
+  check('用户关闭粒子后系统设置变化不重启粒子', particles().length === 0 && s.motionListenerCount() === 0);
+  s.close();
 }
 section('渐变阈值与档位排列');
 for (const [label, levels, id, threshold, expected] of [

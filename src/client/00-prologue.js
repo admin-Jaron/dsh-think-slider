@@ -1,7 +1,7 @@
 /**
- * dsh-think-slider — 客户端半边（2026-12-02 官方一比一轮定稿）
+ * dsh-think-slider — 客户端半边
  *
- * 把 ZCode 的推理档位 UI 搬进 DSH（纯配置插件）：
+ * 参考 ZCode 推理档位 UI，为 DSH 提供可配置样式：
  *   1. 菜单滑杆（composer-thought-slider）：胶囊轨道 + 白色圆钮 + 档位圆点 +
  *      气泡动效（顶格冒泡；数量/速度/阈值可配）+ oklch/oklab 渐变填充；
  *   2. 模型选框 Think 样式（ComposerThoughtIndicator）：能量竖条（300ms 弹性
@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
     var PACKAGE_ID = "dsh-think-slider";
     /** 不可见锚点注册进 conversation.input.right：每会话拿 sessionId 与 ctx 的立足点。 */
     var SLOT_NAME = "conversation.input.right";
-    /** 插槽条目 id 与词典命名空间都直接用包名（字面量只此一处）。 */
+    /** 插槽条目 id 与词典命名空间都使用包名。 */
     var ENTRY_ID = PACKAGE_ID;
     var ENTRY_ORDER = 46;
     /** 「加高那一行的上下内距」，让滑杆折行到第二行并铺满整行宽度。 */

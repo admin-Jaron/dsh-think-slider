@@ -1,6 +1,6 @@
 # dsh-think-slider 验证清单
 
-> 分层验证（STRUCTURE.md §6）。当前状态：L0/L1 离线全绿；L2–L5 待实机执行。
+> 分层验证。当前状态：L0/L1 离线全绿；L2–L5 待实机执行。
 > 每次跑完在下方记录日期与结论。
 
 ## L0 静态（已绿 ✅ 2026-12-04）
@@ -11,9 +11,9 @@
 - [x] `cordis.patch.yml` 行 name = 包名；`package.json` `files` 涵盖全部发布文件
 - [x] 图标 XML 合法，Chrome 栅格化像素分布符合设计色（渐变蓝紫在场）
 
-## L1 测试（已绿 ✅ 2026-12-08）
+## L1 测试（已绿 ✅ 2026-12-15）
 
-- [x] `npm test` = build + bundle.test.mjs + render.test.mjs 全绿（项数以运行输出为准，不写入文档）
+- [x] `npm test` = build + bundle / render / commit / interaction / particles / locale-lifecycle 测试全绿（项数以运行输出为准，不写入文档）
 - [x] 主题模型断言：themeToFlat(HighSpeed 预设) 与 visualDefaults 逐值相等；
       v2 扁平键迁移；坏值收口；effectiveVisual 纯投影与 memo 引用稳定
 - [x] 异步行为：提交超时、模型切换与迟到结果、默认状态显示、排队与目录延迟就绪
@@ -34,7 +34,7 @@
 - [ ] 详情页：回退 README 显示（预期行为，无 meta.detail）
 - [ ] 浅/深主题下图标可读
 
-## L4 行为（待实机，DESIGN.md §6）
+## L4 行为（待实机，DESIGN.md §5）
 
 - [ ] 打开模型菜单 →「推理等级」行下出现胶囊滑杆，档位与官方行一致
 - [ ] 拖动松手提交 → 触发按钮档位名更新；拖动过程中无网络请求
@@ -44,7 +44,7 @@
 
 ## L5 环境（待实机）
 
-- [ ] 浅/深主题、reduced-motion
+- [ ] 浅/深主题、运行中切换 reduced-motion
 - [ ] 与 dsh-slider-effort（.sse-inline）/ dsh-codex-effort-slider（.ces-inline）/
       zsh-high-speed（.zshs-inline）同时启用 → 滑杆行互让
 - [ ] 中文/英文界面各过一遍 L3/L4
@@ -57,3 +57,4 @@
 | 2026-12-08 | L0+L1 | 全绿（新增行锚点失联告警 + 发布面出处扫描） |
 | 2026-12-04 | 主题模型 | v2 扁平配置 → 主题模型（预设 + 单一可调主题）落地，旧数据自动迁移 |
 | 2026-12-04 | L2–L5 | 未执行——需 DSH 桌面端实机安装后人工核验 |
+| 2026-12-15 | L1 | 全绿；动态切换减少动态效果使用 DOM 与媒体查询桩验证，未做桌面端实机验证 |

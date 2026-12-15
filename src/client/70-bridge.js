@@ -487,7 +487,7 @@
         if (win && typeof win.setInterval === "function") timer = win.setInterval(scan, 400);
       }
 
-      /** 聊天框氛围的统一机制：给 composer 壳挂/摘一个布尔 data 属性（样式全在 CSS）。
+      /** 输入框氛围的统一机制：给 composer 壳挂/摘一个布尔 data 属性（样式全在 CSS）。
        *  描边（data-dts-backdrop）与辉光（data-dts-glow）是两个独立开关、同一套挂摘逻辑，
        *  对外收成 setComposerAmbience 一个数据对象式入口：新增第三个氛围标记 =
        *  加一个字段，不加方法不加调用点。 */

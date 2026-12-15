@@ -57,11 +57,31 @@
       var paletteKey = palette.light.color + "\u0000" + palette.dark.color;
       React.useEffect(function () {
         if (enabled !== true || typeof document === "undefined") return undefined;
-        var reduced = typeof window !== "undefined" && window.matchMedia &&
-          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        if (reduced) return undefined;
-        var stop = playFloatingParticles(document, window, getRect, getHost(), palette, getDark);
-        return function () { try { stop(); } catch (error) { /* 忽略 */ } };
+        var media = typeof window !== "undefined" && window.matchMedia
+          ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+        var stop = null;
+        function stopParticles() {
+          var current = stop;
+          stop = null;
+          if (current !== null) {
+            try { current(); } catch (error) { /* 清理失败不阻断卸载 */ }
+          }
+        }
+        function syncMotion() {
+          if (media && media.matches) {
+            stopParticles();
+          } else if (stop === null) {
+            stop = playFloatingParticles(document, window, getRect, getHost(), palette, getDark);
+          }
+        }
+        syncMotion();
+        if (media && media.addEventListener) media.addEventListener("change", syncMotion);
+        else if (media && media.addListener) media.addListener(syncMotion);
+        return function () {
+          if (media && media.removeEventListener) media.removeEventListener("change", syncMotion);
+          else if (media && media.removeListener) media.removeListener(syncMotion);
+          stopParticles();
+        };
       }, [enabled, scopeKey, paletteKey, hostKey]);
     }
 

@@ -585,7 +585,7 @@
       }
       seatRows.push(settingsGroup("seat-border-group", seatBorderRows));
 
-      /* 聊天框：描边 / 辉光（独立开关）/ 悬浮粒子，子配置随开关联动 */
+      /* 输入框：描边 / 辉光（独立开关）/ 悬浮粒子，子配置随开关联动 */
       var composerRows = [];
       var composerBorderRows = [settingsInlineGrid("composer-border-switches", [
         makeThemeSwitch("theme.composer.borderOn", "composer", "borderOn", "描边"),

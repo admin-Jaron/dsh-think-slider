@@ -1,6 +1,6 @@
-    /* ════════ 设置（主题模型 v3：结构开关 + 单一可调主题 + 内置 HS 触发）════════ */
+    /* ════════ 设置（主题模型 v3：结构开关 + 单一可调主题）════════ */
 
-    /* 存储键/广播事件名从包名派生（00-prologue 注释：包名字面量只 ENTRY_ID 一处）——
+    /* 存储键/广播事件名从包名派生——
        改包名时存储与事件键自动跟随，不会静默失联。 */
     var SETTINGS_KEY = PACKAGE_ID + ".settings";
     var SETTINGS_EVENT = PACKAGE_ID + ":settings";
@@ -29,7 +29,7 @@
       particleDark: "composerParticlesDark",
     };
 
-    /* ── 主题预设（内置两个；用户从中起步调样式，v1 不保存多份主题，见 CONFIG-DESIGN.md）──
+    /* ── 样式预设（两个起始样式，不保存多份主题，见 CONFIG-DESIGN.md）──
      *  preset:zcode      = Default：绿→蓝、无氛围装饰、12 颗气泡；内部 ID 保持不变。
      *  preset:highspeed  = ZCode HighSpeed 观感：蓝→紫、全套氛围、32 颗气泡（默认起步）。 */
     var PRESET_ZCODE_ID = "preset:zcode";
@@ -147,7 +147,7 @@
 
     /* 视觉默认（扁平视图）= 默认主题（HighSpeed 预设）的投影（定义见上方 VISUAL_DEFAULTS）：
      *  单一事实源，不再手抄一份表。命名规范：<组件><含义>：slider*（菜单滑杆）/ seat*（模型选框）/
-     *  composer*（聊天框）/ effort*（采样色尺）。sliderStopsHoverGrow 是结构开关（SETTINGS_SCHEMA），不在此表。 */
+     *  composer*（输入框）/ effort*（采样色尺）。sliderStopsHoverGrow 是结构开关（SETTINGS_SCHEMA），不在此表。 */
     function visualDefaults() { return Object.assign({}, VISUAL_DEFAULTS); }
 
     /* 主题规范化：逐字段校验（类型/范围/十六进制），坏值回落默认主题同名字段。
