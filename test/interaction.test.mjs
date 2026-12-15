@@ -8,7 +8,7 @@ import { check, section, finish, evaluateBundle, BUNDLE, makeEl, makeSpan, makeS
 const WINDOW_POINTER_EVENTS = ['pointermove', 'pointerup', 'pointercancel'];
 const pointerListenersCleared = (listeners) => WINDOW_POINTER_EVENTS.every((k) => !listeners.get(k)?.size);
 
-function setup({ captureFails = false, initial = 'high', settings = null, levels: configuredLevels = null, particles = false } = {}) {
+function setup({ captureFails = false, initial = 'high', settings = null, levels: configuredLevels = null, particles = false, selectResult = null } = {}) {
   const listeners = new Map(), frames = new Map(), cleanupTasks = [];
   let scanTask = null, frameId = 0;
   const win = {
@@ -56,7 +56,7 @@ function setup({ captureFails = false, initial = 'high', settings = null, levels
   const calls = [];
   const storeListeners = new Set();
   const directory = { store: { getSnapshot: () => snapshot, subscribe: listener => { storeListeners.add(listener); return () => storeListeners.delete(listener); } },
-    load: () => Promise.resolve(), select: value => { calls.push(value); return new Promise(() => {}); } };
+    load: () => Promise.resolve(), select: value => { calls.push(value); return selectResult || new Promise(() => {}); } };
   const ctx = { modelDirectories: { directoryFor: () => directory } };
   const target = { getBoundingClientRect: () => ({ left: 0, width: 300 }),
     setPointerCapture() { if (captureFails) throw new Error('capture failed'); }, releasePointerCapture() {} };
@@ -95,12 +95,25 @@ section('拖动显示与结束');
   check('拖动时菜单和模型按钮的可见读数同步为 Off', s.rowValue.textContent === 'Off' && s.seatValue.textContent === 'Off');
   TestRenderer.act(() => s.range().props.onPointerMove(s.event(286)));
   check('拖到 Max：显示草稿档位且尚未写入', s.range().props.value === 3 && s.range().props['aria-valuetext'] === 'Max' && s.fill().props.style.width !== '0px' && s.calls.length === 0 && s.rowValue.textContent === 'Max' && s.seatValue.textContent === 'Max');
+  const bubbles = s.renderer.root.findByProps({ 'data-dts-part': 'bubbles' });
   TestRenderer.act(() => s.range().props.onPointerUp(s.event(286)));
   check('会话滑杆松手后结束拖动状态', s.slider().props['data-dragging'] === 'false');
+  check('提交期间滑杆保持正常亮度并保留气泡节点', s.slider().props['data-disabled'] === 'false' && s.renderer.root.findAllByProps({ 'data-dts-part': 'bubbles' })[0] === bubbles);
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
+  check('提交期间仍禁止再次拖动和提交', s.range().props['aria-disabled'] === 'true' && s.calls.length === 1 && s.slider().props['data-dragging'] === 'false');
   check('松手只写入最终档位一次', s.calls.length === 1 && s.calls[0].reasoningEffort === 'max');
   check('提交等待宿主回报时保留选中的预览文字', s.rowValue.textContent === 'Max' && s.seatValue.textContent === 'Max');
   TestRenderer.act(() => s.changeModel('p', 'm', 'max'));
   check('宿主确认后预览文字自然成为正式档位', s.rowValue.textContent === 'Max' && s.seatValue.textContent === 'Max');
+  s.close();
+}
+{
+  let reject;
+  const selectResult = new Promise((_, fail) => { reject = fail; });
+  const s = setup({ selectResult });
+  TestRenderer.act(() => { s.range().props.onPointerDown(s.event(286)); s.range().props.onPointerUp(s.event(286)); });
+  await TestRenderer.act(async () => { reject(new Error('保存失败')); });
+  check('提交失败恢复原档位和操作，并显示错误', s.range().props.value === 2 && s.range().props['aria-disabled'] === undefined && s.renderer.root.findByProps({ 'data-dts-part': 'error' }).children.join('') === '保存失败');
   s.close();
 }
 {
