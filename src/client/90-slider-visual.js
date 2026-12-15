@@ -75,7 +75,7 @@
 
       return React.createElement(
         "div",
-        { className: "dts-slider__visual", "aria-hidden": "true", "data-dts-part": "visual" },
+        { key: options.visualKey, className: "dts-slider__visual", "aria-hidden": "true", "data-dts-part": "visual" },
         React.createElement(
           "div",
           { className: "dts-slider__track", "data-dts-part": "track" },

@@ -8,7 +8,7 @@
      *  因此总移动距离约为「实际填充宽度 × 108%」。速度倍率先生成参考距离下的播放时长，
      *  再按实际动画层宽度同比例调整时长和错峰延迟。 */
     var BUBBLE_REF_WIDTH_PX = 280;
-    function useBubbleDistanceDuration(ref, active) {
+    function useBubbleDistanceDuration(ref, active, visualKey) {
       React.useEffect(function () {
         if (active !== true) return undefined;
         var root = ref.current;
@@ -29,7 +29,7 @@
         var fill = distanceNode();
         if (fill !== root) ro.observe(fill);
         return function () { ro.disconnect(); };
-      }, [ref, active]);
+      }, [ref, active, visualKey]);
     }
 
     /** 设置快照订阅（模块级函数：引用恒稳定，uSES 的 subscribe 契约天然满足）。 */
@@ -312,7 +312,10 @@
       seatNamesRef.current = seatNames;
 
       var menuSliderRef = React.useRef(null);
-      useBubbleDistanceDuration(menuSliderRef, host !== null && menuSliderActive);
+      // 与 ZCode 一样，只在模型或档位目录切换时重建视觉层，避免跨模型补间。
+      // 输入层保留焦点；气泡宽度观察随视觉层一起重新绑定。
+      var sliderVisualKey = JSON.stringify([liveLevelKey, levels.map(function (level) { return level.id; })]);
+      useBubbleDistanceDuration(menuSliderRef, host !== null && menuSliderActive, sliderVisualKey);
       /* 模型选框 Think 样式（能量竖条 + 文字换色/HS 描边）：
          桥负责建/更新（官方重渲染换节点时由 scan 重建）。
          color = 竖条背景（MAX 是渐变串，只能进 background）；
@@ -539,6 +542,7 @@
               "div",
               { className: "dts-slider", "data-dts-part": "slider", "data-disabled": sliderDisabled ? "true" : "false", "data-dragging": draggingRef.current === true ? "true" : "false", ref: menuSliderRef },
               sliderVisualNodes({
+                visualKey: sliderVisualKey,
                 levels: levels,
                 index: effectiveIndex,
                 display: display,

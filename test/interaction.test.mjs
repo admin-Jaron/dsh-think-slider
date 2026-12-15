@@ -77,8 +77,8 @@ function setup({ captureFails = false, initial = 'high', settings = null, levels
   return { lib, renderer, range, slider, fill, event, calls, target, win, listeners, rowValue, seatValue, seat, composer, doc, anchor,
     scan() { if (scanTask) scanTask(); },
     finishParticleCleanup() { for (const fn of cleanupTasks.splice(0)) fn(); },
-    changeModel(provider, model, effort) {
-      snapshot = makeSnapshot({ provider, model, effort, levels });
+    changeModel(provider, model, effort, nextLevels = levels) {
+      snapshot = makeSnapshot({ provider, model, effort, levels: nextLevels });
       for (const listener of storeListeners) listener();
     },
     seatMeter() { return seat.children.find(node => node.className === 'dts-seat') || null; },
@@ -90,13 +90,13 @@ section('拖动显示与结束');
 {
   const s = setup();
   TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
-  check('会话滑杆拖动中启用即时位置更新', s.slider().props['data-dragging'] === 'true');
+  check('会话滑杆进入拖动状态', s.slider().props['data-dragging'] === 'true');
   check('拖到 Off：圆钮、填充和无障碍读数一致', s.range().props.value === 0 && s.range().props['aria-valuetext'] === 'Off' && s.fill().props.style.width === '0px');
   check('拖动时菜单和模型按钮的可见读数同步为 Off', s.rowValue.textContent === 'Off' && s.seatValue.textContent === 'Off');
   TestRenderer.act(() => s.range().props.onPointerMove(s.event(286)));
   check('拖到 Max：显示草稿档位且尚未写入', s.range().props.value === 3 && s.range().props['aria-valuetext'] === 'Max' && s.fill().props.style.width !== '0px' && s.calls.length === 0 && s.rowValue.textContent === 'Max' && s.seatValue.textContent === 'Max');
   TestRenderer.act(() => s.range().props.onPointerUp(s.event(286)));
-  check('会话滑杆松手后恢复静止态过渡', s.slider().props['data-dragging'] === 'false');
+  check('会话滑杆松手后结束拖动状态', s.slider().props['data-dragging'] === 'false');
   check('松手只写入最终档位一次', s.calls.length === 1 && s.calls[0].reasoningEffort === 'max');
   check('提交等待宿主回报时保留选中的预览文字', s.rowValue.textContent === 'Max' && s.seatValue.textContent === 'Max');
   TestRenderer.act(() => s.changeModel('p', 'm', 'max'));
@@ -176,6 +176,19 @@ section('拖动显示与结束');
   s.close();
 }
 section('界面模型切换');
+{
+  const s = setup();
+  const visual = () => s.renderer.root.findByProps({ 'data-dts-part': 'visual' });
+  const initialVisual = visual(), initialRange = s.range();
+  TestRenderer.act(() => s.changeModel('p', 'm', 'low'));
+  check('同模型档位切换保留视觉层以播放过渡', visual() === initialVisual && s.range() === initialRange);
+  TestRenderer.act(() => s.changeModel('p', 'new-model', 'high'));
+  check('切换模型重置视觉层且保留输入层', visual() !== initialVisual && s.range() === initialRange);
+  const nextVisual = visual();
+  TestRenderer.act(() => s.changeModel('p', 'new-model', 'high', [{ id: 'off', name: 'Off' }, { id: 'high', name: 'High' }]));
+  check('档位目录变化重置视觉层且保留输入层', visual() !== nextVisual && s.range() === initialRange);
+  s.close();
+}
 {
   const s = setup();
   TestRenderer.act(() => { s.range().props.onPointerDown(s.event(286)); s.range().props.onPointerUp(s.event(286)); });

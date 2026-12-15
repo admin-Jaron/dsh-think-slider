@@ -466,11 +466,11 @@ section("CSS");
   // ZCode composer-thought-slider 一比一的几何与时序
   check("轨道：top 4px / 高 24px；thumb 28px top 2px",
     css.includes("top:4px;height:24px") && css.includes("top:2px;width:28px;height:28px"));
-  check("fill/thumb 静止态保留过渡、拖动时即时跟随",
+  check("fill/thumb 在拖动和点击时保留 ZCode 短过渡",
     css.includes("transition:width 120ms ease-out,background-color 200ms ease-out") &&
     css.includes("transition:left 120ms ease-out") &&
-    css.includes(".dts-slider[data-dragging='true'] .dts-slider__fill{transition:background-color 200ms ease-out}") &&
-    css.includes(".dts-slider[data-dragging='true'] .dts-slider__thumb{transition:none}"));
+    !css.includes(".dts-slider[data-dragging='true'] .dts-slider__fill") &&
+    !css.includes(".dts-slider[data-dragging='true'] .dts-slider__thumb"));
   check("MAX 渐变走配置变量（渐变色对 + 色彩空间整串进 --dts-max-grad，::before 只消费变量；HS 专用变量已随自动切换移除）",
     css.includes("background:var(--dts-max-grad,") &&
     !css.includes("max-grad-hs") &&
