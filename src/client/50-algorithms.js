@@ -105,10 +105,10 @@
       };
     }
 
-    /** 默认值只借用关闭态外观，不改变宿主值，也不加入可选档位。
+    /** 未声明具体默认档时借用关闭态外观；已选档位不在列表时保留宿主名称。
      *  draftId（拖动草稿）是最高优先级的显示意图：盖过 optimistic/effective——
      *  组件里不再各自分支「当前显示哪个档」，会话滑杆/席位/无障碍读数都读这里的返回。 */
-    function effortPresentation(levels, effectiveId, optimistic, fallbackIndex, draftId) {
+    function effortPresentation(levels, effectiveId, optimistic, fallbackIndex, draftId, retainedLabel) {
       if (draftId !== null && draftId !== undefined) {
         var draftIndex = indexOfLevel(levels, draftId);
         if (draftIndex >= 0) return { index: draftIndex, display: thoughtDisplay(levels, draftId), isDefault: false };
@@ -122,9 +122,14 @@
         return { index: offIndex >= 0 ? offIndex : 0, display: thoughtDisplay(levels, null), isDefault: true };
       }
       var index = indexOfLevel(levels, id);
-      if (index < 0) index = fallbackIndex;
-      var level = levels[index];
-      return { index: index, display: thoughtDisplay(levels, level ? level.id : null), isDefault: false };
+      if (index < 0) {
+        index = fallbackIndex;
+        var fallback = levels[index];
+        var unknown = thoughtDisplay(levels, isNoThoughtLevel({ id: id }) ? null : fallback ? fallback.id : null);
+        unknown.label = optimistic !== null ? id : retainedLabel || id;
+        return { index: index, display: unknown, isDefault: false };
+      }
+      return { index: index, display: thoughtDisplay(levels, id), isDefault: false };
     }
 
     /** 菜单滑杆的几何（ZCode：fill 从圆心起算 STOP_INSET_PX，行进区宽 = 100% - THUMB_W_PX；常量与 20-styles 同源）。 */

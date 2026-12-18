@@ -74,12 +74,12 @@ section("包形状");
   check("bundle: 词典注册进 DSH locale 服务（register + bind）",
     BUNDLE.includes("ctx.locale.register(LOCALE_NS, DICTS)") && BUNDLE.includes("ctx.locale.bind(LOCALE_NS)"));
   check("bundle: 语种与官方对齐（zh/en/ja/es/fr/de/ru/pt）",
-    BUNDLE.includes('zh: identityDict(null, "zh-CN")') && BUNDLE.includes("en: DICT_EN") &&
+    BUNDLE.includes('zh: identityDict(null)') && BUNDLE.includes("en: DICT_EN") &&
     ["ja", "es", "fr", "de", "ru", "pt"]
-      .every((c) => BUNDLE.includes(`identityDict(DICT_${c.toUpperCase()}, "${c}")`)));
+      .every((c) => BUNDLE.includes(`identityDict(DICT_${c.toUpperCase()})`)));
   check("bundle: 中文即源键（en 词典有翻译、zh 恒等映射构造器在场）",
-    BUNDLE.includes('"思考档位": "Think level"') &&
-    BUNDLE.includes('"恢复默认": "Reset to defaults"') &&
+    BUNDLE.includes('"档位滑杆": "Level slider"') &&
+    BUNDLE.includes('"样式预设": "Style preset"') &&
     BUNDLE.includes("function identityDict"));
   check("快捷设置面板已移除（右键/长按不再劫持，配置统一走详情页卡片）",
     !BUNDLE.includes("contextmenu") && !BUNDLE.includes("installSettingsUi") &&
@@ -284,10 +284,17 @@ section("档位解析");
   check("从快照解析档位（官方 id + 显示名）", levels.length === 5 && levels[1].name === "Low");
   check("modelOf 命中且拿到显示名", lib.modelOf(snapshot)?.name === "GLM-5.3");
   check("生效档位 id：显式设置优先", lib.effectiveEffortId(snapshot) === "high");
-  check("无显式设置保留模型默认状态，不推断强度",
-    lib.effectiveEffortId({ current: { provider: "p1", model: "m1" }, groups: snapshot.groups }) === null);
+  check("无显式设置时使用目录声明的默认档位",
+    lib.effectiveEffortId({ current: { provider: "p1", model: "m1" }, groups: snapshot.groups }) === "medium");
   check("抗瞬时为空：同模型空列表用缓存兜底",
     lib.resolveLevels([], "p1\u0000m1", { key: "p1\u0000m1", levels }) === levels);
+  const cache = { key: "p1\u0000m1", levels };
+  check("加载期间保留档位，目录就绪后的空列表清除缓存",
+    lib.resolveLevels([], cache.key, cache, "loading") === levels &&
+    lib.resolveLevels([], cache.key, cache, "ready").length === 0 && cache.levels.length === 0 &&
+    lib.resolveLevels([], cache.key, cache, "loading").length === 0);
+  const emptyCurrentCache = { key: "p1\u0000m1", levels };
+  check("就绪且无当前模型时清除旧档位", lib.resolveLevels([], null, emptyCurrentCache, "ready").length === 0 && emptyCurrentCache.levels.length === 0);
   check("模型真换了不复用旧缓存", lib.resolveLevels([], "p9\u0000m9", { key: "p1\u0000m1", levels }).length === 0);
 }
 
@@ -308,14 +315,14 @@ section("漂浮粒子（ZCode floating-particles 原表）");
     lib.PARTICLES.every((p) =>
       p.cycleDuration >= 6.4 && p.cycleDuration <= 11.2 &&
       p.startTop >= 94 && p.startTop <= 100 &&
-      p.riseDistance >= 72 && p.riseDistance <= 136 &&
-      p.horizontalDrift >= -18 && p.horizontalDrift <= 18 &&
-      p.swayDistance >= -8 && p.swayDistance <= 8 &&
+      -p.yKeys[4] >= 72 && -p.yKeys[4] <= 136 &&
+      p.xKeys[4] >= -18 && p.xKeys[4] <= 18 &&
+      p.xKeys[1] >= -2.8 && p.xKeys[1] <= 2.8 &&
       p.phaseOffset >= 0 && p.phaseOffset <= 2.6));
   check("不透明度区间：高亮 0.82–0.98、普通 0.4–0.72",
     lib.PARTICLES.every((p) => p.highlight
-      ? p.opacity >= 0.82 && p.opacity <= 0.98
-      : p.opacity >= 0.4 && p.opacity <= 0.72));
+      ? p.opacityKeys[1] >= 0.82 && p.opacityKeys[1] <= 0.98
+      : p.opacityKeys[1] >= 0.4 && p.opacityKeys[1] <= 0.72));
   check("通道插值：关键点精确命中（t=0 → 首、t=0.12 → 第二、t=0.25 → 中点 1.5；t=1 不在定义域内，实际进度恒 <1）",
     lib.interpolateParticleChannel(0, [0, 1, 2, 3, 4]) === 0 &&
     lib.interpolateParticleChannel(0.12, [0, 1, 2, 3, 4]) === 1 &&
@@ -346,7 +353,7 @@ section("设置 schema（主题模型 v3）");
   const bubbleConsts = ["BUBBLE_COUNT_MIN", "BUBBLE_COUNT_MAX", "BUBBLE_SPEED_MIN", "BUBBLE_SPEED_MAX", "BUBBLE_SPEED_STEP"]
     .map((n) => `var ${n} = ${JSON.stringify(C[n])};`).join("\n");
   // SETTINGS_KEY/SETTINGS_EVENT 从包名派生（30-settings 复用 00-prologue 的单一包名来源）
-  const env = Function(`"use strict";
+  const env = Function("localStorage", `"use strict";
 var PACKAGE_ID = ${JSON.stringify(C.PACKAGE_ID)};
 ${extractFunction(BUNDLE, "isValidHex")}
 ${extractFunction(BUNDLE, "clampNumber")}
@@ -354,7 +361,7 @@ ${extractFunction(BUNDLE, "clampBubbleCount")}
 ${extractFunction(BUNDLE, "clampBubbleSpeed")}
 ${bubbleConsts}
 ${settingsSrc}
-return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, visualDefaults, PRESET_THEMES, presetTheme, normalizeTheme, flatToTheme, themeToFlat, effectiveVisual, SETTINGS_VERSION, DEFAULT_THEME_ID, PRESET_ZCODE_ID, PRESET_HS_ID, resetSettings };`)();
+return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, visualDefaults, PRESET_THEMES, presetTheme, normalizeTheme, flatToTheme, themeToFlat, effectiveVisual, SETTINGS_VERSION, DEFAULT_THEME_ID, PRESET_ZCODE_ID, PRESET_HS_ID, resetSettings };`)({ getItem: () => null, setItem: () => {} });
   const out = env.normalizeSettings({ sliderOn: "yes", sliderStops: false, unknown: 1 });
   check("布尔开关只收布尔、非法值回默认", out.sliderOn === true && out.sliderStops === false);
   const full = env.normalizeSettings(null);
@@ -437,8 +444,6 @@ return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, vi
         r.activeThemeId === env.PRESET_HS_ID && r.sliderStops === true &&
         r.v === env.SETTINGS_VERSION;
     })());
-  check("分组齐：模型选框 / 菜单滑杆（纯结构开关两组）",
-    ["模型选框", "思考档位"].every((g) => env.SETTINGS_SCHEMA.some((item) => item.group === g)));
 }
 
 /* ───────────────── 10. CSS（真求值）──────────────────────── */
@@ -526,7 +531,7 @@ section("CSS");
     (css.match(/background-color 200ms ease-out/g) ?? []).length >= 2);   // 滑杆 fill + 竖条 fill
   check("档位名文字换色：textColor 采样实色单独下发（独立开关 seatTextColor；渐变串绝不进 color）",
     BUNDLE.includes("textColor: vc.seatTextMode === \"solid\" ? vc.seatTextFixedColor : mixRgb(display.fraction, vc.effortFrom, vc.effortTo)") &&
-    BUNDLE.includes('setStyleIfChanged(seatMeter.textEl.style, "color", typeof data.textColor === "string" ? data.textColor : "");') &&
+    BUNDLE.includes('var color = typeof data.textColor === "string" ? data.textColor : "";') &&
     !BUNDLE.includes("tStyle.color = data.color"));
   check("会话切换（DSH 原地换 sessionId 不重挂组件）：目录按 sid 重建、三条视效由桥创建期补发统一重放",
     BUNDLE.includes("return ctx && sessionId !== null ? createDirectoryAccess(ctx, sessionId, timers) : null;") &&
@@ -575,19 +580,17 @@ section("i18n 词典");
   check("命名空间常量化", LOCALE_NS === "dsh-think-slider");
   const codes = Object.keys(DICTS);
   check("8 语种齐全且与官方对齐", codes.length === 8 && ["zh", "en", "ja", "es", "fr", "de", "ru", "pt"].every((c) => codes.includes(c)));
-  const sources = Object.keys(DICTS.en).filter((k) => k !== "locale.code");
+  const sources = Object.keys(DICTS.en);
   check(`全部词条被所有语种覆盖（${sources.length} 键 × 8 语种，无 undefined/空串）`,
     codes.every((c) => sources.every((k) => typeof DICTS[c][k] === "string" && DICTS[c][k].length > 0)));
-  check("locale.code 各归各位",
-    DICTS.zh["locale.code"] === "zh-CN" && DICTS.en["locale.code"] === "en" && DICTS.ja["locale.code"] === "ja");
-  check("zh 恒等映射（中文即源键，零维护）", DICTS.zh["思考档位"] === "思考档位" && DICTS.zh["档位切换失败"] === "档位切换失败");
+  check("zh 恒等映射（中文即源键，零维护）", DICTS.zh["档位滑杆"] === "档位滑杆" && DICTS.zh["档位切换失败"] === "档位切换失败");
   check("非英语种翻译生效（与源键不同）",
-    ["ja", "es", "fr", "de", "ru", "pt"].every((c) => DICTS[c]["档位滑杆"] !== "档位滑杆" && DICTS[c]["思考档位"] !== "思考档位"));
+    ["ja", "es", "fr", "de", "ru", "pt"].every((c) => DICTS[c]["档位滑杆"] !== "档位滑杆" && DICTS[c]["样式预设"] !== "样式预设"));
   check("词典无死键（每个键都在词典之外的源码里被引用；退役功能的翻译不残留）",
     (() => {
       const outside = BUNDLE.slice(0, BUNDLE.indexOf("var LOCALE_NS = ")) + BUNDLE.slice(BUNDLE.indexOf("function t(key, params)"));
       const unused = Object.keys(DICTS.en)
-        .filter((k) => k !== "locale.code" && !outside.includes('"' + k + '"'));
+        .filter((k) => !outside.includes('"' + k + '"'));
       return unused.length === 0 || (console.error("  死键:", unused.join("、")), false);
     })());
   check("schema 里每个 label 都是词典键（i18n 无死角）",
@@ -645,7 +648,7 @@ section("共存守卫 + DOM 桥");
     const row = makeEl("button", {
       "span": [spanLabel],
       // 共存守卫一趟复合选择器查三件事（ces/sse 类名 + 外来 slider 轨道）
-      ".ces-inline, .sse-inline, [role=\"slider\"]": [
+      ".ces-inline, .sse-inline, .zshs-inline, [role=\"slider\"], input[type=\"range\"]": [
         ...(opts.foreignCes ? [opts.foreignCes] : []),
         ...(opts.foreignSse ? [opts.foreignSse] : []),
         ...(opts.foreignSlider ? [opts.foreignSlider] : []),
@@ -684,10 +687,18 @@ section("共存守卫 + DOM 桥");
     const ownSlider = { closest: () => ({ className: "dts-inline" }) };
     check(".ces-inline 在场 → 让位", w0.bridgeNs.foreignSliderIn({ querySelectorAll: () => [{ className: "ces-inline", closest: () => null }] }));
     check(".sse-inline（effort 滑块插件）在场 → 让位", w0.bridgeNs.foreignSliderIn({ querySelectorAll: () => [{ className: "sse-inline", closest: () => null }] }));
+    check(".zshs-inline 容器在场时即让位", w0.bridgeNs.foreignSliderIn({ querySelectorAll: () => [{ className: "zshs-inline", closest: () => null }] }));
     check("外来 role=slider（不在 .dts-inline 里）→ 让位",
       w0.bridgeNs.foreignSliderIn({ querySelectorAll: () => [foreignSlider] }));
     check("只有自己的轨道 → 不让位",
       !w0.bridgeNs.foreignSliderIn({ querySelectorAll: () => [ownSlider] }));
+  }
+
+  {
+    const w = makeWorld();
+    let selector = "";
+    w.bridgeNs.foreignSliderIn({ querySelectorAll(value) { selector = value; return []; } });
+    check("共存检测包含原生 range 控件", selector.includes('input[type="range"]'));
   }
 
   // ── 行识别 ──
@@ -746,6 +757,18 @@ section("共存守卫 + DOM 桥");
       w.row.children.length === 0 && w.row.style.height === "" && w.row.style.paddingTop === "" && w.changed[1] === null);
   }
 
+  {
+    const w = makeWorld();
+    w.row.style.height = "24px";
+    w.row.style.paddingTop = "3px";
+    w.bridge.start();
+    w.row.style.height = "48px";
+    w.row.style.paddingBottom = "7px";
+    w.bridge.dispose();
+    check("卸载只恢复插件仍持有的行样式，保留宿主之后的改动",
+      w.row.style.height === "48px" && w.row.style.paddingTop === "3px" && w.row.style.paddingBottom === "7px");
+  }
+
   // ── 让位：别人的滑条先在 → 不注入 ──
   {
     const w = makeWorld({ foreignCes: makeEl("div") });
@@ -771,6 +794,29 @@ section("共存守卫 + DOM 桥");
     check("dispose 清除选框辉光与聊天框标记", !w.seat.attributes.has("data-dts-seat") &&
       !w.seat.attributes.has("data-dts-seat-glow") && !w.composer.attributes.has("data-dts-backdrop") &&
       !w.composer.attributes.has("data-dts-glow"));
+  }
+
+  {
+    const w = makeWorld();
+    w.seatEffortSpan.style.color = "host-original";
+    w.bridge.start();
+    w.bridge.setSeatThink({ visible: true, pct: 50, textColor: "plugin-color" });
+    w.bridge.setSeatThink({ visible: true, pct: 50, textColor: "" });
+    check("关闭选框换色时恢复原有内联颜色", w.seatEffortSpan.style.color === "host-original");
+    w.bridge.setSeatThink({ visible: true, pct: 50, textColor: "plugin-color" });
+    w.seatEffortSpan.style.color = "host-new";
+    w.bridge.dispose();
+    check("卸载不覆盖宿主后来修改的文字颜色", w.seatEffortSpan.style.color === "host-new");
+  }
+  {
+    const w = makeWorld();
+    w.seatEffortSpan.style.color = "host-original";
+    w.bridge.start();
+    w.bridge.setSeatThink({ visible: true, pct: 50, textColor: "plugin-color" });
+    w.seatEffortSpan.style.color = "host-new";
+    w.bridge.setSeatThink({ visible: true, pct: 50, textColor: "plugin-updated" });
+    w.bridge.dispose();
+    check("宿主改色后插件再次换色，卸载恢复宿主的新颜色", w.seatEffortSpan.style.color === "host-new");
   }
 
   // 会话标签更新只改文本节点，避免触发 bridge 的全 body childList observer 回扫。
@@ -910,7 +956,7 @@ section("离线回退");
   const detectSrc = extractFunction(BUNDLE, "detectLang");
   const interpSrc = extractFunction(BUNDLE, "interpolate");
   const fbSrc = extractFunction(BUNDLE, "fallbackT");
-  const env = Function(`"use strict";\nvar document = undefined; var navigator = {};\n${dictSrc}\n${detectSrc}\n${interpSrc}\n${fbSrc}\nreturn { fallbackT, interpolate };`)();
+  const env = Function("localStorage", `"use strict";\nvar document = undefined; var navigator = {};\n${dictSrc}\n${detectSrc}\n${interpSrc}\n${fbSrc}\nreturn { fallbackT, interpolate };`)();
   check("无 locale 服务时中文直出（zh 恒等）", env.fallbackT("思考档位") === "思考档位");
   check("插值 {name}", env.interpolate("{a}+{b}", { a: 1, b: 2 }) === "1+2");
   check("未知键原样返回", env.fallbackT("不存在的键") === "不存在的键");

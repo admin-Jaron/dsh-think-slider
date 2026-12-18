@@ -149,7 +149,9 @@ export function evaluateBundle(source, win, requireShim) {
     { __ModuleLoader__: { load(def) { definition = def; } } },
     win || {},
   );
-  new Function("require", "window", source)(requireShim, windowStub);
+  const values = new Map();
+  const storage = win?.localStorage ?? { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, String(value)) };
+  new Function("require", "window", "localStorage", source)(requireShim, windowStub, storage);
   return definition.factory((name) => name === "@deepseek-ai/dsh-client-ui-primitives" ? UI_PRIMITIVES : requireShim(name));
 }
 

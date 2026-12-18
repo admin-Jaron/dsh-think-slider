@@ -9,7 +9,7 @@ const WINDOW_POINTER_EVENTS = ['pointermove', 'pointerup', 'pointercancel'];
 const pointerListenersCleared = (listeners) => WINDOW_POINTER_EVENTS.every((k) => !listeners.get(k)?.size);
 const segment = (root, label, choice) => root.findByProps({ role: 'group', 'aria-label': label }).findAllByType('button').find(node => node.children.includes(choice));
 
-function setup({ captureFails = false, initial = 'high', settings = null, levels: configuredLevels = null, particles = false, selectResult = null } = {}) {
+function setup({ captureFails = false, initial = 'high', defaultEffort, provider = 'p', settings = null, levels: configuredLevels = null, particles = false, selectResult = null } = {}) {
   const listeners = new Map(), frames = new Map(), cleanupTasks = [];
   let scanTask = null, frameId = 0;
   const motionListeners = new Set();
@@ -34,13 +34,13 @@ function setup({ captureFails = false, initial = 'high', settings = null, levels
   composer.querySelectorAll = selector => selector.includes('aria-haspopup') ? [seat] : [];
   const labelFor = id => ({ off: 'Off', low: 'Low', high: 'High', max: 'Max' }[id] || 'Default');
   const seatModel = makeSpan('Model');
-  const seatValue = makeSpan(labelFor(initial)); seatValue.closest = () => seat;
+  const seatValue = makeSpan(labelFor(initial ?? defaultEffort)); seatValue.closest = () => seat;
   seat.appendChild(seatModel); seat.appendChild(seatValue);
   seat.querySelectorAll = selector => selector === 'span' ? seat.children.filter(node => node.tagName === 'SPAN') : [];
   const row = makeEl('button');
   row.isConnected = true;
   const rowLabel = makeSpan('推理等级');
-  const rowValue = makeSpan(labelFor(initial));
+  const rowValue = makeSpan(labelFor(initial ?? defaultEffort));
   row.appendChild(rowLabel); row.appendChild(rowValue);
   row.querySelectorAll = selector => selector === 'span' ? [rowLabel, rowValue] : [];
   const menu = makeEl('div'); menu.querySelectorAll = () => [row];
@@ -58,7 +58,7 @@ function setup({ captureFails = false, initial = 'high', settings = null, levels
   globalThis.document = doc;
   globalThis.window = win;
   const levels = configuredLevels || [{ id: 'off', name: 'Off' }, { id: 'low', name: 'Low' }, { id: 'high', name: 'High' }, { id: 'max', name: 'Max' }];
-  let snapshot = makeSnapshot({ provider: 'p', model: 'm', effort: initial, levels });
+  let snapshot = { ...makeSnapshot({ provider, model: 'm', effort: initial, defaultEffort, levels }), retainedEffort: labelFor(initial ?? defaultEffort) };
   const calls = [];
   const storeListeners = new Set();
   const directory = { store: { getSnapshot: () => snapshot, subscribe: listener => { storeListeners.add(listener); return () => storeListeners.delete(listener); } },
@@ -83,6 +83,7 @@ function setup({ captureFails = false, initial = 'high', settings = null, levels
   return { lib, renderer, range, slider, fill, event, calls, target, win, listeners, row, rowValue, seatValue, seat, composer, doc, anchor,
     scan() { if (scanTask) scanTask(); },
     finishParticleCleanup() { for (const fn of cleanupTasks.splice(0)) fn(); },
+    setPending(value) { snapshot = { ...snapshot, pending: value }; for (const listener of storeListeners) listener(); },
     setReducedMotion(value) { motion.matches = value; for (const fn of [...motionListeners]) fn(motion); },
     motionListenerCount() { return motionListeners.size; },
     changeModel(provider, model, effort, nextLevels = levels) {
@@ -94,11 +95,65 @@ function setup({ captureFails = false, initial = 'high', settings = null, levels
     close() { TestRenderer.act(() => renderer.unmount()); delete globalThis.document; delete globalThis.window; } };
 }
 
+section('模型目录与官方菜单一致');
+{
+  const s = setup({ initial: null, defaultEffort: 'high' });
+  check('模型声明 High 为默认档时，滑杆和宿主都显示 High', s.range().props.value === 2 && s.range().props['aria-valuetext'] === 'High' && s.seatValue.textContent === 'High' && s.calls.length === 0);
+  TestRenderer.act(() => { s.range().props.onPointerDown(s.event(195)); s.range().props.onPointerUp(s.event(195)); });
+  check('再次选择生效的默认档不会发送请求', s.calls.length === 0);
+  s.close();
+}
+{
+  const s = setup({ provider: 'deepseek-account', initial: 'high', defaultEffort: 'high' });
+  check('DeepSeek 默认非 Off 时滑杆不提供 Off', s.range().props.max === 2 && s.range().props.value === 1);
+  TestRenderer.act(() => { s.range().props.onPointerDown(s.event(14)); s.range().props.onPointerUp(s.event(14)); });
+  check('DeepSeek 滑杆最低档提交 Low', s.calls.length === 1 && s.calls[0].reasoningEffort === 'low');
+  s.close();
+}
+{
+  const s = setup({ provider: 'deepseek-account', initial: 'off', defaultEffort: 'high' });
+  check('已选 Off 被官方隐藏时仍显示 Off 和关闭态', s.range().props.max === 2 && s.range().props['aria-valuetext'] === 'Off' && s.fill().props.style.width === '0px' && s.seatValue.textContent === 'Off');
+  TestRenderer.act(() => { s.range().props.onPointerDown(s.event(14)); s.range().props.onPointerUp(s.event(14)); });
+  check('从隐藏的 Off 切换时只提交官方允许的 Low', s.calls.length === 1 && s.calls[0].reasoningEffort === 'low');
+  s.close();
+}
+section('其他入口的模型切换');
+{
+  const s = setup();
+  TestRenderer.act(() => s.setPending({ provider: 'p', model: 'm', reasoningEffort: 'low' }));
+  check('官方目录有待完成切换时禁用滑杆', s.range().props['aria-disabled'] === 'true');
+  TestRenderer.act(() => {
+    s.range().props.onPointerDown(s.event(286));
+    s.range().props.onKeyUp({ key: 'ArrowRight', currentTarget: { value: 3 } });
+  });
+  check('禁用时拖动和键盘释放均不提交', s.calls.length === 0);
+  TestRenderer.act(() => s.setPending(null));
+  check('官方切换结束后恢复操作', s.range().props['aria-disabled'] === undefined);
+  s.close();
+}
+{
+  const s = setup();
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
+  TestRenderer.act(() => s.setPending({ provider: 'p', model: 'm', reasoningEffort: 'low' }));
+  TestRenderer.act(() => s.range().props.onPointerUp(s.event(14)));
+  check('拖动期间其他入口开始切换时松手不提交', s.calls.length === 0);
+  s.close();
+}
+section('键盘提交');
+{
+  const s = setup();
+  TestRenderer.act(() => s.range().props.onChange({ currentTarget: { value: 3 } }));
+  check('键盘改变档位时发送一次请求', s.calls.length === 1 && s.calls[0].reasoningEffort === 'max');
+  TestRenderer.act(() => s.range().props.onKeyUp({ key: 'ArrowRight', currentTarget: { value: 3 } }));
+  check('请求进行中释放按键不会重复或排队提交', s.calls.length === 1);
+  s.close();
+}
 section('拖动显示与结束');
 {
   const s = setup();
   TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
   check('会话滑杆进入拖动状态', s.slider().props['data-dragging'] === 'true');
+  check('滑杆显式暴露 slider 角色，供其他插件识别并让位', s.range().props.role === 'slider');
   check('拖到 Off：圆钮、填充和无障碍读数一致', s.range().props.value === 0 && s.range().props['aria-valuetext'] === 'Off' && s.fill().props.style.width === '0px');
   check('拖动时菜单和模型按钮的可见读数同步为 Off', s.rowValue.textContent === 'Off' && s.seatValue.textContent === 'Off');
   TestRenderer.act(() => s.range().props.onPointerMove(s.event(286)));
@@ -238,6 +293,16 @@ section('拖动中切换模型');
   check('同批次切 provider 和窗口松手不提交并清理监听', s.calls.length === 0 && pointerListenersCleared(s.listeners));
   s.close();
 }
+section('请求成功但投影尚未更新时再次拖动');
+{
+  let resolve;
+  const s = setup({ selectResult: new Promise(done => { resolve = done; }) });
+  TestRenderer.act(() => { s.range().props.onPointerDown(s.event(286)); s.range().props.onPointerUp(s.event(286)); });
+  await TestRenderer.act(async () => { resolve({ ok: true }); });
+  TestRenderer.act(() => { s.range().props.onPointerDown(s.event(190)); s.range().props.onPointerUp(s.event(190)); });
+  check('先选 Max 再选旧快照的 High，真实滑杆会补发 High', s.calls.map(call => call.reasoningEffort).join(',') === 'max,high');
+  s.close();
+}
 section('设置保存后同步已打开的会话');
 {
   const s = setup({ initial: 'max' });
@@ -355,8 +420,8 @@ section('设置保存后同步已打开的会话');
   TestRenderer.act(() => segment(card.root, '竖条配色', '固定').props.onClick());
   TestRenderer.act(() => input('颜色 HEX').props.onChange({ currentTarget: { value: '#10a020' } }));
   TestRenderer.act(() => input('颜色区间 起始色 HEX').props.onChange({ currentTarget: { value: '#234567' } }));
-  TestRenderer.act(() => input('模型选框 描边 / 辉光 浅色模式 HEX').props.onChange({ currentTarget: { value: '#345678' } }));
-  TestRenderer.act(() => input('输入框 描边 / 辉光 深色模式 HEX').props.onChange({ currentTarget: { value: '#456789' } }));
+  TestRenderer.act(() => input('模型选框 描边 / 辉光 浅色 HEX').props.onChange({ currentTarget: { value: '#345678' } }));
+  TestRenderer.act(() => input('输入框 描边 / 辉光 深色 HEX').props.onChange({ currentTarget: { value: '#456789' } }));
   TestRenderer.act(() => toggle('theme.maxGradient.follow'));
   TestRenderer.act(() => input('渐变色对 起始色 HEX').props.onChange({ currentTarget: { value: '#6789ab' } }));
   TestRenderer.act(() => input('渐变位置').props.onChange({ currentTarget: { value: '0' } }));
@@ -537,7 +602,7 @@ section('模型按钮拖动预览与独立开关');
 {
   const s = setup({ settings: { seatTextColor: false } });
   TestRenderer.act(() => s.range().props.onPointerDown(s.event(286)));
-  check('单独关闭文字换色：能量条和文字读数仍跟随拖动', s.seatFill().style.height === '100%' && s.seatValue.style.color === '' && s.seatValue.textContent === 'Max');
+  check('单独关闭文字换色：能量条和文字读数仍跟随拖动', s.seatFill().style.height === '100%' && (s.seatValue.style.color || '') === '' && s.seatValue.textContent === 'Max');
   s.close();
 }
 {

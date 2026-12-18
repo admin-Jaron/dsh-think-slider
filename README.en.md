@@ -11,13 +11,13 @@ A reasoning-effort UI plugin for DeepSeek Harness (DSH). It adds a level slider 
 - **Model selector:** An energy meter appears beside the effort label. The label can follow the level color or use a fixed color. The meter and label coloring can be disabled independently.
 - **Composer:** Configure the border, glow, and floating particles independently. Border and glow share colors for light and dark modes; the model selector and composer have separate settings.
 - **Style presets:** Default (green to blue) and High speed (blue to purple) set colors, decoration parameters, and bubble flow style. Flow style, the color range, gradients, and effect parameters remain independently adjustable. Use the color picker or enter HEX: six digits with or without `#` are accepted; three-digit shorthand expands when the field loses focus.
-- **Live preview:** Edits enter a draft and appear in the preview immediately. Light, dark, and system appearance choices affect the preview only. Select **Save** to apply the draft to sessions, **Discard** to abandon it, or **Reset to defaults** to reset and save all settings immediately. The preview simulates 1–6 thinking levels; actual model levels come from DSH and are not limited by the preview.
+- **Preview:** Edits enter a draft and appear in the preview immediately. Light, dark, and system appearance choices affect the preview only. Select **Save** to apply the draft to sessions, **Discard** to abandon it, or **Reset to defaults** to reset and save all settings immediately. The preview simulates 1–6 thinking levels; actual model levels come from DSH and are not limited by the preview.
 
-An unset effort uses the Off appearance without adding a Default level or writing Off. The model determines the actual default strength. If the host does not confirm a submitted level within 10 seconds, the plugin restores the display and reports a timeout; an already issued host request is not necessarily canceled.
+When no effort is selected, the display follows the model directory’s declared default. If none is declared, it uses the Off appearance. The plugin does not write a level automatically. If the host does not confirm a submitted level within 10 seconds, the plugin restores the display and reports a timeout; an already issued host request is not necessarily canceled.
 
 ## Settings and reduced motion
 
-Settings are stored in DSH localStorage under `dsh-think-slider.settings`, with migration of legacy settings. Disabling or uninstalling the plugin does not remove them. To clear them, delete the key in DevTools → Application → Local Storage.
+Settings are stored in DSH localStorage under `dsh-think-slider.settings`, with migration of legacy settings. The plugin does not actively remove this key when disabled or uninstalled. To clear them, delete the key in DevTools → Application → Local Storage.
 
 With `prefers-reduced-motion: reduce`, bubbles are hidden, floating particles do not start, and the relevant slider, meter, border, and glow transitions are disabled.
 
@@ -40,7 +40,7 @@ The following commands and the `src/`, `scripts/`, `test/`, and `docs/` director
 
 ```bash
 pnpm install    # install development and test dependencies
-npm test        # build the client bundle and run offline, render, commit, interaction, and particle tests
+npm test        # check the client bundle and run offline tests
 npm run build   # build the client bundle only
 ```
 

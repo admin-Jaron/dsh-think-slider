@@ -117,6 +117,7 @@
       ".dts-card__group .dts-card__group .dts-card__opt{font-size:12px}",
       ".dts-card__opt>span{min-width:0;overflow-wrap:anywhere;cursor:pointer}",
       ".dts-card__opt>button{flex-shrink:0}",
+      ".dts-card__error{flex-basis:100%;text-align:right;font-size:12px;color:var(--dsw-alias-state-error-primary,#e5484d)}",
       ".dts-card__actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding-top:4px}",
       ".dts-card__section{display:flex;flex-direction:column;gap:8px;min-width:0;padding:12px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,0.22));border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-card-fill,transparent)}",
       ".dts-card__sectionTitle{font-weight:600;font-size:14px;color:var(--dsw-alias-label-primary,#1b1c20)}",

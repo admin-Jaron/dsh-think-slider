@@ -114,16 +114,16 @@
 
     /**
      * **共存守卫**：目标行里若已有别的滑条（别家 effort 滑杆的 `.sse-inline` /
-     * `.ces-inline` 类名、或任何不属于本插件的 slider 轨道）→ 本插件让位。
-     * 一趟复合选择器完成三查：scan 的稳态快路径每帧都进，三趟独立子树遍历是常驻开销。
+     * `.ces-inline` / `.zshs-inline` 类名、或任何不属于本插件的 slider 轨道）→ 本插件让位。
+     * 用复合选择器一次识别插件容器和滑杆，避免多次遍历目标行。
      */
     function foreignSliderIn(row) {
       try {
-        var candidates = row.querySelectorAll(".ces-inline, .sse-inline, [role=\"slider\"]");
+        var candidates = row.querySelectorAll(".ces-inline, .sse-inline, .zshs-inline, [role=\"slider\"], input[type=\"range\"]");
         for (var i = 0; i < candidates.length; i += 1) {
           var el = candidates[i];
           var cls = typeof el.className === "string" ? el.className : "";
-          if (cls.indexOf("ces-inline") >= 0 || cls.indexOf("sse-inline") >= 0) return true;
+          if (cls.indexOf("ces-inline") >= 0 || cls.indexOf("sse-inline") >= 0 || cls.indexOf("zshs-inline") >= 0) return true;
           if (!el.closest || !el.closest(".dts-inline")) return true;
         }
       } catch (error) { /* 认不出就不拦 */ }
@@ -299,10 +299,10 @@
         try {
           var previous = current.previous;
           if (row && row.style) {
-            row.style.height = previous.height;
-            row.style.flexWrap = previous.flexWrap;
-            row.style.paddingTop = previous.paddingTop;
-            row.style.paddingBottom = previous.paddingBottom;
+            if (row.style.height === "auto") row.style.height = previous.height;
+            if (row.style.flexWrap === "wrap") row.style.flexWrap = previous.flexWrap;
+            if (row.style.paddingTop === ROW_PADDING_BLOCK) row.style.paddingTop = previous.paddingTop;
+            if (row.style.paddingBottom === ROW_PADDING_BLOCK) row.style.paddingBottom = previous.paddingBottom;
           }
         } catch (error) { /* 还原失败不影响官方菜单自身 */ }
         current = null;
@@ -323,6 +323,13 @@
         else if (el.getAttribute(attr) !== null) el.removeAttribute(attr);
       }
 
+      function restoreSeatColor() {
+        if (!seatMeter || !seatMeter.colorRecord) return;
+        var record = seatMeter.colorRecord;
+        if (seatMeter.textEl.style.color === record.written) seatMeter.textEl.style.color = record.original;
+        seatMeter.colorRecord = null;
+      }
+
       function releaseSeatMeter() {
         if (seatMeter === null) return;
         try {
@@ -330,10 +337,7 @@
             seatMeter.button.removeAttribute(SEAT_GLOW_ATTR);
             seatMeter.button.removeAttribute(SEAT_GLOW2_ATTR);
           }
-          if (seatMeter.textEl && seatMeter.textEl.style) {
-            // 文字颜色是桥写上去的内联，还原即回官方色
-            seatMeter.textEl.style.color = "";
-          }
+          restoreSeatColor();
           if (seatMeter.el && seatMeter.el.parentNode) seatMeter.el.parentNode.removeChild(seatMeter.el);
         } catch (error) { /* 元素可能已被官方卸载 */ }
         seatMeter = null;
@@ -391,9 +395,19 @@
           setStyleIfChanged(fill.style, "background", typeof data.color === "string" ? data.color : "");
         }
         if (seatMeter.textEl.style) {
-          // 文字颜色 = 颜色区间采样实色（未填充档为空 = 官方色）。
-          // 别把竖条背景（color 字段，MAX 时是渐变串）写进 color：CSS 不认，整条失效。
-          setStyleIfChanged(seatMeter.textEl.style, "color", typeof data.textColor === "string" ? data.textColor : "");
+          var textStyle = seatMeter.textEl.style;
+          var color = typeof data.textColor === "string" ? data.textColor : "";
+          if (color === "") restoreSeatColor();
+          else {
+            var record = seatMeter.colorRecord;
+            if (!record) record = seatMeter.colorRecord = { original: textStyle.color || "", written: null, requested: null };
+            else if (textStyle.color !== record.written) record.original = textStyle.color || "";
+            if (record.requested !== color || textStyle.color !== record.written) {
+              textStyle.color = color;
+              record.written = textStyle.color;
+              record.requested = color;
+            }
+          }
         }
         // 描边/辉光挂在模型选框按钮上（两件事两个属性，样式全在 CSS）
         if (seatMeter.button) {

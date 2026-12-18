@@ -1,6 +1,6 @@
     /* ════════════════════════════ 组件 ════════════════════════════ */
 
-    /** 唯一实例守卫：插件可能被加载两份，两份 UI 会互相打架；同一时刻只允许一份渲染。 */
+    /** 同一工厂中的面板选举主实例，避免同一输入框重复注入。 */
     var __dtsLivePanels = [];
 
     /** 气泡的 animationDuration 是一轮播放时长，不存在独立的 CSS 流速属性。
@@ -35,8 +35,17 @@
     /** 设置快照订阅（模块级函数：引用恒稳定，uSES 的 subscribe 契约天然满足）。 */
     function subscribeSettings(listener) {
       if (typeof window === "undefined" || typeof window.addEventListener !== "function") return function () {};
+      function onStorage(event) {
+        if (event.key !== null && event.key !== SETTINGS_KEY) return;
+        try { if (event.storageArea && event.storageArea !== localStorage) return; } catch (error) { return; }
+        listener();
+      }
       window.addEventListener(SETTINGS_EVENT, listener);
-      return function () { window.removeEventListener(SETTINGS_EVENT, listener); };
+      window.addEventListener("storage", onStorage);
+      return function () {
+        window.removeEventListener(SETTINGS_EVENT, listener);
+        window.removeEventListener("storage", onStorage);
+      };
     }
 
     /** 设置快照订阅（localStorage + CustomEvent 的读侧）。与目录快照同走
@@ -180,7 +189,7 @@
       // 的 memo 与席位同步 effect 的「无关重渲染不抖」——缓存后派生链真正安定。
       var liveLevels = React.useMemo(function () { return levelsOf(state); }, [state]);
       var liveLevelKey = modelKeyOf(state);
-      var levels = resolveLevels(liveLevels, liveLevelKey, levelsCacheRef.current);
+      var levels = resolveLevels(liveLevels, liveLevelKey, levelsCacheRef.current, state.status);
       var levelCount = levels.length;
 
       // 生效视觉（纯配置插件）：恒为用户主题的扁平投影（无模型判定）。
@@ -281,7 +290,7 @@
         commitController.acknowledge(effectiveId);
       }, [commitController, effectiveId, optimistic]);
 
-      // 无法识别的非空档位：优先最近一次有效档位，再回退到中间；默认态单独按 Off 展示。
+      // 无法定位的档位沿用上次有效位置；未声明默认档时按 Off 外观展示。
       var lastSidRef = React.useRef(null);
       var lastValidIndexRef = React.useRef(-1);
       if (lastSidRef.current !== sessionId) {
@@ -309,15 +318,16 @@
       var disabledRef = React.useRef(false);
       // 提交中只禁止交互，维持当前视觉与气泡，避免松手后短暂变暗和重启动画。
       var sliderUnavailable = levelCount < 2;
-      var sliderDisabled = busy === true || sliderUnavailable;
+      var sliderDisabled = busy === true || state.pending != null || sliderUnavailable;
       disabledRef.current = sliderDisabled;
 
       // 拖动草稿 = 最高优先级显示意图，经 effortPresentation 统一收口：
       // 圆钮/填充/席位能量条与颜色/无障碍读数全读 presentation，不各自分支。
       var draftLevel = draggingRef.current === true && dragIndex !== null && host !== null ? levels[dragIndex] : null;
+      var retainedLabel = state && typeof state.retainedEffort === "string" ? state.retainedEffort : "";
       var presentation = React.useMemo(
-        function () { return effortPresentation(levels, effectiveId, optimistic, fallbackIndex, draftLevel ? draftLevel.id : null); },
-        [levels, effectiveId, optimistic, fallbackIndex, draftLevel],
+        function () { return effortPresentation(levels, effectiveId, optimistic, fallbackIndex, draftLevel ? draftLevel.id : null, retainedLabel); },
+        [levels, effectiveId, optimistic, fallbackIndex, draftLevel, retainedLabel],
       );
       var effectiveIndex = presentation.index;
       var display = presentation.display;
@@ -327,16 +337,17 @@
         if (bridgeRef.current !== null) bridgeRef.current.setMenuTextColor(menuTextColorRef.current);
       }, [vc, display]);
       // 能量条语义（ZCode）：只数思考档；滑杆几何在 sliderVisualNodes 里算。
-      var displayLabel = presentation.isDefault ? t("默认档位") : display.label;
+      var defaultLevelLabel = t("默认档位");
+      var displayLabel = presentation.isDefault ? defaultLevelLabel : display.label;
 
       // 默认态的官方按钮文字也要能找到（中文界面显示 Default）。
       var seatNames = React.useMemo(function () {
-        var names = ["Default", t("默认档位")];
+        var names = ["Default", defaultLevelLabel, retainedLabel];
         for (var n = 0; n < levels.length; n += 1) {
           if (levels[n] && typeof levels[n].name === "string" && levels[n].name.length > 0) names.push(levels[n].name);
         }
         return names;
-      }, [levels]);
+      }, [levels, defaultLevelLabel, retainedLabel]);
       seatNamesRef.current = seatNames;
 
       var menuSliderRef = React.useRef(null);
@@ -580,6 +591,7 @@
               }),
               React.createElement("input", {
                 type: "range",
+                role: "slider",
                 className: "dts-range",
                 "data-dts-part": "range",
                 min: 0,
@@ -602,7 +614,7 @@
                   if (sliderDisabled && !["Tab", "Escape"].includes(event.key)) event.preventDefault();
                 },
                 onKeyUp: function (event) {
-                  if (["Home", "End", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "PageUp", "PageDown"].indexOf(event.key) >= 0) {
+                  if (!sliderDisabled && ["Home", "End", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "PageUp", "PageDown"].indexOf(event.key) >= 0) {
                     commitIndex(Number(event.currentTarget.value));
                   }
                 },

@@ -259,20 +259,20 @@ section("PluginSettingsCard 渲染");
   check("分区标题「样式预设」只渲染一次（曾因 rows 内 + section 包装双标题而重复）",
     (card.match(/样式预设/g) ?? []).length === 1);
   check("文案规范化：实时预览 / 档位动效 / 悬停放大 / 渐变色彩空间 + OKLab·OKLCH·sRGB 正式选项名；自动切换文案已移除",
-    card.includes("实时预览") && !card.includes("不连宿主") &&
+    card.includes("预览") && !card.includes("不连宿主") &&
     card.includes("档位动效") && !card.includes("MAX 气泡") && card.includes("悬停放大") && !card.includes("圆点悬停放大") &&
     card.includes("渐变色彩空间") && card.includes(">OKLab<") && card.includes(">OKLCH<") && card.includes(">sRGB<") &&
     !card.includes("HighSpeed 模型自动切换") && !card.includes("GLM HighSpeed/FlashX"));
   check("样式配置区在场：颜色区间/阈值/竖条三态（跟随/固定/渐变）/粒子/描边/气泡控件 + 默认色回显",
     card.includes("渐变位置") && card.includes(">跟随档位<") && card.includes(">固定<") && card.includes(">渐变<") &&
-    card.includes('aria-label="输入框 悬浮粒子 浅色模式"') && card.includes("动效速度") &&
+    card.includes('aria-label="输入框 悬浮粒子 浅色"') && card.includes("动效速度") &&
     card.includes('value="#4d93f8"') && card.includes('value="#a855f7"'));
   check("思考档位与档位动效文案清晰，位置数值显示百分比", card.includes("思考档位") &&
     card.includes("档位滑杆") && card.includes("档位动效") && card.includes("出现位置") &&
     card.includes("渐变位置") && card.includes(">100%<") && !card.includes("启用滑杆") && !card.includes("气泡动效"));
   check("分组内颜色和气泡文案简短，控件仍有完整的无障碍名称",
     !card.includes(">外观<") && !card.includes("描边亮色") && !card.includes("粒子亮色") &&
-    card.includes('aria-label="模型选框 描边 / 辉光 浅色模式"') && card.includes('aria-label="输入框 描边 / 辉光 深色模式"') &&
+    card.includes('aria-label="模型选框 描边 / 辉光 浅色"') && card.includes('aria-label="输入框 描边 / 辉光 深色"') &&
     card.includes('aria-label="颜色区间 起始色"') && card.includes('aria-label="颜色区间 结束色"') &&
     card.includes('aria-label="动效数量"') && card.includes('aria-label="动效速度"') && card.includes('aria-label="动效出现位置"'));
 
@@ -402,9 +402,9 @@ section("设置卡交互");
   check("重新开启圆点时恢复独立的悬停设置", switchAt("sliderStopsHoverGrow").props["aria-checked"] === true);
   for (const [prefix, label] of [["seat", "模型选框"], ["composer", "输入框"]]) {
     TestRenderer.act(() => switchAt(`theme.${prefix}.borderOn`).props.onClick());
-    check(`${label}关闭描边但保留辉光时仍可设置辉光所用颜色`, !!colorAt(`${label} 描边 / 辉光 浅色模式`) && switchAt(`theme.${prefix}.glowOn`).props["aria-checked"] === true);
+    check(`${label}关闭描边但保留辉光时仍可设置辉光所用颜色`, !!colorAt(`${label} 描边 / 辉光 浅色`) && switchAt(`theme.${prefix}.glowOn`).props["aria-checked"] === true);
     TestRenderer.act(() => switchAt(`theme.${prefix}.glowOn`).props.onClick());
-    check(`${label}描边和辉光都关闭时隐藏颜色`, !colorAt(`${label} 描边 / 辉光 浅色模式`));
+    check(`${label}描边和辉光都关闭时隐藏颜色`, !colorAt(`${label} 描边 / 辉光 浅色`));
   }
   const textMode = () => renderer.root.findByProps({ "aria-label": "档位文字配色" });
   TestRenderer.act(() => textMode().findAllByType("button").find(node => node.children.includes("固定")).props.onClick());

@@ -169,7 +169,7 @@
         React.createElement(
           "div",
           { className: "dts-preview__tools", "data-dts-part": "preview-tools" },
-          React.createElement("span", null, t("实时预览")),
+          React.createElement("span", null, t("预览")),
           React.createElement("div", { className: "dts-preview__appearance", role: "group", "aria-label": t("外观") },
             [ { value: "light", label: "浅色" }, { value: "dark", label: "深色" }, { value: "system", label: "跟随系统" } ].map(function (option) {
               return React.createElement(UI.Button, { key: option.value, size: "sm", variant: appearanceState[0] === option.value ? "primary" : "ghost",
@@ -377,6 +377,9 @@
       var draftState = React.useState(null);
       var draft = draftState[0] || saved;
       var setDraft = draftState[1];
+      var errorState = React.useState(false);
+      var saveError = errorState[0];
+      var setSaveError = errorState[1];
       // 两侧序列化都按引用缓存（settingsCache / patch 各自稳定引用）：
       // 编辑期每个 input tick 的重渲染不再重复 JSON.stringify。
       var savedJson = React.useMemo(function () { return JSON.stringify(saved); }, [saved]);
@@ -427,8 +430,8 @@
        *  各一行，aria 名 = 前缀 + 模式词。keys = [网格 key, 亮行 key, 暗行 key]。 */
       var lightDarkColorGrid = function (section, fields, keys, ariaPrefix) {
         return React.createElement("div", { className: "dts-card__colorGrid", key: keys[0] }, [
-          themeColorRow(section, fields[0], "浅色模式", keys[1], ariaPrefix + " " + t("浅色模式")),
-          themeColorRow(section, fields[1], "深色模式", keys[2], ariaPrefix + " " + t("深色模式")),
+          themeColorRow(section, fields[0], "浅色", keys[1], ariaPrefix + " " + t("浅色")),
+          themeColorRow(section, fields[1], "深色", keys[2], ariaPrefix + " " + t("深色")),
         ]);
       };
       /** 数值行（标签 + fmt 实时值同行，整行原生拖动条在下；min/max/step 与 patch 都走 section.field；
@@ -631,20 +634,25 @@
       var actions = React.createElement(
           "div",
           { className: "dts-card__actions" },
+          saveError ? React.createElement("span", { className: "dts-card__error", role: "alert" }, t("保存失败，请重试")) : null,
           React.createElement(UI.Button, {
             type: "button",
             variant: "outline", size: "sm",
             // 恢复默认 = 立即重置已保存配置（写存储，界面即刻回出厂观感）；
             // 放弃 = 只丢草稿回到已保存值——两者语义不同，没保存过时结果才恰好一样。
-            onClick: function () { resetSettings(); setDraft(null); },
+            onClick: function () {
+              try { resetSettings(); setDraft(null); setSaveError(false); } catch (error) { setSaveError(true); }
+            },
           }, t("恢复默认")),
           dirty ? React.createElement(UI.Button, {
             type: "button", variant: "ghost", size: "sm", className: "dts-card__discard",
-            onClick: function () { setDraft(null); },
+            onClick: function () { setDraft(null); setSaveError(false); },
           }, t("放弃")) : null,
           React.createElement(UI.Button, {
             type: "button", variant: "primary", size: "sm", className: "dts-card__save", disabled: dirty === false,
-            onClick: function () { writeSettings(draft); setDraft(null); },
+            onClick: function () {
+              try { writeSettings(draft); setDraft(null); setSaveError(false); } catch (error) { setSaveError(true); }
+            },
           }, t(dirty === true ? "保存" : "已保存")),
         );
       return React.createElement(

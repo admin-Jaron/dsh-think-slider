@@ -11,6 +11,7 @@
       installStyles();
       applyThemeVars(visualDefaults());   // 幂等首刷：元素已在工厂期建好并被加载器认领
       // 官方规范：词典注册进 DSH locale 服务；语言选择/回退/插值归宿主管理。
+      localeService = ctx.locale || null;
       try {
         if (ctx.locale && typeof ctx.locale.register === "function") {
           if (typeof ctx.effect === "function") ctx.effect(function () { return ctx.locale.register(LOCALE_NS, DICTS); }, "think-slider.locale");
@@ -65,6 +66,7 @@
     // 只导出测试真正访问的键（bundle.test 走产物文本抽取，不经这里）；
     // 其余内部符号不加——接缝清单只增不减会让真正的测试契约埋在噪音里。
     exports.__internals = {
+      translate: t,
       HighSpeedPanel: HighSpeedPanel,
       PluginSettingsCard: PluginSettingsCard,
       createDirectoryAccess: createDirectoryAccess,

@@ -67,8 +67,8 @@ section('模型默认与 Off 的显示');
   const levels = lib.levelsOf(snapshot);
   const id = lib.effectiveEffortId(snapshot);
   const view = lib.effortPresentation(levels, id, null, 2);
-  check('null 保持模型默认，档位列表不增加 Default（即使元数据有默认值）', id === null && levels.map(x => x.id).join(',') === 'low,off,high');
-  check('默认态位于 Off 的位置且使用 Off 的无填充样式', view.isDefault && view.index === 1 && !view.display.filled && view.display.meterPct === 0);
+  check('未显式指定时显示官方目录的默认档位', id === 'high' && levels.map(x => x.id).join(',') === 'low,off,high');
+  check('目录默认 High 按 High 渲染，不自动写入', !view.isDefault && view.index === 2 && view.display.filled);
   const withoutOff = lib.effortPresentation([{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }], null, null, 1);
   check('没有 Off 时默认态也不伪装为思考强度', withoutOff.isDefault && withoutOff.index === 0 && !withoutOff.display.filled);
   const explicit = lib.effortPresentation(levels, 'off', null, 0);
@@ -97,6 +97,51 @@ section('模型默认与 Off 的显示');
   requests[1].resolve({ ok: true });
   await flush();
   check('成功且宿主回报后撤销定时器', timers.size === 0 && updates.at(-1).busy === false);
+  controller.dispose();
+}
+section('请求成功后等待投影');
+{
+  const timers = clock(), calls = [], requests = [];
+  const snapshot = makeSnapshot({ provider: 'p', model: 'm', effort: 'low', levels: null });
+  const controller = lib.createCommitController({ getSnapshot: () => snapshot, directory: () => ({ select(value) {
+    calls.push(value.reasoningEffort); const request = deferred(); requests.push(request); return request.promise;
+  } }) }, timers, () => {});
+  controller.send({ id: 'high' });
+  controller.send({ id: 'low' });
+  requests[0].resolve({ ok: true });
+  await flush();
+  check('投影仍为旧值时补发排队的旧档位', calls.join(',') === 'high,low');
+  requests[1].resolve({ ok: true }); await flush();
+  controller.send({ id: 'low' });
+  check('等待同一档位投影期间不重复提交', calls.length === 2);
+  controller.dispose();
+}
+section('官方模型目录约束');
+{
+  const levels = [{ id: 'off', name: 'Off' }, { id: 'low', name: 'Low' }, { id: 'high', name: 'High' }];
+  for (const provider of ['deepseek-account', 'deepseek-official']) {
+    const hidden = makeSnapshot({ provider, effort: null, defaultEffort: 'high', levels });
+    const allowed = makeSnapshot({ provider, effort: null, defaultEffort: 'off', levels });
+    check(provider + ' 隐藏非默认 Off，但保留默认 Off', lib.levelsOf(hidden).map(x => x.id).join(',') === 'low,high' && lib.levelsOf(allowed).map(x => x.id).join(',') === 'off,low,high');
+  }
+  const thirdParty = makeSnapshot({ provider: 'other', effort: null, defaultEffort: 'high', levels });
+  check('其他提供商保留目录中的 Off', lib.levelsOf(thirdParty).map(x => x.id).join(',') === 'off,low,high');
+  check('未知默认值保持默认态', lib.effectiveEffortId(makeSnapshot({ effort: null, levels })) === null);
+  const hiddenCurrent = lib.effortPresentation([{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }], 'off', null, 0, null, 'Off');
+  check('当前 Off 已被隐藏时仍显示真实名称和关闭态', hiddenCurrent.display.label === 'Off' && !hiddenCurrent.display.filled);
+  const unknownCurrent = lib.effortPresentation([{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }], 'special', null, 0, null, 'Special');
+  check('不在可选项的档位保留宿主名称', unknownCurrent.display.label === 'Special');
+}
+section('官方切换进行中');
+{
+  const timers = clock(), calls = [];
+  let snapshot = { ...makeSnapshot({ effort: 'low' }), pending: { provider: 'p1', model: 'm1', reasoningEffort: 'high' } };
+  const controller = lib.createCommitController({ getSnapshot: () => snapshot, directory: () => ({ select(value) { calls.push(value); return Promise.resolve({ ok: true }); } }) }, timers, () => {});
+  controller.send({ id: 'max' });
+  check('官方入口正在切换时控制器不提交', calls.length === 0);
+  snapshot = { ...snapshot, pending: null };
+  controller.send({ id: 'max' });
+  check('官方切换结束后控制器可提交', calls.length === 1);
   controller.dispose();
 }
 section('模型切换隔离');
@@ -146,6 +191,29 @@ section('模型切换隔离');
     p.controller.dispose();
   }
 }
+section('提交时目录重新绑定');
+{
+  const timers = clock(), calls = [];
+  let snapshot = makeSnapshot({ provider: 'p', model: 'old', effort: 'low' });
+  const controller = lib.createCommitController({ getSnapshot: () => snapshot, directory() {
+    snapshot = makeSnapshot({ provider: 'p', model: 'new', effort: 'high' });
+    return { select(value) { calls.push(value); } };
+  } }, timers, () => {});
+  controller.send({ id: 'max' });
+  check('目录解析期间切换模型不会向新目录提交旧模型的操作', calls.length === 0 && timers.size === 0);
+  controller.dispose();
+}
+{
+  const timers = clock(), calls = [];
+  let snapshot = makeSnapshot({ provider: 'p', model: 'm', effort: 'low' });
+  const controller = lib.createCommitController({ getSnapshot: () => snapshot, directory() {
+    snapshot = makeSnapshot({ provider: 'p', model: 'm', effort: 'high' });
+    return { select(value) { calls.push(value); } };
+  } }, timers, () => {});
+  controller.send({ id: 'high' });
+  check('解析新目录后已是目标档位时不重复提交', calls.length === 0);
+  controller.dispose();
+}
 section('目录延迟就绪');
 {
   const timers = clock(); let ready = false, notifications = 0, attempts = 0;
@@ -155,6 +223,22 @@ section('目录延迟就绪');
   for (let i = 0; i < 10; i++) timers.next();
   ready = true; timers.next();
   check('超过初始退避序列仍能恢复', attempts > 8 && notifications === 1 && timers.size === 0);
+  access.dispose();
+}
+section('目录实例切换');
+{
+  const timers = clock();
+  let loadsA = 0, loadsB = 0;
+  const directoryA = { store: { getSnapshot: () => ({ current: null }), subscribe: () => () => {} }, load() { loadsA++; } };
+  const directoryB = { store: { getSnapshot: () => ({ current: null }), subscribe: () => () => {} }, load() { loadsB++; } };
+  let active = directoryA;
+  const access = lib.createDirectoryAccess({ modelDirectories: { directoryFor: () => active } }, 's', timers);
+  access.subscribe(() => {});
+  active = directoryB;
+  access.directory();
+  check('短时间切换目录时两个实例都触发加载', loadsA === 1 && loadsB === 1);
+  access.directory();
+  check('重复解析同一实例不会重复加载', loadsB === 1);
   access.dispose();
 }
 finish();

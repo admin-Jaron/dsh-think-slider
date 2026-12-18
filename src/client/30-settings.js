@@ -127,13 +127,13 @@
 
     /* 结构开关（组件存在性）；视觉参数全部走 theme 字段（主题模型；纯配置插件，无自动切换） */
     var SETTINGS_SCHEMA = [
-      { key: "seatThink", kind: "switch", group: "模型选框", label: "能量竖条", default: true },
-      { key: "seatTextColor", kind: "switch", group: "模型选框", label: "档位文字", default: true },
-      { key: "menuTextColor", kind: "switch", group: "思考档位", label: "档位文字", default: false },
-      { key: "sliderOn", kind: "switch", group: "思考档位", label: "档位滑杆", default: true },
-      { key: "sliderStops", kind: "switch", group: "思考档位", label: "档位圆点", default: true },
-      { key: "sliderStopsHoverGrow", kind: "switch", group: "思考档位", label: "悬停放大", default: true },
-      { key: "sliderBubbles", kind: "switch", group: "思考档位", label: "档位动效", default: true },
+      { key: "seatThink", label: "能量竖条", default: true },
+      { key: "seatTextColor", label: "档位文字", default: true },
+      { key: "menuTextColor", label: "档位文字", default: false },
+      { key: "sliderOn", label: "档位滑杆", default: true },
+      { key: "sliderStops", label: "档位圆点", default: true },
+      { key: "sliderStopsHoverGrow", label: "悬停放大", default: true },
+      { key: "sliderBubbles", label: "档位动效", default: true },
     ];
 
     function schemaDefaults() {
@@ -206,7 +206,7 @@
         var item = schema[i];
         var value = pick(item.key);
         if (value === undefined) continue;
-        if (item.kind === "switch" && typeof value === "boolean") out[item.key] = value;
+        if (typeof value === "boolean") out[item.key] = value;
       }
       out.activeThemeId = source.activeThemeId === PRESET_ZCODE_ID ? PRESET_ZCODE_ID : DEFAULT_THEME_ID;
       // 主题来源：显式 theme 优先 → v2 扁平键迁移 → 预设起步（主题跟选择器一致）
@@ -263,18 +263,22 @@
     }
 
     var settingsCache = null;
+    var settingsRaw = null;
 
     function readSettings() {
-      if (settingsCache !== null) return settingsCache;
       var raw = null;
       try {
         if (typeof localStorage !== "undefined" && localStorage) raw = localStorage.getItem(SETTINGS_KEY);
-      } catch (error) { /* 读不到用默认 */ }
+      } catch (error) {
+        if (settingsCache !== null) return settingsCache;
+      }
+      if (settingsCache !== null && raw === settingsRaw) return settingsCache;
       var parsed = null;
       try { parsed = raw ? JSON.parse(raw) : null; } catch (error) { parsed = null; }
       var out = normalizeSettings(parsed);
       out.v = SETTINGS_VERSION;
       settingsCache = out;
+      settingsRaw = raw;
       return out;
     }
 
@@ -303,10 +307,11 @@
       }
       var next = normalizeSettings(merged);
       next.v = SETTINGS_VERSION;
+      var raw = JSON.stringify(next);
+      if (typeof localStorage === "undefined" || !localStorage) throw new Error("Storage unavailable");
+      localStorage.setItem(SETTINGS_KEY, raw);
       settingsCache = next;
-      try {
-        if (typeof localStorage !== "undefined" && localStorage) localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
-      } catch (error) { /* 存不下只影响「下次还记不记得」 */ }
+      settingsRaw = raw;
       try {
         if (typeof window !== "undefined" && typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
           window.dispatchEvent(new CustomEvent(SETTINGS_EVENT));

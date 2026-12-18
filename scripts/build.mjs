@@ -67,6 +67,8 @@ let previous = null;
 try { previous = readFileSync(OUT_PATH, "utf8"); } catch { /* 首次构建 */ }
 if (previous === bundle) {
   console.log(`build: lib/client.js 已是最新（${files.length} 个模块，${Buffer.byteLength(bundle, "utf8")} 字节）`);
+} else if (process.argv.includes("--check")) {
+  fail("lib/client.js 与源码不一致，请运行 npm run build");
 } else {
   writeFileSync(OUT_PATH, bundle);
   console.log(`build: lib/client.js 已生成（${files.length} 个模块，${Buffer.byteLength(bundle, "utf8")} 字节${previous === null ? "" : "，内容有更新"}）`);

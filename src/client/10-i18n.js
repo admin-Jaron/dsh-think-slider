@@ -3,14 +3,8 @@
     var LOCALE_NS = PACKAGE_ID;
 
     var DICT_EN = {
-      "默认档位": "Default",
-      "恢复默认": "Reset to defaults",
       "样式预设": "Style preset",
       "模型选框": "Model selector",
-      "请选择模型": "Select model",
-      "保存": "Save",
-      "放弃": "Discard",
-      "已保存": "Saved",
       "颜色": "Colors",
       "档位文字": "Effort text",
       "档位文字配色": "Text color mode",
@@ -23,7 +17,6 @@
       "悬浮粒子": "Floating particles",
       "描边": "Outline",
       "动效速度": "Effect speed",
-      "默认": "Default",
       "高速": "High speed",
       "流动方式": "Flow style",
       "动效流动方式": "Effect flow style",
@@ -42,7 +35,6 @@
       "固定": "Fixed",
       "渐变": "Gradient",
       "档位滑杆": "Level slider",
-      "思考档位": "Think level",
       "档位切换失败": "Level change failed",
       "档位切换超时，宿主未回报结果（已回滚显示）": "Level change timed out; display rolled back",
       "模型目录尚未就绪，无法写入档位": "Model directory not ready; level not written",
@@ -53,27 +45,13 @@
       "出现位置": "Start position",
       "配色": "Colors",
       "色对": "Color pair",
-      "外观": "Appearance",
-      "浅色": "Light",
-      "深色": "Dark",
-      "浅色模式": "Light mode",
-      "深色模式": "Dark mode",
-      "跟随系统": "System",
       "起始色": "Start color",
       "结束色": "End color",
-      "实时预览": "Live preview",
-      "locale.code": "en",
     };
 
     var DICT_JA = {
-      "默认档位": "デフォルト",
-      "恢复默认": "デフォルトに戻す",
       "样式预设": "スタイルプリセット",
       "模型选框": "モデルセレクター",
-      "请选择模型": "モデルを選択",
-      "保存": "保存",
-      "放弃": "破棄",
-      "已保存": "保存済み",
       "颜色": "カラー",
       "档位文字": "レベル文字",
       "档位文字配色": "文字色の設定",
@@ -86,7 +64,6 @@
       "悬浮粒子": "浮遊粒子",
       "描边": "アウトライン",
       "动效速度": "エフェクト速度",
-      "默认": "デフォルト",
       "高速": "高速",
       "流动方式": "流れ方",
       "动效流动方式": "エフェクトの流れ方",
@@ -105,7 +82,6 @@
       "固定": "固定",
       "渐变": "グラデーション",
       "档位滑杆": "レベルスライダー",
-      "思考档位": "思考レベル",
       "档位切换失败": "レベル切替に失敗しました",
       "档位切换超时，宿主未回报结果（已回滚显示）": "レベル切替がタイムアウトしました（表示をロールバック）",
       "模型目录尚未就绪，无法写入档位": "モデルディレクトリが未準備のため、レベルを書き込めません",
@@ -116,26 +92,13 @@
       "出现位置": "開始位置",
       "配色": "配色",
       "色对": "色の組み合わせ",
-      "外观": "外観",
-      "浅色": "ライト",
-      "深色": "ダーク",
-      "浅色模式": "ライトモード",
-      "深色模式": "ダークモード",
-      "跟随系统": "システムに従う",
       "起始色": "開始色",
       "结束色": "終了色",
-      "实时预览": "ライブプレビュー",
     };
 
     var DICT_ES = {
-      "默认档位": "Predeterminado",
-      "恢复默认": "Restaurar valores",
       "样式预设": "Preajuste de estilo",
       "模型选框": "Selector de modelo",
-      "请选择模型": "Selecciona un modelo",
-      "保存": "Guardar",
-      "放弃": "Descartar",
-      "已保存": "Guardado",
       "颜色": "Colores",
       "档位文字": "Texto de nivel",
       "档位文字配色": "Modo de color del texto",
@@ -148,7 +111,6 @@
       "悬浮粒子": "Partículas flotantes",
       "描边": "Contorno",
       "动效速度": "Velocidad del efecto",
-      "默认": "Predeterminado",
       "高速": "Alta velocidad",
       "流动方式": "Estilo de flujo",
       "动效流动方式": "Estilo de flujo del efecto",
@@ -167,7 +129,6 @@
       "固定": "Fijo",
       "渐变": "Degradado",
       "档位滑杆": "Deslizador de nivel",
-      "思考档位": "Nivel de pensamiento",
       "档位切换失败": "Error al cambiar de nivel",
       "档位切换超时，宿主未回报结果（已回滚显示）": "El cambio de nivel agotó el tiempo; se revirtió la vista",
       "模型目录尚未就绪，无法写入档位": "Directorio de modelos no listo; nivel no escrito",
@@ -178,26 +139,13 @@
       "出现位置": "Inicio",
       "配色": "Colores",
       "色对": "Par de colores",
-      "外观": "Apariencia",
-      "浅色": "Claro",
-      "深色": "Oscuro",
-      "浅色模式": "Modo claro",
-      "深色模式": "Modo oscuro",
-      "跟随系统": "Sistema",
       "起始色": "Color inicial",
       "结束色": "Color final",
-      "实时预览": "Vista previa en vivo",
     };
 
     var DICT_FR = {
-      "默认档位": "Par défaut",
-      "恢复默认": "Rétablir les valeurs",
       "样式预设": "Préréglage de style",
       "模型选框": "Sélecteur de modèle",
-      "请选择模型": "Sélectionnez un modèle",
-      "保存": "Enregistrer",
-      "放弃": "Abandonner",
-      "已保存": "Enregistré",
       "颜色": "Couleurs",
       "档位文字": "Texte de niveau",
       "档位文字配色": "Mode de couleur du texte",
@@ -210,7 +158,6 @@
       "悬浮粒子": "Particules flottantes",
       "描边": "Contour",
       "动效速度": "Vitesse de l’effet",
-      "默认": "Par défaut",
       "高速": "Haute vitesse",
       "流动方式": "Style de mouvement",
       "动效流动方式": "Style de mouvement de l’effet",
@@ -229,7 +176,6 @@
       "固定": "Fixe",
       "渐变": "Dégradé",
       "档位滑杆": "Curseur de niveau",
-      "思考档位": "Niveau de réflexion",
       "档位切换失败": "Échec du changement de niveau",
       "档位切换超时，宿主未回报结果（已回滚显示）": "Changement de niveau expiré ; affichage rétabli",
       "模型目录尚未就绪，无法写入档位": "Annuaire de modèles non prêt ; niveau non écrit",
@@ -240,26 +186,13 @@
       "出现位置": "Début",
       "配色": "Couleurs",
       "色对": "Paire de couleurs",
-      "外观": "Apparence",
-      "浅色": "Clair",
-      "深色": "Sombre",
-      "浅色模式": "Mode clair",
-      "深色模式": "Mode sombre",
-      "跟随系统": "Système",
       "起始色": "Couleur de début",
       "结束色": "Couleur de fin",
-      "实时预览": "Aperçu en direct",
     };
 
     var DICT_DE = {
-      "默认档位": "Standard",
-      "恢复默认": "Zurücksetzen",
       "样式预设": "Stilvorlage",
       "模型选框": "Modellauswahl",
-      "请选择模型": "Modell auswählen",
-      "保存": "Speichern",
-      "放弃": "Verwerfen",
-      "已保存": "Gespeichert",
       "颜色": "Farben",
       "档位文字": "Stufentext",
       "档位文字配色": "Textfarbmodus",
@@ -272,7 +205,6 @@
       "悬浮粒子": "Schwebende Partikel",
       "描边": "Umriss",
       "动效速度": "Effektgeschwindigkeit",
-      "默认": "Standard",
       "高速": "Hohe Geschwindigkeit",
       "流动方式": "Bewegungsstil",
       "动效流动方式": "Bewegungsstil des Effekts",
@@ -291,7 +223,6 @@
       "固定": "Fest",
       "渐变": "Farbverlauf",
       "档位滑杆": "Stufenregler",
-      "思考档位": "Denkstufe",
       "档位切换失败": "Stufenwechsel fehlgeschlagen",
       "档位切换超时，宿主未回报结果（已回滚显示）": "Stufenwechsel-Timeout; Anzeige zurückgerollt",
       "模型目录尚未就绪，无法写入档位": "Modellverzeichnis nicht bereit; Stufe nicht geschrieben",
@@ -302,26 +233,13 @@
       "出现位置": "Beginn",
       "配色": "Farben",
       "色对": "Farbpaar",
-      "外观": "Erscheinungsbild",
-      "浅色": "Hell",
-      "深色": "Dunkel",
-      "浅色模式": "Heller Modus",
-      "深色模式": "Dunkler Modus",
-      "跟随系统": "System",
       "起始色": "Startfarbe",
       "结束色": "Endfarbe",
-      "实时预览": "Live-Vorschau",
     };
 
     var DICT_RU = {
-      "默认档位": "По умолчанию",
-      "恢复默认": "Сбросить",
       "样式预设": "Пресет стиля",
       "模型选框": "Выбор модели",
-      "请选择模型": "Выберите модель",
-      "保存": "Сохранить",
-      "放弃": "Отменить",
-      "已保存": "Сохранено",
       "颜色": "Цвета",
       "档位文字": "Текст уровня",
       "档位文字配色": "Режим цвета текста",
@@ -334,7 +252,6 @@
       "悬浮粒子": "Парящие частицы",
       "描边": "Обводка",
       "动效速度": "Скорость эффекта",
-      "默认": "По умолчанию",
       "高速": "Высокая скорость",
       "流动方式": "Стиль движения",
       "动效流动方式": "Стиль движения эффекта",
@@ -353,7 +270,6 @@
       "固定": "Фиксированный",
       "渐变": "Градиент",
       "档位滑杆": "Ползунок уровня",
-      "思考档位": "Уровень размышления",
       "档位切换失败": "Не удалось сменить уровень",
       "档位切换超时，宿主未回报结果（已回滚显示）": "Истекло время смены уровня; показ откатен",
       "模型目录尚未就绪，无法写入档位": "Каталог моделей не готов; уровень не записан",
@@ -364,26 +280,13 @@
       "出现位置": "Начало",
       "配色": "Цвета",
       "色对": "Пара цветов",
-      "外观": "Оформление",
-      "浅色": "Светлая",
-      "深色": "Тёмная",
-      "浅色模式": "Светлая тема",
-      "深色模式": "Тёмная тема",
-      "跟随系统": "Система",
       "起始色": "Начальный цвет",
       "结束色": "Конечный цвет",
-      "实时预览": "Живой предпросмотр",
     };
 
     var DICT_PT = {
-      "默认档位": "Padrão",
-      "恢复默认": "Restaurar padrões",
       "样式预设": "Predefinição de estilo",
       "模型选框": "Seletor de modelo",
-      "请选择模型": "Selecione um modelo",
-      "保存": "Salvar",
-      "放弃": "Descartar",
-      "已保存": "Salvo",
       "颜色": "Cores",
       "档位文字": "Texto de nível",
       "档位文字配色": "Modo de cor do texto",
@@ -396,7 +299,6 @@
       "悬浮粒子": "Partículas flutuantes",
       "描边": "Contorno",
       "动效速度": "Velocidade do efeito",
-      "默认": "Padrão",
       "高速": "Alta velocidade",
       "流动方式": "Estilo de fluxo",
       "动效流动方式": "Estilo de fluxo do efeito",
@@ -415,7 +317,6 @@
       "固定": "Fixo",
       "渐变": "Degradê",
       "档位滑杆": "Controle de nível",
-      "思考档位": "Nível de pensamento",
       "档位切换失败": "Falha ao trocar de nível",
       "档位切换超时，宿主未回报结果（已回滚显示）": "Troca de nível expirou; exibição revertida",
       "模型目录尚未就绪，无法写入档位": "Diretório de modelos não pronto; nível não gravado",
@@ -426,43 +327,53 @@
       "出现位置": "Início",
       "配色": "Cores",
       "色对": "Par de cores",
-      "外观": "Aparência",
-      "浅色": "Claro",
-      "深色": "Escuro",
-      "浅色模式": "Modo claro",
-      "深色模式": "Modo escuro",
-      "跟随系统": "Sistema",
       "起始色": "Cor inicial",
       "结束色": "Cor final",
-      "实时预览": "Pré-visualização ao vivo",
     };
 
     /** zh = 恒等映射（中文即源键），其余语种 = 恒等底表 + 各自翻译（缺键回落中文原文）。 */
-    function identityDict(extra, code) {
+    function identityDict(extra) {
       var out = {};
       for (var k in DICT_EN) {
-        if (Object.prototype.hasOwnProperty.call(DICT_EN, k) && k !== "locale.code") out[k] = k;
+        if (Object.prototype.hasOwnProperty.call(DICT_EN, k)) out[k] = k;
       }
       if (extra) {
         for (var k2 in extra) {
           if (Object.prototype.hasOwnProperty.call(extra, k2)) out[k2] = extra[k2];
         }
       }
-      out["locale.code"] = code;
       return out;
     }
 
     var DICTS = {
-      zh: identityDict(null, "zh-CN"),
+      zh: identityDict(null),
       en: DICT_EN,
-      ja: identityDict(DICT_JA, "ja"),
-      es: identityDict(DICT_ES, "es"),
-      fr: identityDict(DICT_FR, "fr"),
-      de: identityDict(DICT_DE, "de"),
-      ru: identityDict(DICT_RU, "ru"),
-      pt: identityDict(DICT_PT, "pt"),
+      ja: identityDict(DICT_JA),
+      es: identityDict(DICT_ES),
+      fr: identityDict(DICT_FR),
+      de: identityDict(DICT_DE),
+      ru: identityDict(DICT_RU),
+      pt: identityDict(DICT_PT),
     };
 
+    // 优先使用 DSH 词典；插件有对应翻译时可作为回退，否则显示源词。
+    var OFFICIAL_TERMS = {
+      "保存": ["common", "save"],
+      "预览": ["trajectory", "tab.preview"],
+      "恢复默认": ["settings.agentLoop", "reset"],
+      "放弃": ["schedule.manager", "rule.cancel"],
+      "已保存": ["fileActions", "menu.saved"],
+      "保存失败，请重试": ["settings", "developerTools.error"],
+      "请选择模型": ["model", "trigger.fallback"],
+      "思考档位": ["model", "menu.effort"],
+      "默认档位": ["model", "effort.providerDefault"],
+      "默认": ["settings.theme", "fontFamily.placeholder"],
+      "外观": ["settings.theme", "appearance.title"],
+      "浅色": ["settings.theme", "appearance.light"],
+      "深色": ["settings.theme", "appearance.dark"],
+      "跟随系统": ["settings.theme", "appearance.system"],
+    };
+    var localeService = null;
     var boundT = null;
     var langCache = null;
     function detectLang() {
@@ -492,6 +403,13 @@
       return params ? interpolate(value, params) : value;
     }
     function t(key, params) {
+      var term = OFFICIAL_TERMS[key];
+      if (term && localeService && typeof localeService.bind === "function") {
+        try {
+          var official = localeService.bind(term[0])(term[1], params);
+          if (typeof official === "string" && official.length > 0 && official !== term[1]) return official;
+        } catch (error) { /* 官方词典不可用时使用本插件词典 */ }
+      }
       if (boundT !== null) {
         try {
           var value = boundT(key, params);

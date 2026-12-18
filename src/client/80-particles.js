@@ -30,10 +30,6 @@
       return {
         startTop: 94 + seededUnit(index, 1) * 6,
         startLeft: seededUnit(index, 2) * 100,
-        riseDistance: rise,
-        horizontalDrift: drift,
-        swayDistance: sway,
-        opacity: opacity,
         cycleDuration: 6.4 + seededUnit(index, 7) * 4.8,
         phaseOffset: seededUnit(index, 8) * 2.6,
         highlight: highlight,
@@ -95,7 +91,7 @@
 
     // 同一宿主可能同时存在淡出旧画布与新画布；最后一层退出后才恢复原样式。
     // 计数挂在宿主元素上（而非本模块闭包）：产物被双份加载时两副本共享同一 DOM 宿主，
-    // 闭包计数会各自为政、互相拆对方的隔离（__dtsLivePanels 防的就是这类双加载）。
+    // 闭包计数无法协调不同工厂，可能提前恢复对方仍在使用的隔离样式。
     function acquireParticleHost(host) {
       var entry = host.__dtsParticleHosts;
       if (!entry) {

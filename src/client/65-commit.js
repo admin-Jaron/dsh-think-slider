@@ -42,14 +42,20 @@
           update({ error: t("模型目录尚未就绪，无法写入档位") });
           return;
         }
-        var selected = snapshot.current;
-        if (current && current.inFlight) { current.queued = level; return; }
-        if (effectiveEffortId(snapshot) === level.id) return;
         var directory = access.directory();
         if (!directory || typeof directory.select !== "function") {
           update({ error: t("模型目录不可用，档位未写入") });
           return;
         }
+        // 解析目录可能遇到会话重新绑定，不能把旧模型的操作写入新模型。
+        var latest = access.getSnapshot();
+        if (modelKeyOf(latest) !== modelKeyOf(snapshot)) { syncModel(); return; }
+        if (current && current.inFlight) { current.queued = level; return; }
+        // 其他入口正在切换模型时与官方菜单一样等待结果。
+        if (latest.pending != null) return;
+        if (current && !current.acked && current.id === level.id) return;
+        if ((!current || current.acked) && effectiveEffortId(latest) === level.id) return;
+        var selected = latest.current;
         cancel();
         var request = { id: level.id, inFlight: true, acked: false, queued: null, timer: null };
         current = request;

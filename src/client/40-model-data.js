@@ -35,9 +35,14 @@
       var model = modelOf(state);
       var efforts = model && model.reasoning && Array.isArray(model.reasoning.efforts) ? model.reasoning.efforts : [];
       var out = [];
+      var provider = state && state.current && state.current.provider;
+      var hidesOff = provider === "deepseek-account" || provider === "deepseek-official";
+      var defaultEffort = model && model.reasoning && model.reasoning.defaultEffort;
       for (var i = 0; i < efforts.length; i += 1) {
         var effort = efforts[i];
         if (!effort || typeof effort.id !== "string" || effort.id.length === 0) continue;
+        // 与官方模型菜单一致：DeepSeek 的 Off 仅在它是模型默认档时可选。
+        if (hidesOff && effort.id === "off" && defaultEffort !== "off") continue;
         out.push({
           id: effort.id,
           name: typeof effort.name === "string" && effort.name.length > 0 ? effort.name : effort.id,
@@ -47,8 +52,13 @@
     }
 
     /** 档位列表的「抗瞬时为空」：宿主刷新时瞬时丢掉 efforts，同模型用缓存兜底。 */
-    function resolveLevels(liveLevels, liveKey, cache) {
+    function resolveLevels(liveLevels, liveKey, cache, status) {
       if (liveLevels.length > 0) {
+        cache.key = liveKey;
+        cache.levels = liveLevels;
+        return liveLevels;
+      }
+      if (status === "ready" || status === "selecting") {
         cache.key = liveKey;
         cache.levels = liveLevels;
         return liveLevels;
@@ -58,13 +68,15 @@
       return liveLevels;
     }
 
-    /** 只认显式档位；null 表示模型默认值，其实际强度不由插件推断。 */
+    /** 显式档位优先；未指定时使用模型目录声明的默认档位。 */
     function effectiveEffortId(state) {
       var current = state && state.current;
       if (current && typeof current.reasoningEffort === "string" && current.reasoningEffort.length > 0) {
         return current.reasoningEffort;
       }
-      return null;
+      var model = modelOf(state);
+      var fallback = model && model.reasoning && model.reasoning.defaultEffort;
+      return typeof fallback === "string" && fallback.length > 0 ? fallback : null;
     }
 
     function indexOfLevel(levels, id) {

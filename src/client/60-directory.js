@@ -8,7 +8,6 @@
       var retryIndex = 0;
       var retryTimer = null;
       var closed = false;
-      var lastLoadAt = 0;
 
       function notify() {
         var current = listeners.slice();
@@ -57,9 +56,6 @@
 
       function kickLoad() {
         if (closed || directory === null || typeof directory.load !== "function") return;
-        var now = Date.now();
-        if (now - lastLoadAt < DIRECTORY_LOAD_THROTTLE_MS) return;
-        lastLoadAt = now;
         var target = directory;
         try {
           Promise.resolve(target.load()).catch(function () { /* 失败由 store 自身快照呈现 */ });

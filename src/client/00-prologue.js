@@ -13,7 +13,7 @@
  * button[role=menuitem]、[data-composer-card]。认不出就不注入（fail-open）。
  * 数据路径：directoryFor(sessionId).store 读，directory.select({ provider, model,
  * reasoningEffort }) 写，useSyncExternalStore 订阅；提交管道为自有实现（松手才
- * 提交、超时回滚、单飞 + 排队最新值）。共存守卫：行里已有 .ces-inline / .sse-inline
+ * 提交、超时回滚、单飞 + 排队最新值）。共存守卫：行里已有其他插件的滑杆或原生 range 控件
  * 就让位，不与 effort 滑块插件打架。
  */
 window.__ModuleLoader__.load({
@@ -39,9 +39,7 @@ window.__ModuleLoader__.load({
     /** 提交后等宿主真实回报的上限；超时回滚并提示，不假装已生效。 */
     var COMMIT_DEADLINE_MS = 10000;
     /** 目录解析失败时的退避重试序列（毫秒；之后保持末尾间隔）。 */
-    var RETRY_DELAYS = [60, 240, 540, 960, 1500, 3000, 3000];
-    /** 目录 load 的最小间隔（毫秒）：resolve 命中新目录与退避重试共用同一节流。 */
-    var DIRECTORY_LOAD_THROTTLE_MS = 400;
+    var RETRY_DELAYS = [60, 240, 540, 960, 1500, 3000];
     /* ── 跨 JS/CSS 共享的视觉常量（定义在首模块，20-styles 拼接 CSS 与
        50-algorithms 的几何计算都引用这里——两侧天然同源，改一处全局生效）── */
     /** 滑杆 thumb 直径（20-styles 的 thumb/range-thumb 宽高与 50-algorithms 的行进区宽度同源）。 */
