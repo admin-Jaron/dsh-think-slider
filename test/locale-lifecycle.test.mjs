@@ -30,6 +30,11 @@ for (let cycle = 0; cycle < 2; cycle++) {
   assert.equal(registered.size, 0, "locale dictionaries must be removed on disable");
 }
 
+plugin.apply({ locale: { register() {}, bind() { return () => "stale translation"; } }, slots: { inject() {} } });
+assert.equal(plugin.__internals.translate("样式预设"), "stale translation");
+plugin.apply({ slots: { inject() {} } });
+assert.equal(plugin.__internals.translate("样式预设"), "样式预设", "re-enable without locale must not reuse the previous translator");
+
 const official = {
   common: { save: "Official save" },
   trajectory: { "tab.preview": "Official preview" },

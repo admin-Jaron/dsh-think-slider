@@ -1,6 +1,6 @@
 # 设置模型
 
-设置存储在 localStorage 的 `dsh-think-slider.settings`，由 `src/client/30-settings.js` 管理。设置卡片编辑草稿，保存后广播变更；放弃只清除草稿，恢复默认立即写入默认配置并广播。
+设置存储在 localStorage 的 `dsh-think-slider.settings`，由 `src/client/settings.js` 管理。设置卡片编辑草稿，保存后广播变更；放弃只清除草稿，恢复默认立即写入默认配置并广播。
 
 ## 结构
 

@@ -1,0 +1,25 @@
+/** 气泡可配域：normalizeTheme（存储收口）与 bubblesFor（渲染）共用一把尺——
+ *  改域只改这里，保存值与实际渲染不会漂移。 */
+var BUBBLE_COUNT_MIN = 1;
+var BUBBLE_COUNT_MAX = 48;
+var BUBBLE_SPEED_MIN = 0.2;
+var BUBBLE_SPEED_MAX = 4;
+var BUBBLE_SPEED_STEP = 0.1;
+
+/** count/speed 的统一钳制（settings 的校验器与 bubblesFor 同调）：非法/非正值
+ *  回落 fallback；count 取整钳域；speed 钳域后按步进取整（此前渲染侧不取整，
+ *  与存储侧语义漂移）。 */
+function clampBubbleCount(value, fallback) {
+  return typeof value === "number" && value > 0 ? clampNumber(Math.round(value), BUBBLE_COUNT_MIN, BUBBLE_COUNT_MAX) : fallback;
+}
+function clampBubbleSpeed(value, fallback) {
+  if (typeof value !== "number" || value <= 0) return fallback;
+  var bounded = clampNumber(value, BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX);
+  return Number((Math.round(bounded / BUBBLE_SPEED_STEP) * BUBBLE_SPEED_STEP).toFixed(2));
+}
+
+function clampNumber(value, min, max) { return Math.max(min, Math.min(max, value)); }
+
+function isValidHex(value) { return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value); }
+
+export { BUBBLE_COUNT_MIN, BUBBLE_COUNT_MAX, BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX, BUBBLE_SPEED_STEP, clampBubbleCount, clampBubbleSpeed, clampNumber, isValidHex };

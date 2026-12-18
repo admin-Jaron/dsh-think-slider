@@ -44,7 +44,7 @@ npm test        # 检查产物与源码一致，并运行离线测试
 npm run build   # 仅构建客户端产物
 ```
 
-`lib/client.js` 是单文件 `window.__ModuleLoader__.load` 工厂，由 `scripts/build.mjs` 将 `src/client/` 中的有序片段拼接生成；测试直接运行生成产物。源码结构、设计和验证记录见仓库中的 `docs/` 目录。
+`src/client/` 使用 ES 模块，`scripts/build.mjs` 将其打包为 DSH 加载的单文件 `window.__ModuleLoader__.load` 工厂 `lib/client.js`。测试覆盖生成产物和源码中的算法。源码结构、设计和验证记录见仓库中的 `docs/` 目录。
 
 ## 许可
 

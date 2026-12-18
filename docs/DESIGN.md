@@ -20,15 +20,15 @@
 ```
 ┌─ Host 半区 lib/index.js ── 空逻辑 + 静态审计客户端产物（见 STRUCTURE.md）
 │
-└─ Client 半区 lib/client.js（src/client/ 有序模块拼接构建）
+└─ Client 半区 lib/client.js（src/client/ ES 模块打包构建）
    ├─ 挂载点：conversation.input.right slot（每会话立足点，渲染不可见锚点）
-   ├─ DOM 桥（70-bridge）：fail-open 语义锚点定位官方「推理等级」行 → 注入滑杆容器
-   ├─ 数据（60-directory + 40-model-data）：directoryFor(sessionId).store 读快照，
+   ├─ DOM 桥（bridge）：fail-open 语义锚点定位官方「推理等级」行 → 注入滑杆容器
+   ├─ 数据（directory + model-data）：directoryFor(sessionId).store 读快照，
    │   useSyncExternalStore 订阅，退避重试（上限间隔 3s）；directory.select() 写
-   ├─ 提交（65-commit）：松手才提交 · 10s 超时释放与回滚 · 单飞 + 排队最新值
+   ├─ 提交（commit）：松手才提交 · 10s 超时释放与回滚 · 单飞 + 排队最新值
    │   切会话卸载旧管道，切模型隔离提交与排队状态，迟到结果不再修改新模型状态
    │
-   ├─ ★ 主题模型（30-settings，v3）：
+   ├─ ★ 主题模型（settings，v3）：
    │     settings = { 结构开关×7, activeThemeId, theme }
    │     theme 八段：effort / maxGradient / bubbles / meter / text / menuText / seat / composer
    │     PRESET_THEMES：preset:zcode（绿→蓝无氛围 12 颗）/ preset:highspeed（蓝→紫、输入框氛围 32 颗）
@@ -39,7 +39,7 @@
    │     WeakMap 按设置对象缓存（面板/卡片互不逐出，引用稳定）
    │     输出 = switchView(开关) ⊕ themeToFlat(主题) 的扁平视觉视图
    │
-   └─ 渲染消费（已验证管线不改）：95-components / 90-slider-visual / 96-preview-card /
+   └─ 渲染消费（已验证管线不改）：components / slider-visual / preview-card /
          applyThemeVars 全部消费扁平视图——主题是唯一事实源，扁平只是渲染接缝的投影
 ```
 

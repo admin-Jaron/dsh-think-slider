@@ -5,7 +5,7 @@
 
 ## L0 静态（已绿 ✅ 2026-12-04）
 
-- [x] `node scripts/build.mjs`：模块拼接、语法可解析、身份标志齐全
+- [x] `node scripts/build.mjs`：ES 模块打包、语法可解析、身份标志齐全
 - [x] `node --check lib/index.js` / `node --check lib/client.js`
 - [x] 八语种 locale JSON 可解析（meta.title + meta.description，无 meta.detail）
 - [x] `cordis.patch.yml` 行 name = 包名；`package.json` `files` 涵盖全部发布文件
@@ -61,3 +61,4 @@
 | 2026-12-15 | L1 | 全绿；动态切换减少动态效果使用 DOM 与媒体查询桩验证，未做桌面端实机验证 |
 | 2026-12-17 | L0+L1 | 源码对照、构建、离线测试及 npm 打包检查通过；未做桌面端实机验证 |
 | 2026-12-18 | L1 | 配色迁移、亮暗外观和会话同步的自动化测试通过；未做桌面端实机验证 |
+| 2026-12-18 | 模块化 | 独立源码模块、DSH 工厂加载、干净目录 pnpm 安装及完整离线测试通过；未做桌面端实机验证 |

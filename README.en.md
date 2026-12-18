@@ -46,7 +46,7 @@ npm test        # check the client bundle and run offline tests
 npm run build   # build the client bundle only
 ```
 
-`lib/client.js` is a single-file `window.__ModuleLoader__.load` factory, assembled from the ordered `src/client/` fragments by `scripts/build.mjs`. Tests evaluate the generated bundle. See `docs/` in the repository for structure, design, and verification records.
+The ES modules in `src/client/` are bundled by `scripts/build.mjs` into `lib/client.js`, a single-file `window.__ModuleLoader__.load` factory. Tests cover the generated bundle and source algorithms. See `docs/` for structure, design, and verification records.
 
 ## License
 

@@ -3,8 +3,7 @@
  *
  * 两层：
  *   1. **包形状**：bundle 标记、package.json / cordis.patch.yml / locale / icon 齐全；
- *   2. **真求值抽取**：从 lib/client.js 里把 CSS / 词典 / schema / 纯函数**原样求值**
- *      后断言 ZCode 移植的硬不变量 —— 测试跑的就是发布产物本身，不是复制品。
+ *   2. 源码算法、样式、词典和 DOM 桥的离线断言；其余测试执行实际打包产物。
  *
  * 桥与组件的完整 DOM 行为以「装进真宿主 + 真机验证」为准；这里守纯数学、
  * 共存让位、桩件冒烟（挂载 → 加高 → 还原 → 席能量条）。
@@ -12,10 +11,18 @@
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { createRequire } from "node:module";
 import { BUNDLE_MARKERS } from "../lib/contract.js";
-import { check, section, finish, BUNDLE, makeEl, makeSpan, makeSnapshot, FIVE_LEVELS } from "./helpers.mjs";
+import { check, section, finish, BUNDLE, evaluateBundle, makeRequireShim, makeEl, makeSpan, makeSnapshot, FIVE_LEVELS } from "./helpers.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+// 旧的源码级断言以源码原文为输入；运行时行为由实际打包文件的集成测试覆盖。
+const sourceFiles = ["prologue", "i18n", "styles", "settings", "model-data", "validation", "algorithms", "directory", "commit", "bridge", "particles", "slider-visual", "components", "preview-card", "wiring"];
+const SOURCE = sourceFiles.map(name => readFileSync(join(ROOT, "src/client", name + ".js"), "utf8")
+  .replace(/^import .*;\n/gm, "").replace(/^export \{ .* \};\n/gm, "")
+  .split("\n").map(line => line ? "    " + line : line).join("\n")).join("\n");
+const plugin = evaluateBundle(BUNDLE, {}, makeRequireShim(createRequire(import.meta.url)("react-dom")));
+
 
 /* ───────────────────────── 1. 包形状 ───────────────────────── */
 
@@ -23,7 +30,7 @@ section("包形状");
 {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   check("package.json: name = dsh-think-slider", pkg.name === "dsh-think-slider");
-  check("package.json: version 0.2.7", pkg.version === "0.2.7");
+  check("package.json: version 0.2.8", pkg.version === "0.2.8");
   check("package.json: 声明了 dsh.bundle.patch", pkg.dsh?.bundle?.patch === "./cordis.patch.yml");
   check("package.json: 声明了 web 客户端", pkg.dsh?.client?.platform === "web");
   check("package.json: inject 声明 locale 服务（官方 i18n 规范）",
@@ -70,39 +77,39 @@ section("包形状");
     check(`bundle: 契约标志 ${JSON.stringify(marker)}`, BUNDLE.includes(marker));
   }
   check("bundle: 导出 inject（六服务：slots/sessions/modelDirectories/remote/remote.session/locale）",
-    /exports\.inject\s*=/.test(BUNDLE) && BUNDLE.includes('"slots", "sessions", "modelDirectories", "remote", "remote.session", "locale"'));
+    JSON.stringify(plugin.inject) === JSON.stringify(["slots", "sessions", "modelDirectories", "remote", "remote.session", "locale"]));
   check("bundle: 词典注册进 DSH locale 服务（register + bind）",
-    BUNDLE.includes("ctx.locale.register(LOCALE_NS, DICTS)") && BUNDLE.includes("ctx.locale.bind(LOCALE_NS)"));
+    SOURCE.includes("ctx.locale.register(LOCALE_NS, DICTS)") && SOURCE.includes("ctx.locale.bind(LOCALE_NS)"));
   check("bundle: 语种与官方对齐（zh/en/ja/es/fr/de/ru/pt）",
-    BUNDLE.includes('zh: identityDict(null)') && BUNDLE.includes("en: DICT_EN") &&
+    SOURCE.includes('zh: identityDict(null)') && SOURCE.includes("en: DICT_EN") &&
     ["ja", "es", "fr", "de", "ru", "pt"]
-      .every((c) => BUNDLE.includes(`identityDict(DICT_${c.toUpperCase()})`)));
+      .every((c) => SOURCE.includes(`identityDict(DICT_${c.toUpperCase()})`)));
   check("bundle: 中文即源键（en 词典有翻译、zh 恒等映射构造器在场）",
-    BUNDLE.includes('"档位滑杆": "Level slider"') &&
-    BUNDLE.includes('"样式预设": "Style preset"') &&
-    BUNDLE.includes("function identityDict"));
+    SOURCE.includes('"档位滑杆": "Level slider"') &&
+    SOURCE.includes('"样式预设": "Style preset"') &&
+    SOURCE.includes("function identityDict"));
   check("快捷设置面板已移除（右键/长按不再劫持，配置统一走详情页卡片）",
-    !BUNDLE.includes("contextmenu") && !BUNDLE.includes("installSettingsUi") &&
-    !BUNDLE.includes("dts-set") && !BUNDLE.includes("长按"));
+    !SOURCE.includes("contextmenu") && !SOURCE.includes("installSettingsUi") &&
+    !SOURCE.includes("dts-set") && !SOURCE.includes("长按"));
   check("bundle: 插件详情页设置卡片（plugins.bundle.config 插槽）",
-    BUNDLE.includes('"plugins.bundle.config"') && BUNDLE.includes("PluginSettingsCard"));
+    SOURCE.includes('"plugins.bundle.config"') && SOURCE.includes("PluginSettingsCard"));
   check("bundle: 详情页卡片含实时预览（假档位 + 同一渲染函数；档位 ± 步进器 1~6）",
-    BUNDLE.includes("function SliderPreview") && BUNDLE.includes("makePreviewLevels") &&
-    BUNDLE.includes("sliderVisualNodes") && BUNDLE.includes("setShape"));
+    SOURCE.includes("function SliderPreview") && SOURCE.includes("makePreviewLevels") &&
+    SOURCE.includes("sliderVisualNodes") && SOURCE.includes("setShape"));
   check("bundle: 自己的样式命名空间 .dts-slider / .dts-seat",
-    BUNDLE.includes("dts-slider") && BUNDLE.includes("dts-seat"));
+    SOURCE.includes("dts-slider") && SOURCE.includes("dts-seat"));
   check("bundle: 不含 effort 滑块插件的注入类名（避免同场误认）",
-    !BUNDLE.includes('className: "sse-inline"') && !BUNDLE.includes('className: "ces-inline"') &&
-    !BUNDLE.includes('id: "dsh-codex-effort-slider"') && !BUNDLE.includes('id: "dsh-slider-effort"'));
+    !SOURCE.includes('className: "sse-inline"') && !SOURCE.includes('className: "ces-inline"') &&
+    !SOURCE.includes('id: "dsh-codex-effort-slider"') && !SOURCE.includes('id: "dsh-slider-effort"'));
   check("bundle: 共存守卫在场（.ces-inline / .sse-inline 都查）",
-    BUNDLE.includes("foreignSliderIn") && BUNDLE.includes(".ces-inline") && BUNDLE.includes(".sse-inline"));
+    SOURCE.includes("foreignSliderIn") && SOURCE.includes(".ces-inline") && SOURCE.includes(".sse-inline"));
   // 结构性守卫：客户端半边绝不挂宿主事件监听（ctx.on）——消息注入整条路不存在
-  check("bundle: 不挂宿主事件（无 ctx.on）", !BUNDLE.includes("ctx.on("));
+  check("bundle: 不挂宿主事件（无 ctx.on）", !SOURCE.includes("ctx.on("));
   check("bundle: 拖拽自接管指针（preventDefault + setPointerCapture；原生 range 在官方菜单行里拖不动）",
-    BUNDLE.includes("setPointerCapture") && BUNDLE.includes("preventDefault"));
+    SOURCE.includes("setPointerCapture") && SOURCE.includes("preventDefault"));
   check("bundle: 拖拽中本地草稿跟手、松手才提交（草稿经 effortPresentation 收口为显示意图）",
-    BUNDLE.includes("draggingRef.current = true") && BUNDLE.includes("draggingRef.current = false") &&
-    BUNDLE.includes("draftLevel ? draftLevel.id : null"));
+    SOURCE.includes("draggingRef.current = true") && SOURCE.includes("draggingRef.current = false") &&
+    SOURCE.includes("draftLevel ? draftLevel.id : null"));
 }
 
 /* ───────────────── 真求值抽取（测试的就是产物）───────────────── */
@@ -146,7 +153,7 @@ function extractFunction(text, name) {
 
 /* 词典源段（i18n 抽取的三处消费共用同一切片锚点，锚点字符串只此一份；
    从 PACKAGE_ID 起——LOCALE_NS 是它的别名，切片需自带定义）。 */
-const DICT_SRC = BUNDLE.slice(BUNDLE.indexOf("var PACKAGE_ID = "), BUNDLE.indexOf("function t(key, params)"));
+const DICT_SRC = SOURCE.slice(SOURCE.indexOf("var PACKAGE_ID = "), SOURCE.indexOf("function t(key, params)"));
 /* SETTINGS_SCHEMA 声明的正则切片（schema 段与 i18n label 校验段共用）。 */
 const SCHEMA_SRC_RE = /var SETTINGS_SCHEMA = \[[\s\S]*?\n    \];/;
 
@@ -157,25 +164,25 @@ const constantNames = [
   "PARTICLE_COUNT", "PARTICLE_SPRITE_SIZE", "PARTICLE_RADIUS",
   "HIGHLIGHT_PARTICLE_RADIUS", "HIGHLIGHT_PARTICLE_BLUR",
   "HIGHLIGHT_PARTICLE_INDICES", "PARTICLE_CHANNEL_TIMES",
-  // 跨 JS/CSS 共享常量（00-prologue；CSS 拼接与几何/钳制计算引用；派生串在 AMBIENCE_MS 之后声明）
+  // 跨 JS/CSS 共享常量（prologue；CSS 拼接与几何/钳制计算引用；派生串在 AMBIENCE_MS 之后声明）
   "THUMB_W_PX", "STOP_INSET_PX", "PARTICLE_FADE_MS", "AMBIENCE_MS", "AMBIENCE_EASE", "AMBIENCE_BEZIER",
-  // 气泡可配域（50-algorithms；normalizeTheme 与 bubblesFor 共用）
+  // 气泡可配域（algorithms；normalizeTheme 与 bubblesFor 共用）
   "BUBBLE_COUNT_MIN", "BUBBLE_COUNT_MAX", "BUBBLE_SPEED_MIN", "BUBBLE_SPEED_MAX", "BUBBLE_SPEED_STEP",
-  // CSS 收编常量（20-styles；宿主选择器收口与 fg 混色百分比，规则拼接引用）
+  // CSS 收编常量（styles；宿主选择器收口与 fg 混色百分比，规则拼接引用）
   "FG_TINT_LIGHT_PCT", "FG_TINT_DARK_PCT",
   "SEAT_HOSTS", "AMBIENCE_HOSTS", "PREVIEW_STAGE_SCOPE", "PREVIEW_DARK_SCOPE",
 ];
-const C = extractConstants(BUNDLE, constantNames);
+const C = extractConstants(SOURCE, constantNames);
 const fns = [
   "normalizeThoughtText", "isNoThoughtLevel", "thoughtDisplay",
   "sliderFraction", "fillWidthCss", "thumbLeftCss", "bubblesFor", "clampNumber",
   "clampBubbleCount", "clampBubbleSpeed",
   "modelOf", "levelsOf", "resolveLevels", "effectiveEffortId", "indexOfLevel",
   "seededUnit", "lerpNumber", "interpolateParticleChannel",
-].map((name) => extractFunction(BUNDLE, name)).join("\n\n");
+].map((name) => extractFunction(SOURCE, name)).join("\n\n");
 
 // 粒子表整块原样求值（96 颗的构建逻辑与产物零差异）
-const particlesBlock = /var PARTICLES = Array\.from\(\{ length: PARTICLE_COUNT \}[\s\S]*?\n    \}\);/.exec(BUNDLE)?.[0]
+const particlesBlock = /var PARTICLES = Array\.from\(\{ length: PARTICLE_COUNT \}[\s\S]*?\n    \}\);/.exec(SOURCE)?.[0]
   ?? (() => { throw new Error("产物里找不到 PARTICLES 表"); })();
 
 // 抽出的函数引用的大写常量必须都声明过（漏一个整包 ReferenceError）
@@ -261,17 +268,17 @@ check("速度倍率范围 0.2–4×、步进 0.1×", C.BUBBLE_SPEED_MIN === 0.2 
     Math.abs(lib.bubblesFor({ speed: 99 })[3].duration - 0.9) < 1e-12 &&
     JSON.stringify(lib.bubblesFor()) === JSON.stringify(normal));
   check("动效及配色共用条件，包含开关、位置和减少动态效果",
-    BUNDLE.includes("function sliderBubblesOn(vc, display)") &&
-    BUNDLE.includes("vc.sliderOn === true && vc.sliderBubbles === true && vc.motionReduced !== true") &&
-    BUNDLE.includes("display.sliderPct >= vc.sliderBubbleThreshold") &&
-    BUNDLE.includes("sliderBubblesOn(vc, display) && vc.sliderGradientFollow === false") &&
-    BUNDLE.includes("bubblesFor({ rhythm: vc.sliderBubbleRhythm, speed: vc.sliderBubbleSpeed, count: vc.sliderBubbleCount })"));
+    SOURCE.includes("function sliderBubblesOn(vc, display)") &&
+    SOURCE.includes("vc.sliderOn === true && vc.sliderBubbles === true && vc.motionReduced !== true") &&
+    SOURCE.includes("display.sliderPct >= vc.sliderBubbleThreshold") &&
+    SOURCE.includes("sliderBubblesOn(vc, display) && vc.sliderGradientFollow === false") &&
+    SOURCE.includes("bubblesFor({ rhythm: vc.sliderBubbleRhythm, speed: vc.sliderBubbleSpeed, count: vc.sliderBubbleCount })"));
   check("气泡播放时长按实际动画层距离缩放：速度倍率与预览/会话共用",
-    BUNDLE.includes("useBubbleDistanceDuration") &&
-    BUNDLE.includes('animationDuration: "calc(" + spec.duration + "s * var(--dts-bubble-distance, 1))"') &&
-    BUNDLE.includes('animationDelay: "calc(" + spec.delay + "s * var(--dts-bubble-distance, 1))"') &&
-    BUNDLE.includes("root.querySelector('[data-dts-part=\"fill\"]')") &&
-    BUNDLE.includes("width / BUBBLE_REF_WIDTH_PX"));
+    SOURCE.includes("useBubbleDistanceDuration") &&
+    SOURCE.includes('animationDuration: "calc(" + spec.duration + "s * var(--dts-bubble-distance, 1))"') &&
+    SOURCE.includes('animationDelay: "calc(" + spec.delay + "s * var(--dts-bubble-distance, 1))"') &&
+    SOURCE.includes("root.querySelector('[data-dts-part=\"fill\"]')") &&
+    SOURCE.includes("width / BUBBLE_REF_WIDTH_PX"));
 }
 
 /* ───────────────── 6. 档位解析（官方目录面）───────────────── */
@@ -332,9 +339,9 @@ section("漂浮粒子（ZCode floating-particles 原表）");
 
 section("设置 schema（主题模型 v3）");
 {
-  const start = BUNDLE.indexOf("var SETTINGS_KEY =");
-  const end = BUNDLE.search(/\/\* ═+ 纯函数/);   // banner 的 ═ 数量不恒定，用正则定位下一模块
-  const settingsSrc = BUNDLE.slice(start, end);
+  const start = SOURCE.indexOf("var SETTINGS_KEY =");
+  const end = SOURCE.search(/\/\* ═+ 纯函数/);   // banner 的 ═ 数量不恒定，用正则定位下一模块
+  const settingsSrc = SOURCE.slice(start, end);
   check("设置模块可整段抽取（schema + 预设 + 主题纯函数 + 生效视觉 + 存取）",
     settingsSrc.includes("var SETTINGS_SCHEMA") && settingsSrc.includes("var PRESET_THEMES") &&
     settingsSrc.includes("function normalizeSettings") && settingsSrc.includes("function effectiveVisual") &&
@@ -348,16 +355,16 @@ section("设置 schema（主题模型 v3）");
     !keys.includes("menuSlider") && !keys.includes("stops") && !keys.includes("bubbles") &&
     !keys.includes("hsSeatGlow") && !keys.includes("hsComposerGlow") && !keys.includes("hsParticles"));
   check("seatThink 排第一（结构开关的显性位置）", keys[0] === "seatThink");
-  // normalizeTheme 引用 50-algorithms 的 clampNumber/气泡钳制与域常量（跨模块共享一把尺）——注入声明
+  // normalizeTheme 引用 algorithms 的 clampNumber/气泡钳制与域常量（跨模块共享一把尺）——注入声明
   const bubbleConsts = ["BUBBLE_COUNT_MIN", "BUBBLE_COUNT_MAX", "BUBBLE_SPEED_MIN", "BUBBLE_SPEED_MAX", "BUBBLE_SPEED_STEP"]
     .map((n) => `var ${n} = ${JSON.stringify(C[n])};`).join("\n");
-  // SETTINGS_KEY/SETTINGS_EVENT 从包名派生（30-settings 复用 00-prologue 的单一包名来源）
+  // SETTINGS_KEY/SETTINGS_EVENT 从包名派生（settings 复用 prologue 的单一包名来源）
   const env = Function("localStorage", `"use strict";
 var PACKAGE_ID = ${JSON.stringify(C.PACKAGE_ID)};
-${extractFunction(BUNDLE, "isValidHex")}
-${extractFunction(BUNDLE, "clampNumber")}
-${extractFunction(BUNDLE, "clampBubbleCount")}
-${extractFunction(BUNDLE, "clampBubbleSpeed")}
+${extractFunction(SOURCE, "isValidHex")}
+${extractFunction(SOURCE, "clampNumber")}
+${extractFunction(SOURCE, "clampBubbleCount")}
+${extractFunction(SOURCE, "clampBubbleSpeed")}
 ${bubbleConsts}
 ${settingsSrc}
 return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, visualDefaults, PRESET_THEMES, presetTheme, normalizeTheme, flatToTheme, themeToFlat, effectiveVisual, SETTINGS_VERSION, DEFAULT_THEME_ID, PRESET_ZCODE_ID, PRESET_HS_ID, resetSettings };`)({ getItem: () => null, setItem: () => {} });
@@ -479,9 +486,9 @@ return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, vi
 
 section("CSS");
 {
-  const start = BUNDLE.indexOf("var CSS = [");
-  const end = BUNDLE.indexOf('].join("\\n");', start);
-  // CSS 数组引用 00-prologue 的共享常量拼接（与几何/淡出时长同源）与辉光/混色派生函数
+  const start = SOURCE.indexOf("var CSS = [");
+  const end = SOURCE.indexOf('].join("\\n");', start);
+  // CSS 数组引用 prologue 的共享常量拼接（与几何/淡出时长同源）与辉光/混色派生函数
   // ——eval 前注入声明（派生串常量从求值后的 C 取值，天然带上了 AMBIENCE_MS）
   const cssConstNames = [
     "STOP_INSET_PX", "THUMB_W_PX", "PARTICLE_FADE_MS", "AMBIENCE_MS", "AMBIENCE_EASE", "AMBIENCE_BEZIER",
@@ -489,9 +496,9 @@ section("CSS");
     "SEAT_HOSTS", "AMBIENCE_HOSTS", "PREVIEW_STAGE_SCOPE", "PREVIEW_DARK_SCOPE",
   ];
   const cssConsts = cssConstNames.map((n) => `var ${n} = ${JSON.stringify(C[n])};`).join("\n");
-  const cssFns = ["fourLayerGlow", "innerGlow", "fgTint"].map((n) => extractFunction(BUNDLE, n)).join("\n");
-  const fourLayerGlow = Function(`"use strict";\n${extractFunction(BUNDLE, "fourLayerGlow")}\nreturn fourLayerGlow;`)();
-  const css = Function(`"use strict";\n${cssConsts}\n${cssFns}\nreturn ${BUNDLE.slice(start + "var CSS = ".length, end + '].join("\\n")'.length)};`)();
+  const cssFns = ["fourLayerGlow", "innerGlow", "fgTint"].map((n) => extractFunction(SOURCE, n)).join("\n");
+  const fourLayerGlow = Function(`"use strict";\n${extractFunction(SOURCE, "fourLayerGlow")}\nreturn fourLayerGlow;`)();
+  const css = Function(`"use strict";\n${cssConsts}\n${cssFns}\nreturn ${SOURCE.slice(start + "var CSS = ".length, end + '].join("\\n")'.length)};`)();
   check("CSS 求值成功且无拼接残留", typeof css === "string" && css.length > 3000 && !css.includes('" +'));
   check("辉光组合变量在使用元素计算，跟随暗色和预览局部颜色（宿主清单经 :is() 收口为单一来源）",
     !/:root\{[^}]*--dts-(?:z|seat)-glow-shadow:/.test(css) &&
@@ -527,7 +534,7 @@ section("CSS");
     !css.includes("var(--dts-purple)"));
   check("档位圆点：filled 白 0.3、hover 放大 1.75（由 sliderStopsHoverGrow 开关在数据侧门控）",
     css.includes("[data-filled='true']{background:#fff;opacity:0.3}") && css.includes("transform:scale(1.75)") &&
-    BUNDLE.includes("vc.sliderStopsHoverGrow !== false && options.hoveredIndex === s"));
+    SOURCE.includes("vc.sliderStopsHoverGrow !== false && options.hoveredIndex === s"));
   check("气泡流 keyframes（translateX 104% → -4%，15%/80% 平台）",
     css.includes("@keyframes dts-bubble-flow") && css.includes("translateX(104%)") && css.includes("translateX(-4%)"));
   check("disabled 半透明 + focus 环", css.includes("[data-disabled='true']{opacity:0.5}") && css.includes(":has(input:focus-visible)"));
@@ -550,50 +557,50 @@ section("CSS");
   check("能量竖条 = 镜像滑杆填充（MAX 整条渐变 / 非 MAX 采样纯色；经内联背景下发；height/background 同 display/color 一样先比较再写）",
     css.includes(".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success)") &&
     !css.includes(".dts-seat__meterFill[data-max") &&
-    BUNDLE.includes("background: meterBackgroundFor(vc, display)") &&
-    BUNDLE.includes('setStyleIfChanged(fill.style, "background", typeof data.color === "string" ? data.color : "");') &&
-    BUNDLE.includes('setStyleIfChanged(fill.style, "height", clampNumber(data.pct, 0, 100) + "%");'));
+    SOURCE.includes("background: meterBackgroundFor(vc, display)") &&
+    SOURCE.includes('setStyleIfChanged(fill.style, "background", typeof data.color === "string" ? data.color : "");') &&
+    SOURCE.includes('setStyleIfChanged(fill.style, "height", clampNumber(data.pct, 0, 100) + "%");'));
   check("胶囊填充色同步颜色区间（用户设计）：非(MAX+渐变) = 采样纯色，思考档线性尺（与文字同源）",
-    BUNDLE.includes("background: filled ? mixRgb(colorT, vc.effortFrom, vc.effortTo) : undefined") &&
-    BUNDLE.includes("var colorT = display.fraction;") &&
+    SOURCE.includes("background: filled ? mixRgb(colorT, vc.effortFrom, vc.effortTo) : undefined") &&
+    SOURCE.includes("var colorT = display.fraction;") &&
     css.includes("transition:width 120ms ease-out,background-color 200ms ease-out") &&
     (css.match(/background-color 200ms ease-out/g) ?? []).length >= 2);   // 滑杆 fill + 竖条 fill
   check("档位名文字换色：textColor 采样实色单独下发（独立开关 seatTextColor；渐变串绝不进 color）",
-    BUNDLE.includes("textColor: vc.seatTextMode === \"solid\" ? vc.seatTextFixedColor : mixRgb(display.fraction, activeColorPair(vc, display).from, activeColorPair(vc, display).to)") &&
-    BUNDLE.includes('var color = typeof data.textColor === "string" ? data.textColor : "";') &&
-    !BUNDLE.includes("tStyle.color = data.color"));
+    SOURCE.includes("textColor: vc.seatTextMode === \"solid\" ? vc.seatTextFixedColor : mixRgb(display.fraction, activeColorPair(vc, display).from, activeColorPair(vc, display).to)") &&
+    SOURCE.includes('var color = typeof data.textColor === "string" ? data.textColor : "";') &&
+    !SOURCE.includes("tStyle.color = data.color"));
   check("会话切换（DSH 原地换 sessionId 不重挂组件）：目录按 sid 重建、三条视效由桥创建期补发统一重放",
-    BUNDLE.includes("return ctx && sessionId !== null ? createDirectoryAccess(ctx, sessionId, timers) : null;") &&
-    BUNDLE.includes("}, [vc, levelCount, presentation]);") &&
-    BUNDLE.includes("[vc.composerBorderOn, vc.composerGlowOn]") &&
+    SOURCE.includes("return ctx && sessionId !== null ? createDirectoryAccess(ctx, sessionId, timers) : null;") &&
+    SOURCE.includes("}, [vc, levelCount, presentation]);") &&
+    SOURCE.includes("[vc.composerBorderOn, vc.composerGlowOn]") &&
     // 桥 effect 创建期从渲染期存好的 ref 补发当期数据（换会话桥重建后 lastSeatData/
     // lastComposerAmbience 归零，由这里覆盖——deps 不再手工补 sessionId/isPrimary 生命周期键）
-    BUNDLE.includes("bridge.setSeatThink(seatModelRef.current);") &&
-    BUNDLE.includes("bridge.setComposerAmbience(ambienceDataRef.current);") &&
-    BUNDLE.includes("[enabled, scopeKey, paletteKey, hostKey]") &&
-    BUNDLE.includes("[levelCount, vc.sliderOn, isPrimary]") &&
-    BUNDLE.includes("if (lastSidRef.current !== sessionId) {"));
+    SOURCE.includes("bridge.setSeatThink(seatModelRef.current);") &&
+    SOURCE.includes("bridge.setComposerAmbience(ambienceDataRef.current);") &&
+    SOURCE.includes("[enabled, scopeKey, paletteKey, hostKey]") &&
+    SOURCE.includes("[levelCount, vc.sliderOn, isPrimary]") &&
+    SOURCE.includes("if (lastSidRef.current !== sessionId) {"));
   check("旧版全局辉光与底色字段不再消费；组件使用独立颜色且底色跟宿主",
-    !BUNDLE.includes("vc.glowOn") && !BUNDLE.includes("vc.glowLight") && !BUNDLE.includes("vc.glowDark") &&
-    !BUNDLE.includes("vc.surfaceLight") && !BUNDLE.includes("vc.surfaceDark") &&
-    !BUNDLE.includes("--dts-composer-surface"));
+    !SOURCE.includes("vc.glowOn") && !SOURCE.includes("vc.glowLight") && !SOURCE.includes("vc.glowDark") &&
+    !SOURCE.includes("vc.surfaceLight") && !SOURCE.includes("vc.surfaceDark") &&
+    !SOURCE.includes("--dts-composer-surface"));
   check("主实例选举在 effect 期（render 期 ++ 计数会被「新 render 先于旧 cleanup」错杀新面板 → 切会话锚点永不渲染）",
-    BUNDLE.includes("var __dtsLivePanels = [];") &&
-    BUNDLE.includes("__dtsLivePanels.length === 1 && __dtsLivePanels[0].token === token") &&
-    !BUNDLE.includes("__dtsInstanceSeq"));
+    SOURCE.includes("var __dtsLivePanels = [];") &&
+    SOURCE.includes("__dtsLivePanels.length === 1 && __dtsLivePanels[0].token === token") &&
+    !SOURCE.includes("__dtsInstanceSeq"));
   check("锚点恒渲染 + 非主实例在桥的 anchor 访问器被拦（return null 在 hooks 后会弄乱 hook 顺序）",
-    BUNDLE.includes("return isPrimaryRef.current === true ? anchorRef.current : null;") &&
-    !BUNDLE.includes("if (!isPrimary) return null;"));
+    SOURCE.includes("return isPrimaryRef.current === true ? anchorRef.current : null;") &&
+    !SOURCE.includes("if (!isPrimary) return null;"));
   check("粒子画布：固定回退定位 + 壳内层级（-1/-2，波已删，粒子在内容之下）",
     css.includes(".dts-canvas{position:fixed;z-index:60;pointer-events:none}") &&
     css.includes(".dts-canvas--layer{position:absolute;left:0;top:0;z-index:-1;border-radius:inherit}") &&
     css.includes(".dts-canvas--layer--deep{z-index:-2}") &&
     css.includes(".dts-canvas--particles{opacity:0;transition:opacity 444ms"));
   check("主题变量单一事实源：themeVarDecls + scopedThemeVarsCss 同时供给会话（applyThemeVars 的 :root + body 暗块）与预览（舞台亮块 + data-dts-appearance 暗块），预览观感不漂移",
-    BUNDLE.includes("function themeVarDecls") &&
-    BUNDLE.includes("function scopedThemeVarsCss") &&
-    BUNDLE.includes('scopedThemeVarsCss(themeVarDecls(vc), ":root")') &&
-    BUNDLE.includes("scopedThemeVarsCss(themeVarDecls(baseVc), PREVIEW_STAGE_SCOPE, PREVIEW_DARK_SCOPE)"));
+    SOURCE.includes("function themeVarDecls") &&
+    SOURCE.includes("function scopedThemeVarsCss") &&
+    SOURCE.includes('scopedThemeVarsCss(themeVarDecls(vc), ":root")') &&
+    SOURCE.includes("scopedThemeVarsCss(themeVarDecls(baseVc), PREVIEW_STAGE_SCOPE, PREVIEW_DARK_SCOPE)"));
   check("range 拖拽自接管（touch-action:none + 防选中）", css.includes("touch-action:none;user-select:none;-webkit-user-select:none"));
   check("减少动态效果：气泡/扫光/弹性全静止",
     css.includes("prefers-reduced-motion: reduce") && css.includes(".dts-slider__bubbles{display:none}"));
@@ -617,14 +624,14 @@ section("i18n 词典");
     ["ja", "es", "fr", "de", "ru", "pt"].every((c) => DICTS[c]["档位滑杆"] !== "档位滑杆" && DICTS[c]["样式预设"] !== "样式预设"));
   check("词典无死键（每个键都在词典之外的源码里被引用；退役功能的翻译不残留）",
     (() => {
-      const outside = BUNDLE.slice(0, BUNDLE.indexOf("var LOCALE_NS = ")) + BUNDLE.slice(BUNDLE.indexOf("function t(key, params)"));
+      const outside = SOURCE.slice(0, SOURCE.indexOf("var LOCALE_NS = ")) + SOURCE.slice(SOURCE.indexOf("function t(key, params)"));
       const unused = Object.keys(DICTS.en)
         .filter((k) => !outside.includes('"' + k + '"'));
       return unused.length === 0 || (console.error("  死键:", unused.join("、")), false);
     })());
   check("schema 里每个 label 都是词典键（i18n 无死角）",
     (() => {
-      const schemaSrc = SCHEMA_SRC_RE.exec(BUNDLE)?.[0] ?? "";
+      const schemaSrc = SCHEMA_SRC_RE.exec(SOURCE)?.[0] ?? "";
       const labels = [...schemaSrc.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
       return labels.length > 0 && labels.every((l) => Object.prototype.hasOwnProperty.call(DICTS.en, l));
     })());
@@ -635,20 +642,20 @@ section("共存守卫 + DOM 桥");
 {
   const bridgeFns = [
     "stillInDoc", "compactText", "normalizedNames", "firstSpanText", "findSeatEffort", "findEffortRow", "warnRowAnchorLost", "foreignSliderIn", "createMenuBridge",
-  ].map((name) => extractFunction(BUNDLE, name)).join("\n\n");
-  const labels = new RegExp(`var EFFORT_ROW_LABELS = \\[[^\\]]+\\];`).exec(BUNDLE)?.[0]
+  ].map((name) => extractFunction(SOURCE, name)).join("\n\n");
+  const labels = new RegExp(`var EFFORT_ROW_LABELS = \\[[^\\]]+\\];`).exec(SOURCE)?.[0]
     ?? (() => { throw new Error("产物里找不到 EFFORT_ROW_LABELS"); })();
-  const labelsCompactDecl = /var EFFORT_ROW_LABELS_COMPACT = [^;]+;/.exec(BUNDLE)?.[0]
+  const labelsCompactDecl = /var EFFORT_ROW_LABELS_COMPACT = [^;]+;/.exec(SOURCE)?.[0]
     ?? (() => { throw new Error("产物里找不到 EFFORT_ROW_LABELS_COMPACT（预归一行标签表）"); })();
-  const paddingDecl = /var ROW_PADDING_BLOCK = ([^;]+);/.exec(BUNDLE)?.[1]
+  const paddingDecl = /var ROW_PADDING_BLOCK = ([^;]+);/.exec(SOURCE)?.[1]
     ?? (() => { throw new Error("产物里找不到 ROW_PADDING_BLOCK"); })();
-  const inlineDecl = /var INLINE_CLASS = ([^;]+);/.exec(BUNDLE)?.[1] ?? '"dts-inline"';
-  const packageIdDecl = /var PACKAGE_ID = ([^;]+);/.exec(BUNDLE)?.[0]
+  const inlineDecl = /var INLINE_CLASS = ([^;]+);/.exec(SOURCE)?.[1] ?? '"dts-inline"';
+  const packageIdDecl = /var PACKAGE_ID = ([^;]+);/.exec(SOURCE)?.[0]
     ?? (() => { throw new Error("产物里找不到 PACKAGE_ID（告警前缀用）"); })();
-  const warnedDecl = /var warnedRowMenus = [^;]+;/.exec(BUNDLE)?.[0]
+  const warnedDecl = /var warnedRowMenus = [^;]+;/.exec(SOURCE)?.[0]
     ?? (() => { throw new Error("产物里找不到 warnedRowMenus（失联告警去重）"); })();
   // 席位竖条结构常量块（SEAT_CLASS…SEAT_METER_HTML；桥建容器与预览 JSX 共用）
-  const seatStructureDecl = /var SEAT_CLASS =[\s\S]*?<\/span>';/.exec(BUNDLE)?.[0]
+  const seatStructureDecl = /var SEAT_CLASS =[\s\S]*?<\/span>';/.exec(SOURCE)?.[0]
     ?? (() => { throw new Error("产物里找不到席位竖条结构常量块"); })();
 
   function makeWorld(opts = {}) {
@@ -698,7 +705,7 @@ section("共存守卫 + DOM 桥");
     };
     const win = { setInterval: () => 1, clearInterval: () => {} };
 
-    const bridgeNs = Function(`"use strict";\n${packageIdDecl}\n${labels}\n${labelsCompactDecl}\nvar ROW_PADDING_BLOCK = ${paddingDecl};\nvar INLINE_CLASS = ${inlineDecl};\n${seatStructureDecl}\n${warnedDecl}\n${extractFunction(BUNDLE, "clampNumber")}\n${bridgeFns}\nreturn { createMenuBridge, foreignSliderIn, findEffortRow };`)();
+    const bridgeNs = Function(`"use strict";\n${packageIdDecl}\n${labels}\n${labelsCompactDecl}\nvar ROW_PADDING_BLOCK = ${paddingDecl};\nvar INLINE_CLASS = ${inlineDecl};\n${seatStructureDecl}\n${warnedDecl}\n${extractFunction(SOURCE, "clampNumber")}\n${bridgeFns}\nreturn { createMenuBridge, foreignSliderIn, findEffortRow };`)();
     const bridge = bridgeNs.createMenuBridge({
       doc, win,
       anchor: () => anchorNode,
@@ -982,9 +989,9 @@ section("共存守卫 + DOM 桥");
 section("离线回退");
 {
   const dictSrc = DICT_SRC;
-  const detectSrc = extractFunction(BUNDLE, "detectLang");
-  const interpSrc = extractFunction(BUNDLE, "interpolate");
-  const fbSrc = extractFunction(BUNDLE, "fallbackT");
+  const detectSrc = extractFunction(SOURCE, "detectLang");
+  const interpSrc = extractFunction(SOURCE, "interpolate");
+  const fbSrc = extractFunction(SOURCE, "fallbackT");
   const env = Function("localStorage", `"use strict";\nvar document = undefined; var navigator = {};\n${dictSrc}\n${detectSrc}\n${interpSrc}\n${fbSrc}\nreturn { fallbackT, interpolate };`)();
   check("无 locale 服务时中文直出（zh 恒等）", env.fallbackT("思考档位") === "思考档位");
   check("插值 {name}", env.interpolate("{a}+{b}", { a: 1, b: 2 }) === "1+2");
