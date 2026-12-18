@@ -78,7 +78,6 @@
       officialPreviewTokens: officialPreviewTokens,
       maxPairOf: maxPairOf,
       meterBackgroundFor: meterBackgroundFor,
-      meterPairOf: meterPairOf,
       playFloatingParticles: playFloatingParticles,
       readSettings: readSettings,
       resetSettings: resetSettings,

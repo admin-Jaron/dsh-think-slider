@@ -101,19 +101,22 @@
 
     /** 预览里可拖的那根 ZCode 滑杆（与真实菜单滑杆同一渲染函数）。vc = 草稿配置的扁平投影。 */
     function SliderPreview(props) {
-      // 无自订阅：刷新源是父级（PluginSettingsCard）传入的 vc prop，父重渲染即跟随。
-      var vc = props.vc;
+      // 配置来自父级草稿；外观和减少动态效果分别订阅。
+      var baseVc = props.vc;
       var appearanceState = React.useState("system");
       var appearance = usePreviewAppearance(appearanceState[0]);
+      var motionReduced = useReducedMotion();
+      var vc = React.useMemo(function () {
+        return Object.assign(visualForAppearance(baseVc, appearance.dark), { motionReduced: motionReduced });
+      }, [baseVc, appearance.dark, motionReduced]);
       var countState = React.useState(5);
       var count = countState[0];
       var setShape = function (n) {
         var next = clampPreviewCount(n);
         countState[1](next);
-        indexState[1](next);   // 顶格：气泡（MAX 限定）与阈值渐变一眼可见
+        indexState[1](next);
       };
-      // 初始停在顶格（最高档）：气泡是 MAX 限定演出、阈值渐变只在顶格附近可见，
-      // 停次高档会让「气泡数量/速度/阈值」四项配置改了像没改。
+      // 初始停在最高档，便于预览动效和触发后的配色。
       var indexState = React.useState(function () { return count; });
       var index = indexState[0];
       var setIndex = indexState[1];
@@ -137,8 +140,8 @@
       // 草稿变量与会话共享生成逻辑；暗块选择器 = 舞台外观属性（不跟随宿主 body 亮暗，
       // 与 20-styles 的舞台 fg 规则同一约定）——组件只设 data-dts-appearance 属性。
       var previewVarsCss = React.useMemo(function () {
-        return scopedThemeVarsCss(themeVarDecls(vc), PREVIEW_STAGE_SCOPE, PREVIEW_DARK_SCOPE);
-      }, [vc]);
+        return scopedThemeVarsCss(themeVarDecls(baseVc), PREVIEW_STAGE_SCOPE, PREVIEW_DARK_SCOPE);
+      }, [baseVc]);
 
       // 漂浮粒子：开关开时直接在预览舞台上跑同一套 96 颗粒子；
       // 颜色烘进 sprite 是一次性的 → 调色板变化必须停旧挂新（否则改色无反应；
@@ -422,7 +425,7 @@
       var themeColorPairRow = function (section, fields, labelText, key, ariaText) {
         var accessible = t(ariaText || labelText);
         return themeFieldRow(t(labelText), colorPairBox(fields.map(function (f) {
-          var suffix = f.field === "from" ? t("起始色") : f.field === "to" ? t("结束色") : f.field;
+          var suffix = (f.field === "from" || f.field === "fromDark") ? t("起始色") : (f.field === "to" || f.field === "toDark") ? t("结束色") : f.field;
           return themeColorInput(th[section][f.field], accessible + " " + suffix, function (v) { patchField(section, f.field, v); }, f.key);
         })), key, "div");
       };
@@ -476,7 +479,7 @@
             "data-dts-preset": id,
             "aria-pressed": active,
             onClick: function () {
-              setDraft(Object.assign({}, draft, { activeThemeId: id, theme: presetTheme(id) }));
+              setDraft(Object.assign({}, draft, { activeThemeId: id, theme: presetTheme(id), menuTextColor: true }));
             },
           }, t(id === PRESET_ZCODE_ID ? "默认" : "高速"));
         }),
@@ -525,25 +528,40 @@
 
       /* 颜色：滑杆胶囊/档位名文字/竖条（跟随态）共用同一把采样尺（主题 effort 段） */
       var colorRows = [];
-      colorRows.push(themeColorPairRow("effort",
-        [{ field: "from", key: "effort-from" }, { field: "to", key: "effort-to" }], "颜色区间", "effort"));
+      colorRows.push(themeFieldRow(t("配色"), segmentedControl(t("颜色区间"), th.effort.mode, [
+        { value: "solid", label: t("固定") }, { value: "gradient", label: t("渐变") },
+      ], function (value) { patchTheme({ effort: { mode: value } }); }), "effort-mode", "div"));
+      if (th.effort.mode === "solid") {
+        colorRows.push(themeColorRow("effort", "from", "浅色", "effort", "颜色区间"));
+        colorRows.push(themeColorRow("effort", "fromDark", "深色", "effort-dark", t("颜色区间") + " " + t("深色")));
+      } else {
+        colorRows.push(themeColorPairRow("effort",
+          [{ field: "from", key: "effort-from" }, { field: "to", key: "effort-to" }], "浅色", "effort", "颜色区间"));
+        colorRows.push(themeColorPairRow("effort",
+          [{ field: "fromDark", key: "effort-from-dark" }, { field: "toDark", key: "effort-to-dark" }], "深色", "effort-dark", t("颜色区间") + " " + t("深色")));
+      }
       var gradientSettings = [];
       gradientSettings.push(themeFieldRow(t("渐变色彩空间"), segmentedControl(t("渐变色彩空间"), th.effort.space, [
         { value: "oklab", label: "OKLab" }, { value: "oklch", label: "OKLCH" }, { value: "srgb", label: "sRGB" },
       ], function (value) { patchTheme({ effort: { space: value } }); }), "space", "div"));
-      gradientSettings.push(themeRangeRow("maxGradient", "threshold", "渐变位置", 0, 100, 5,
-        function (v) { return String(v) + "%"; }, "max-threshold"));
       colorRows.push(settingsInlineGrid("gradient-settings", gradientSettings));
-      // 渐变色对联动隐藏：默认跟随颜色区间（不出现选择器），勾了自定义才显示色对
       var customGradientRows = [checkboxRow(
-        "theme.maxGradient.follow",
-        th.maxGradient.follow === false,
-        function (checked) { patchTheme({ maxGradient: { follow: !checked } }); },
-        "自定义渐变色对",
+        "theme.maxGradient.follow", th.maxGradient.follow === false,
+        function (checked) { patchTheme({ maxGradient: { follow: !checked } }); }, "自定义动效配色"
       )];
       if (th.maxGradient.follow === false) {
-        customGradientRows.push(themeColorPairRow("maxGradient",
-          [{ field: "from", key: "max-from" }, { field: "to", key: "max-to" }], "色对", "max", "渐变色对"));
+        customGradientRows.push(themeFieldRow(t("配色"), segmentedControl(t("动效配色"), th.maxGradient.mode, [
+          { value: "solid", label: t("固定") }, { value: "gradient", label: t("渐变") },
+        ], function (value) { patchTheme({ maxGradient: { mode: value } }); }), "max-mode", "div"));
+        if (th.maxGradient.mode === "solid") {
+          customGradientRows.push(themeColorRow("maxGradient", "from", "浅色", "max", "动效配色"));
+          customGradientRows.push(themeColorRow("maxGradient", "fromDark", "深色", "max-dark", t("动效配色") + " " + t("深色")));
+        } else {
+          customGradientRows.push(themeColorPairRow("maxGradient",
+            [{ field: "from", key: "max-from" }, { field: "to", key: "max-to" }], "浅色", "max", "渐变色对"));
+          customGradientRows.push(themeColorPairRow("maxGradient",
+            [{ field: "fromDark", key: "max-from-dark" }, { field: "toDark", key: "max-to-dark" }], "深色", "max-dark", t("渐变色对") + " " + t("深色")));
+        }
       }
       colorRows.push(settingsGroup("custom-gradient-group", customGradientRows));
 
@@ -576,31 +594,23 @@
       }
       textRows.unshift(settingsInlineGrid("text-controls", textHeads));
       seatRows.push(settingsGroup("text-group", textRows));
-      var seatBorderRows = [settingsInlineGrid("seat-border-switches", [
-        makeThemeSwitch("theme.seat.borderOn", "seat", "borderOn", "描边"),
-        makeThemeSwitch("theme.seat.glowOn", "seat", "glowOn", "辉光"),
-      ])];
-      if (th.seat.borderOn !== false || th.seat.glowOn === true) {
-        seatBorderRows.push(lightDarkColorGrid("seat",
-          ["borderLight", "borderDark"],
-          ["seat-border-colors", "seat-border-light", "seat-border-dark"],
-          t("模型选框") + " " + t("描边") + " / " + t("辉光")));
+      function ambienceGroup(section, field, label, prefix) {
+        var rows = [makeThemeSwitch("theme." + section + "." + field + "On", section, field + "On", label)];
+        if (th[section][field + "On"] === true) {
+          rows.push(lightDarkColorGrid(section,
+            [field + "Light", field + "Dark"],
+            [section + "-" + field + "-colors", section + "-" + field + "-light", section + "-" + field + "-dark"],
+            t(prefix) + " " + t(label)));
+        }
+        return settingsGroup(section + "-" + field + "-group", rows);
       }
-      seatRows.push(settingsGroup("seat-border-group", seatBorderRows));
+      seatRows.push(ambienceGroup("seat", "border", "描边", "模型选框"));
+      seatRows.push(ambienceGroup("seat", "glow", "辉光", "模型选框"));
 
-      /* 输入框：描边 / 辉光（独立开关）/ 悬浮粒子，子配置随开关联动 */
+      /* 输入框：描边、辉光和粒子分别配置。 */
       var composerRows = [];
-      var composerBorderRows = [settingsInlineGrid("composer-border-switches", [
-        makeThemeSwitch("theme.composer.borderOn", "composer", "borderOn", "描边"),
-        makeThemeSwitch("theme.composer.glowOn", "composer", "glowOn", "辉光"),
-      ])];
-      if (th.composer.borderOn !== false || th.composer.glowOn === true) {
-        composerBorderRows.push(lightDarkColorGrid("composer",
-          ["borderLight", "borderDark"],
-          ["composer-border-colors", "border-light", "border-dark"],
-          t("输入框") + " " + t("描边") + " / " + t("辉光")));
-      }
-      composerRows.push(settingsGroup("composer-border-group", composerBorderRows));
+      composerRows.push(ambienceGroup("composer", "border", "描边", "输入框"));
+      composerRows.push(ambienceGroup("composer", "glow", "辉光", "输入框"));
       var particleRows = [makeThemeSwitch("theme.composer.particlesOn", "composer", "particlesOn", "悬浮粒子")];
       if (th.composer.particlesOn !== false) {
         particleRows.push(lightDarkColorGrid("composer",

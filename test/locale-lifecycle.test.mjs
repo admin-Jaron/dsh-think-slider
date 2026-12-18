@@ -81,7 +81,7 @@ assert.match(card, /aria-label="外观"/);
 assert.match(card, />浅色</);
 assert.match(card, />深色</);
 assert.match(card, />跟随系统</);
-assert.match(card, /aria-label="输入框 描边 \/ 辉光 深色"/);
+assert.match(card, /aria-label="输入框 辉光 深色"/);
 assert.doesNotMatch(card, /浅色模式|深色模式/);
 for (const dispose of disposers.reverse()) dispose();
 console.log("locale lifecycle: enable/disable/re-enable and official vocabulary passed");

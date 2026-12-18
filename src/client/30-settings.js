@@ -14,7 +14,6 @@
       bubbleCount: "sliderBubbleCount",
       bubbleSpeed: "sliderBubbleSpeed",
       bubbleThreshold: "sliderBubbleThreshold",
-      maxThreshold: "sliderGradientThreshold",
       maxFollow: "sliderGradientFollow",
       maxFrom: "sliderGradientFrom",
       maxTo: "sliderGradientTo",
@@ -29,33 +28,31 @@
       particleDark: "composerParticlesDark",
     };
 
-    /* ── 样式预设（两个起始样式，不保存多份主题，见 CONFIG-DESIGN.md）──
-     *  preset:zcode      = Default：绿→蓝、无氛围装饰、12 颗气泡；内部 ID 保持不变。
-     *  preset:highspeed  = ZCode HighSpeed 观感：蓝→紫、全套氛围、32 颗气泡（默认起步）。 */
+    /* 两个起始样式；不保存多份主题。内部 ID 保持兼容旧配置。 */
     var PRESET_ZCODE_ID = "preset:zcode";
     var PRESET_HS_ID = "preset:highspeed";
     var DEFAULT_THEME_ID = PRESET_HS_ID;
     var PRESET_THEMES = {
       "preset:zcode": {
-        effort: { from: "#22c55e", to: "#4d93f8", space: "oklch" },
-        maxGradient: { threshold: 100, follow: true, from: "#22c55e", to: "#4d93f8" },
+        effort: { from: "#1e8a3e", to: "#2b7fff", fromDark: "#46bf72", toDark: "#2b7fff", mode: "solid", space: "oklch" },
+        maxGradient: { follow: false, mode: "gradient", from: "#1e8a3e", to: "#2b7fff", fromDark: "#46bf72", toDark: "#2b7fff" },
         bubbles: { rhythm: "default", count: 12, speed: 1, threshold: 100 },
-        meter: { mode: "follow", from: "#22c55e", to: "#4d93f8" },
-        text: { mode: "follow", color: "#4d93f8" },
-        menuText: { mode: "follow", color: "#4d93f8" },
-        seat: { borderOn: false, borderLight: "#6041ff", borderDark: "#b392ff", glowOn: false },
-        composer: { borderOn: false, borderLight: "#6041ff", borderDark: "#b392ff", glowOn: false,
+        meter: { mode: "follow", from: "#1e8a3e", to: "#2b7fff" },
+        text: { mode: "follow", color: "#2b7fff" },
+        menuText: { mode: "follow", color: "#2b7fff" },
+        seat: { borderOn: false, borderLight: "#6041ff", borderDark: "#b392ff", glowOn: false, glowLight: "#6041ff", glowDark: "#b392ff" },
+        composer: { borderOn: false, borderLight: "#6041ff", borderDark: "#b392ff", glowOn: false, glowLight: "#6041ff", glowDark: "#b392ff",
           particlesOn: false, particlesLight: "#7453b0", particlesDark: "#b392ff" },
       },
       "preset:highspeed": {
-        effort: { from: "#4d93f8", to: "#a855f7", space: "oklab" },
-        maxGradient: { threshold: 100, follow: true, from: "#4d93f8", to: "#a855f7" },
+        effort: { from: "#2b7fff", to: "#ad46ff", fromDark: "#2b7fff", toDark: "#ad46ff", mode: "solid", space: "oklab" },
+        maxGradient: { follow: false, mode: "gradient", from: "#2b7fff", to: "#ad46ff", fromDark: "#2b7fff", toDark: "#ad46ff" },
         bubbles: { rhythm: "highspeed", count: 32, speed: 1, threshold: 100 },
-        meter: { mode: "follow", from: "#4d93f8", to: "#a855f7" },
-        text: { mode: "follow", color: "#a855f7" },
-        menuText: { mode: "follow", color: "#a855f7" },
-        seat: { borderOn: true, borderLight: "#6041ff", borderDark: "#b392ff", glowOn: true },
-        composer: { borderOn: true, borderLight: "#6041ff", borderDark: "#b392ff", glowOn: true,
+        meter: { mode: "follow", from: "#2b7fff", to: "#ad46ff" },
+        text: { mode: "follow", color: "#ad46ff" },
+        menuText: { mode: "follow", color: "#ad46ff" },
+        seat: { borderOn: false, borderLight: "#6041ff", borderDark: "#b392ff", glowOn: false, glowLight: "#6041ff", glowDark: "#b392ff" },
+        composer: { borderOn: true, borderLight: "#6041ff", borderDark: "#6041ff", glowOn: true, glowLight: "#6041ff", glowDark: "#a888f2",
           particlesOn: true, particlesLight: "#7453b0", particlesDark: "#b392ff" },
       },
     };
@@ -76,11 +73,16 @@
     var THEME_FIELDS = [
       ["effort", "from", "effortFrom", "hex"],
       ["effort", "to", "effortTo", "hex"],
+      ["effort", "fromDark", "effortFromDark", "hex"],
+      ["effort", "toDark", "effortToDark", "hex"],
       ["effort", "space", "effortSpace", "space"],
-      ["maxGradient", "threshold", "sliderGradientThreshold", "pct"],
+      ["effort", "mode", "effortMode", "colorMode"],
       ["maxGradient", "follow", "sliderGradientFollow", "bool"],
       ["maxGradient", "from", "sliderGradientFrom", "hex"],
       ["maxGradient", "to", "sliderGradientTo", "hex"],
+      ["maxGradient", "fromDark", "sliderGradientFromDark", "hex"],
+      ["maxGradient", "toDark", "sliderGradientToDark", "hex"],
+      ["maxGradient", "mode", "sliderGradientMode", "colorMode"],
       ["bubbles", "count", "sliderBubbleCount", "count"],
       ["bubbles", "rhythm", "sliderBubbleRhythm", "rhythm"],
       ["bubbles", "speed", "sliderBubbleSpeed", "speed"],
@@ -96,10 +98,14 @@
       ["seat", "borderLight", "seatBorderLight", "hex"],
       ["seat", "borderDark", "seatBorderDark", "hex"],
       ["seat", "glowOn", "seatGlowOn", "bool"],
+      ["seat", "glowLight", "seatGlowLight", "hex"],
+      ["seat", "glowDark", "seatGlowDark", "hex"],
       ["composer", "borderOn", "composerBorderOn", "bool"],
       ["composer", "borderLight", "composerBorderLight", "hex"],
       ["composer", "borderDark", "composerBorderDark", "hex"],
       ["composer", "glowOn", "composerGlowOn", "bool"],
+      ["composer", "glowLight", "composerGlowLight", "hex"],
+      ["composer", "glowDark", "composerGlowDark", "hex"],
       ["composer", "particlesOn", "composerParticlesOn", "bool"],
       ["composer", "particlesLight", "composerParticlesLight", "hex"],
       ["composer", "particlesDark", "composerParticlesDark", "hex"],
@@ -116,6 +122,7 @@
       space: function (value, theme, section, field) { if (value === "oklab" || value === "oklch" || value === "srgb") theme[section][field] = value; },
       mode: function (value, theme, section, field) { if (value === "solid" || value === "custom") theme[section][field] = value; },
       textMode: function (value, theme, section, field) { if (value === "solid") theme[section][field] = value; },
+      colorMode: function (value, theme, section, field) { if (value === "gradient" || value === "solid") theme[section][field] = value; },
       rhythm: function (value, theme, section, field) { if (value === "default" || value === "highspeed") theme[section][field] = value; },
       count: function (value, theme, section, field) { if (typeof value === "number") theme[section][field] = clampBubbleCount(value, BUBBLE_COUNT_MIN); },
       speed: function (value, theme, section, field) { if (typeof value === "number") theme[section][field] = clampBubbleSpeed(value, BUBBLE_SPEED_MIN); },
@@ -129,7 +136,7 @@
     var SETTINGS_SCHEMA = [
       { key: "seatThink", label: "能量竖条", default: true },
       { key: "seatTextColor", label: "档位文字", default: true },
-      { key: "menuTextColor", label: "档位文字", default: false },
+      { key: "menuTextColor", label: "档位文字", default: true },
       { key: "sliderOn", label: "档位滑杆", default: true },
       { key: "sliderStops", label: "档位圆点", default: true },
       { key: "sliderStopsHoverGrow", label: "悬停放大", default: true },
@@ -164,6 +171,26 @@
         if (value === undefined) continue;
         THEME_VALIDATORS[spec[3]](value, theme, spec[0], spec[1]);
       }
+      // 旧配置只有一组颜色：复制到深色，保留用户原来的外观。
+      if (raw.effort && typeof raw.effort === "object") {
+        if (raw.effort.mode === undefined) theme.effort.mode = "gradient";
+        if (raw.effort.fromDark === undefined && isValidHex(raw.effort.from)) theme.effort.fromDark = theme.effort.from;
+        if (raw.effort.toDark === undefined && isValidHex(raw.effort.to)) theme.effort.toDark = theme.effort.to;
+      }
+      if (raw.maxGradient && typeof raw.maxGradient === "object") {
+        if (raw.maxGradient.fromDark === undefined && isValidHex(raw.maxGradient.from)) theme.maxGradient.fromDark = theme.maxGradient.from;
+        if (raw.maxGradient.toDark === undefined && isValidHex(raw.maxGradient.to)) theme.maxGradient.toDark = theme.maxGradient.to;
+      }
+      // 旧配置的辉光由描边色派生；缺少新字段时沿用原颜色。
+      ["seat", "composer"].forEach(function (name) {
+        var source = raw[name];
+        if (!source || typeof source !== "object") return;
+        if (name === "composer" && source.glowDark === undefined && !isValidHex(source.borderDark)) {
+          theme.composer.borderDark = "#b392ff";
+        }
+        if (source.glowLight === undefined) theme[name].glowLight = theme[name].borderLight;
+        if (source.glowDark === undefined) theme[name].glowDark = theme[name].borderDark;
+      });
       return theme;
     }
 

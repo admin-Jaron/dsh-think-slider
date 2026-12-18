@@ -1,18 +1,17 @@
     /* ══════════════════════════ 样式（参考 ZCode 并适配 DSH）═════════════════════════ */
 
     /** 四层辉光串（3/4/6.8/12px × 1/4/15/26%）：席位与输入框（composer）同一派生，
-     *  只差描边色变量——调层只改这里，两侧观感不漂移。 */
-    function fourLayerGlow(borderVar) {
-      return "0 0 3px color-mix(in srgb," + borderVar + " 1%,transparent)," +
-        "0 0 4px color-mix(in srgb," + borderVar + " 4%,transparent)," +
-        "0 0 6.8px color-mix(in srgb," + borderVar + " 15%,transparent)," +
-        "0 0 12px color-mix(in srgb," + borderVar + " 26%,transparent)";
+     *  颜色由各自的辉光变量控制，透明度和扩散半径共用。 */
+    function fourLayerGlow(glowVar) {
+      return "0 0 3px color-mix(in srgb," + glowVar + " 1%,transparent)," +
+        "0 0 4px color-mix(in srgb," + glowVar + " 4%,transparent)," +
+        "0 0 6.8px color-mix(in srgb," + glowVar + " 15%,transparent)," +
+        "0 0 12px color-mix(in srgb," + glowVar + " 26%,transparent)";
     }
 
-    /** 辉光态的内层 24px 3% 泛光：会话输入框与预览舞台同一份（不与 fourLayerGlow
-     *  合并——那是按描边色派生的四层串，这是恒定 3% 的内衬，语义不同）。 */
-    function innerGlow(borderVar) {
-      return "inset 0 0 24px color-mix(in srgb," + borderVar + " 3%,transparent)";
+    /** 输入框内层 24px、3% 泛光；外层辉光由 fourLayerGlow 生成。 */
+    function innerGlow(glowVar) {
+      return "inset 0 0 24px color-mix(in srgb," + glowVar + " 3%,transparent)";
     }
 
     /** 前景弱色（--dts-fg-*）的混色派生：:root/body 暗块与预览舞台规则三处同源，
@@ -36,26 +35,22 @@
 
     var CSS = [
       /* 主题令牌：ZCode 的语义色映射到 DSH 的 token；HS 描边/辉光沿用 ZCode 紫。
-         四层辉光不设静态层变量——在使用元素上以 color-mix 从描边色按 1/4/15/26% 现场派生
-         （与运行时 themeVarDecls 覆写 --dts-*-border 的链路天然同源，暗色/预览局部色自动跟随）。 */
+         四层辉光在使用元素上从独立辉光色按 1/4/15/26% 派生；
+         themeVarDecls 分别设置描边与辉光色，暗色和预览局部外观自动跟随。 */
       ":root{--dts-blue:var(--dsw-alias-state-business-primary,#4d93f8);--dts-success:var(--dsw-alias-state-success-primary,#22c55e);--dts-fg-10:" + fgTint("#0f1115", 10) + ";--dts-fg-26:" + fgTint("#0f1115", FG_TINT_LIGHT_PCT) + ";--dts-max-grad:linear-gradient(270deg in oklch shorter hue,#a855f7 0%,#4d93f8 100%);--dts-seat-border:#6041ff;--dts-composer-border:#6041ff}",
       "body[" + HOST_DARK_ATTR + "]{--dts-seat-border:#b392ff;--dts-composer-border:#b392ff;--dts-fg-26:" + fgTint("#e8e9ec", FG_TINT_DARK_PCT) + "}",
       // 在实际使用元素组合辉光：CSS 变量在声明元素计算，根节点组合会锁定亮色。
-      SEAT_HOSTS + "[data-dts-seat-glow='1']{--dts-seat-glow-shadow:" + fourLayerGlow("var(--dts-seat-border,#6041ff)") + "}",
-      AMBIENCE_HOSTS + "[data-dts-glow='1']{--dts-z-glow-shadow:" + fourLayerGlow("var(--dts-composer-border,#6041ff)") + "}",
-      /* ── 模型选框 Think 样式（ZCode：能量竖条 + HS 高级描边挂在 model indicator 上）── */
+      SEAT_HOSTS + "[data-dts-seat-glow='1']{--dts-seat-glow-shadow:" + fourLayerGlow("var(--dts-seat-glow,#6041ff)") + "}",
+      AMBIENCE_HOSTS + "[data-dts-glow='1']{--dts-z-glow-shadow:" + fourLayerGlow("var(--dts-composer-glow,#6041ff)") + "}",
+      /* ── 模型选框：能量竖条以及可选的描边和辉光 ── */
       ".dts-seat{display:inline-flex;align-items:center;gap:4px}",
       /* 能量竖条：w-1 (4px) + 300ms 弹性回填（spring 过冲曲线来自 ThoughtLevelCycleControl） */
       ".dts-seat__meterFill[data-on='1']{min-height:4px}",
-      /* HS 高级描边：挂在模型选框按钮上（HighspeedModelIndicator 的 stable 态），1040ms 过渡 */
       /* 选框描边/辉光组合态：box-shadow 不叠加（后写的整条赢），用组合选择器显式枚举三种状态；
          会话（button）与详情页预览席位经 SEAT_HOSTS 同一组规则 */
       SEAT_HOSTS + "[data-dts-seat='1']:not([data-dts-seat-glow='1']){box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff);transition:box-shadow " + AMBIENCE_EASE + "}",
       SEAT_HOSTS + "[data-dts-seat-glow='1']:not([data-dts-seat='1']){box-shadow:var(--dts-seat-glow-shadow);transition:box-shadow " + AMBIENCE_EASE + "}",
       SEAT_HOSTS + "[data-dts-seat='1'][data-dts-seat-glow='1']{box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff),var(--dts-seat-glow-shadow);transition:box-shadow " + AMBIENCE_EASE + "}",
-      /* ── 律动（ZCode 只有静态辉光，这里补上动感）──
-         conic 高光沿 1px 描边转圈：@property 角度动画 + 双 mask 留出环带。 */
-      /* HS 刻度呼吸：已到达的圆点随律动呼吸（2.4s，与转圈同周期） */
       /* ── 菜单滑杆（composer-thought-slider 一比一）── */
       ".dts-inline{box-sizing:border-box;flex-basis:100%;width:100%;min-width:0;padding:0 2px}",
       ".dts-slider{position:relative;height:32px;width:100%;border-radius:9999px}",
@@ -64,11 +59,13 @@
       ".dts-slider__visual{position:absolute;inset:0;pointer-events:none}",
       ".dts-slider__track{position:absolute;left:0;right:0;top:4px;height:24px;border-radius:9999px;overflow:hidden;background:var(--dts-fg-10)}",
       ".dts-slider__border{position:absolute;inset:0;border-radius:inherit;border:1px solid var(--dts-fg-10)}",
-      /* 填充：纯色绿；MAX 时渐变层淡入（纯色↔渐变不能直接插值，用透明度过渡） */
+      /* 基础渐变与动效配色分层，通过透明度切换，避免跨档时直接跳色。 */
       ".dts-slider__fill{position:absolute;top:0;bottom:0;left:0;border-radius:9999px;overflow:hidden;background:var(--dts-success);transition:width 120ms ease-out,background-color 200ms ease-out}",
-      ".dts-slider__fill::before{content:\"\";position:absolute;inset:0;border-radius:inherit;opacity:0;transition:opacity 200ms ease-out;background:var(--dts-max-grad,linear-gradient(270deg in oklch shorter hue,#4d93f8 0%,#22c55e 100%))}",
-      ".dts-slider__fill[data-max='true']::before{opacity:1}",
-      ".dts-slider__bubbles{position:absolute;inset:0}",
+      ".dts-slider__fill::before,.dts-slider__fill::after{content:\"\";position:absolute;inset:0;border-radius:inherit;opacity:0;transition:opacity 200ms ease-out}",
+      ".dts-slider__fill::before{background:var(--dts-base-grad,linear-gradient(270deg in oklch shorter hue,#2b7fff 0%,#1e8a3e 100%))}",
+      ".dts-slider__fill::after{background:var(--dts-max-grad,linear-gradient(270deg in oklab,#ad46ff 0%,#2b7fff 100%))}",
+      ".dts-slider__fill[data-overlay='true']::before,.dts-slider__fill[data-max='true']::after{opacity:1}",
+      ".dts-slider__bubbles{position:absolute;inset:0;z-index:1}",
       ".dts-slider__bubble{position:absolute;left:0;right:0;opacity:0;animation:dts-bubble-flow linear infinite}",
       ".dts-slider__bubbleDot{display:block;border-radius:9999px;background:#fff}",
       "@keyframes dts-bubble-flow{0%{transform:translateX(104%);opacity:0}15%,80%{opacity:0.4}100%{transform:translateX(-4%);opacity:0}}",
@@ -92,11 +89,11 @@
       ".dts-seat__meter{position:relative;display:inline-block;width:4px;height:16px;overflow:hidden;border-radius:9999px;background:color-mix(in srgb,currentColor 10%,transparent);flex-shrink:0;margin:0;vertical-align:middle}",
       ".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success);transition:height 300ms cubic-bezier(0.34,1.56,0.64,1),background-color 200ms ease-out}",
       /* ── HS 输入框氛围（紫描边 + 四层辉光 + AMBIENCE_MS 的 cubic-bezier(0.45,0,0.55,1)；
-          辉光色 = 描边色派生；底色跟宿主输入框自身背景，不覆盖）。
+          描边和辉光独立配色；底色跟宿主输入框自身背景，不覆盖）。
           会话输入框与预览舞台经 AMBIENCE_HOSTS 同一组规则（!important 只为盖宿主对
           composer 的自带样式，预览舞台是自家元素不受影响）── */
       AMBIENCE_HOSTS + "[data-dts-backdrop='1']{border:1px solid var(--dts-composer-border,#6041ff) !important;transition:border-color " + AMBIENCE_BEZIER + "}",
-      AMBIENCE_HOSTS + "[data-dts-glow='1']{box-shadow:var(--dts-z-glow-shadow)," + innerGlow("var(--dts-composer-border,#6041ff)") + " !important;transition:box-shadow " + AMBIENCE_BEZIER + "}",
+      AMBIENCE_HOSTS + "[data-dts-glow='1']{box-shadow:var(--dts-z-glow-shadow)," + innerGlow("var(--dts-composer-glow,#6041ff)") + " !important;transition:box-shadow " + AMBIENCE_BEZIER + "}",
       /* ── 漂浮粒子层：ZCode 用 444ms 淡入淡出（highspeed-particle-layer；时长与 80-particles 的拆画布延迟同源共享 PARTICLE_FADE_MS）── */
       ".dts-canvas--particles{opacity:0;transition:opacity " + PARTICLE_FADE_MS + "ms cubic-bezier(0.45,0,0.55,1)}",
       /* ── 漂浮粒子画布：非宿主模式回退为固定定位；宿主模式见 --layer（内容之下）── */
@@ -109,7 +106,7 @@
          氛围宿主清单纯从 SEAT_HOSTS/AMBIENCE_HOSTS 派生——会话与预览一并覆盖。
          transition:none 带 !important：状态规则的组合选择器（含 :not）特异度更高，
          不加压不住——旧版这里从未真正静止过）。 */
-      "@media (prefers-reduced-motion: reduce){.dts-slider__bubbles{display:none}.dts-slider__bubble{animation:none}.dts-slider__stop,.dts-slider__thumb,.dts-slider__fill,.dts-slider__fill::before,.dts-seat__meterFill,.dts-canvas--particles{transition:none}" + SEAT_HOSTS + "[data-dts-seat='1']," + SEAT_HOSTS + "[data-dts-seat-glow='1']," + AMBIENCE_HOSTS + "[data-dts-backdrop='1']," + AMBIENCE_HOSTS + "[data-dts-glow='1']{transition:none !important}}",
+      "@media (prefers-reduced-motion: reduce){.dts-slider__bubbles{display:none}.dts-slider__bubble{animation:none}.dts-slider__stop,.dts-slider__thumb,.dts-slider__fill,.dts-slider__fill::before,.dts-slider__fill::after,.dts-seat__meterFill,.dts-canvas--particles{transition:none}" + SEAT_HOSTS + "[data-dts-seat='1']," + SEAT_HOSTS + "[data-dts-seat-glow='1']," + AMBIENCE_HOSTS + "[data-dts-backdrop='1']," + AMBIENCE_HOSTS + "[data-dts-glow='1']{transition:none !important}}",
       /* ── 设置面板（挂在 body 上，样式必须是全局的）── */
       ".dts-card{display:flex;flex-direction:column;gap:12px;min-width:0;font-family:var(--dsw-font-family,inherit);color:var(--dsw-alias-label-primary,#1b1c20)}",
       ".dts-card *,.dts-card *::before,.dts-card *::after{box-sizing:border-box}",

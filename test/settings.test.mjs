@@ -74,4 +74,13 @@ TestRenderer.act(() => winB.dispatchEvent({ type: 'storage', key: null, storageA
 check('存储清空事件恢复默认配置', b.readSettings().sliderStops === true && b.readSettings().theme.bubbles.rhythm === 'highspeed');
 TestRenderer.act(() => cardB.unmount());
 check('跨窗口监听在卸载后清理', winB.count('storage') === 0);
+
+section('旧设置保存为当前格式');
+values.set(key, JSON.stringify({ v: 3, theme: { effort: { from: '#123456', to: '#abcdef' }, maxGradient: { threshold: 20 } }, sliderGradientThreshold: 10 }));
+check('缺少菜单文字和动效配色开关时采用新默认值', a.readSettings().menuTextColor === true && a.readSettings().theme.maxGradient.follow === false);
+TestRenderer.act(() => a.writeSettings({ sliderStops: false }));
+const saved = JSON.parse(values.get(key));
+check('保存后写入当前格式并移除旧阈值', saved.menuTextColor === true && saved.theme.maxGradient.follow === false &&
+  !Object.hasOwn(saved, 'sliderGradientThreshold') && !Object.hasOwn(saved.theme.maxGradient, 'threshold') &&
+  saved.theme.effort.fromDark === '#123456' && typeof saved.theme.composer.glowDark === 'string');
 finish();

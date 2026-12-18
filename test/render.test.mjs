@@ -209,22 +209,19 @@ section("PluginSettingsCard 渲染");
     !card.includes("⚡") && !card.includes("dts-seat__icon"));
 
   check("默认配置 = HS 那套：档位名挂采样色（顶格 = maxTo 实色）",
-    card.includes("color:rgb(168, 85, 247)"));
+    card.includes("color:rgb(173, 70, 255)"));
   check("顶格演示完整：胶囊/文字 = maxTo 实色（2 处），能量竖条过阈值 = 渐变（跟随颜色区间），气泡在场",
-    (card.match(/rgb\(168, 85, 247\)/g) ?? []).length === 2 &&
-    card.includes("linear-gradient(0deg in oklab, #4d93f8 0%, #a855f7 100%)"));
-  check("渐变色对联动隐藏：默认跟随颜色区间（无色对选择器），勾自定义才显示",
-    !card.includes('aria-label="渐变色对 起始色"') && (() => {
-      const libM = loadBundle();
-      libM.__internals.writeSettings({ theme: { maxGradient: { follow: false, from: "#ff0000" } } });
-      const cardM = renderToString(React.createElement(libM.__internals.PluginSettingsCard, {}));
-      return cardM.includes('aria-label="渐变色对 起始色"') && cardM.includes('value="#ff0000"') &&
-        JSON.stringify(libM.__internals.maxPairOf(Object.assign(libM.__internals.visualDefaults(), { sliderGradientFollow: false, sliderGradientFrom: "#ff0000" }))) === JSON.stringify({ from: "#ff0000", to: "#a855f7" }) &&
-        JSON.stringify(libM.__internals.maxPairOf(libM.__internals.visualDefaults())) === JSON.stringify({ from: "#4d93f8", to: "#a855f7" });
-    })());
+    (card.match(/rgb\(173, 70, 255\)/g) ?? []).length >= 1 && card.includes("data-max=\"true\"") &&
+    card.includes("linear-gradient(0deg in oklab, #2b7fff 0%, #ad46ff 100%)"));
+  check("默认预设使用独立动效渐变，可切换为跟随基础颜色", card.includes('aria-label="渐变色对 起始色"') && (() => {
+    const libM = loadBundle();
+    libM.__internals.writeSettings({ theme: { maxGradient: { follow: true } } });
+    const cardM = renderToString(React.createElement(libM.__internals.PluginSettingsCard, {}));
+    return !cardM.includes('aria-label="渐变色对 起始色"');
+  })());
   check("数值行带实时值：标签+值同行、整行拖动条在下（阈值/数量/速度/动效出现位置/档位数 5 行；档位数上限 6）",
-    (card.match(/dts-card__rowHead/g) ?? []).length >= 5 &&
-    (card.match(/>100%</g) ?? []).length === 2 && card.includes(">32<") && card.includes(">1.0×<") &&
+    (card.match(/dts-card__rowHead/g) ?? []).length >= 4 &&
+    (card.match(/>100%</g) ?? []).length === 1 && card.includes(">32<") && card.includes(">1.0×<") &&
     card.includes('max="6"'));
   check("动效数量配置即时生效（此前非 HS 分支忽略 count/speed → 预览恒 12 颗）",
     (() => {
@@ -264,30 +261,31 @@ section("PluginSettingsCard 渲染");
     card.includes("渐变色彩空间") && card.includes(">OKLab<") && card.includes(">OKLCH<") && card.includes(">sRGB<") &&
     !card.includes("HighSpeed 模型自动切换") && !card.includes("GLM HighSpeed/FlashX"));
   check("样式配置区在场：颜色区间/阈值/竖条三态（跟随/固定/渐变）/粒子/描边/气泡控件 + 默认色回显",
-    card.includes("渐变位置") && card.includes(">跟随档位<") && card.includes(">固定<") && card.includes(">渐变<") &&
+    !card.includes("渐变位置") && card.includes(">跟随档位<") && card.includes(">固定<") && card.includes(">渐变<") &&
     card.includes('aria-label="输入框 悬浮粒子 浅色"') && card.includes("动效速度") &&
-    card.includes('value="#4d93f8"') && card.includes('value="#a855f7"'));
+    card.includes('value="#2b7fff"') && card.includes('value="#ad46ff"'));
   check("思考档位与档位动效文案清晰，位置数值显示百分比", card.includes("思考档位") &&
     card.includes("档位滑杆") && card.includes("档位动效") && card.includes("出现位置") &&
-    card.includes("渐变位置") && card.includes(">100%<") && !card.includes("启用滑杆") && !card.includes("气泡动效"));
+    !card.includes("渐变位置") && card.includes(">100%<") && !card.includes("启用滑杆") && !card.includes("气泡动效"));
+  const decoratedCard = renderCard({ theme: { seat: { borderOn: true, glowOn: true } } }).html;
   check("分组内颜色和气泡文案简短，控件仍有完整的无障碍名称",
     !card.includes(">外观<") && !card.includes("描边亮色") && !card.includes("粒子亮色") &&
-    card.includes('aria-label="模型选框 描边 / 辉光 浅色"') && card.includes('aria-label="输入框 描边 / 辉光 深色"') &&
-    card.includes('aria-label="颜色区间 起始色"') && card.includes('aria-label="颜色区间 结束色"') &&
+    decoratedCard.includes('aria-label="模型选框 描边 浅色"') && card.includes('aria-label="输入框 辉光 深色"') &&
+    card.includes('aria-label="颜色区间"') && card.includes('aria-label="颜色区间 深色"') &&
     card.includes('aria-label="动效数量"') && card.includes('aria-label="动效速度"') && card.includes('aria-label="动效出现位置"'));
 
   // 配置改动 → 预览即时跟随（点击一下直接看效果）
-  const cardFx = renderCard({ theme: { effort: { from: "#22c55e", to: "#4d93f8", space: "oklch" }, bubbles: { count: 12 } } }).html;
+  const cardFx = renderCard({ theme: { effort: { mode: "gradient", from: "#22c55e", to: "#4d93f8", space: "oklch" }, maxGradient: { follow: true }, bubbles: { count: 12 } } }).html;
   check("颜色区间改绿蓝：档位名/胶囊/竖条阈值渐变全跟随（maxGradient.follow 默认跟随颜色区间）",
-    (cardFx.match(/rgb\(77, 147, 248\)/g) ?? []).length === 2 &&
+    (cardFx.match(/rgb\(77, 147, 248\)/g) ?? []).length >= 2 &&
     cardFx.includes("linear-gradient(0deg in oklch shorter hue, #22c55e 0%, #4d93f8 100%)") &&
     cardFx.includes('value="#22c55e"'));
 
   const cardThinkOff = renderCard({ seatThink: false }).html;
   check("文字换色与 Think 样式互相独立：关竖条，档位名文字换色照常（顶格实色在场、竖条消失）",
-    cardThinkOff.includes("color:rgb(168, 85, 247)") &&
+    cardThinkOff.includes("color:rgb(173, 70, 255)") &&
     !cardThinkOff.includes(html`data-dts-part="preview-seat-think"`));
-  const cardBorderOff = renderCard({ theme: { composer: { borderOn: false } } }).html;
+  const cardBorderOff = renderCard({ theme: { seat: { borderOn: true }, composer: { borderOn: false } } }).html;
   check("输入框描边关：舞台摘描边，选框描边不受牵连（两处独立配置）",
     !cardBorderOff.includes(html`data-dts-backdrop="1"`) &&
     cardBorderOff.includes(html`data-dts-seat="1"`));
@@ -318,14 +316,15 @@ section("PluginSettingsCard 渲染");
 
 section("档位文字配色");
 {
-  const follow = renderCard({ theme: { effort: { from: "#123456", to: "#abcdef" } } }).html;
+  const follow = renderCard({ theme: { effort: { mode: "gradient", from: "#123456", to: "#abcdef" }, maxGradient: { follow: true } } }).html;
   const fixed = renderCard({ theme: { text: { mode: "solid", color: "#f01234" } } }).html;
   const off = renderCard({ seatTextColor: false, theme: { text: { mode: "solid", color: "#f01234" } } }).html;
   check("默认跟随档位颜色，固定模式在预览使用独立颜色", follow.includes("color:rgb(171, 205, 239)") && fixed.includes("color:#f01234"));
-  check("关闭文字配色隐藏其配置且不影响竖条设置", !off.includes("档位文字配色") && !off.includes("档位文字颜色") && off.includes("竖条配色"));
+  check("关闭文字配色隐藏其配置且不影响竖条设置", !off.includes('aria-label="档位文字配色"') && !off.includes('aria-label="档位文字颜色"') && off.includes("竖条配色"));
 }
 {
   const lib = loadBundle().__internals;
+  lib.writeSettings({ menuTextColor: false });
   let renderer;
   TestRenderer.act(() => { renderer = TestRenderer.create(React.createElement(lib.PluginSettingsCard)); });
   const switchAt = key => renderer.root.findByProps({ "data-dts-key": key }).findByProps({ role: "switch" });
@@ -345,7 +344,7 @@ section("档位文字配色");
   check("菜单档位文字默认关闭且保留官方颜色", switchAt("menuTextColor").props["aria-checked"] === false && !value().props.style.color);
   TestRenderer.act(() => switchAt("menuTextColor").props.onClick());
   check("有未保存改动时放弃按钮位于实时预览中", preview.findAllByType("button").some(node => node.props.className === "dts-card__discard"));
-  check("开启菜单档位文字后预览跟随档位", value().props.style.color === "rgb(168, 85, 247)");
+  check("开启菜单档位文字后预览跟随档位", value().props.style.color === "rgb(173, 70, 255)");
   TestRenderer.act(() => renderer.root.findByProps({ "aria-label": "思考档位 档位文字配色" }).findAllByType("button").find(node => node.children.includes("固定")).props.onClick());
   TestRenderer.act(() => renderer.root.findByProps({ "aria-label": "思考档位 档位文字颜色 HEX" }).props.onChange({ currentTarget: { value: "#123456" } }));
   check("菜单文字固定色立即预览且不改选框文字", value().props.style.color === "#123456" && renderer.root.findByProps({ className: "dts-preview__seatEffort" }).props.style.color !== "#123456");
@@ -364,7 +363,6 @@ section("设置卡交互");
   const group = label => renderer.root.findByProps({ role: "group", "aria-label": label });
   const choose = (label, text) => group(label).findAllByType("button").find(node => node.children.includes(text));
   const toggle = key => renderer.root.findByProps({ "data-dts-key": key }).findByProps({ role: "switch" }).props.onClick();
-  TestRenderer.act(() => toggle("menuTextColor"));
   const labels = ["思考档位 档位文字配色", "动效流动方式", "渐变色彩空间", "竖条配色", "档位文字配色"];
   check("五处选项使用分组按钮且每组只有一个选中态", labels.every(label => {
     const buttons = group(label).findAllByType("button");
@@ -386,7 +384,8 @@ section("设置卡交互");
   const switchAt = key => renderer.root.findByProps({ "data-dts-key": key }).findByProps({ role: "switch" });
   const colorAt = label => renderer.root.findAllByType("input").find(node => node.props["aria-label"] === label);
   const gradientSwitch = () => switchAt("theme.maxGradient.follow");
-  TestRenderer.act(() => gradientSwitch().props.onClick());
+  TestRenderer.act(() => switchAt("theme.seat.borderOn").props.onClick());
+  TestRenderer.act(() => switchAt("theme.seat.glowOn").props.onClick());
   const gradientGroup = renderer.root.findByProps({ "data-dts-key": "theme.maxGradient.follow" }).parent;
   check("自定义渐变开关和色对位于同一个独立边框组", gradientGroup.props.className === "dts-card__group" &&
     gradientGroup.findAllByProps({ "aria-label": "渐变色对 起始色" }).length === 1 &&
@@ -400,11 +399,16 @@ section("设置卡交互");
   check("关闭档位圆点只隐藏悬停设置，不改变其保存值", renderer.root.findAllByProps({ "data-dts-key": "sliderStopsHoverGrow" }).length === 0 && lib.readSettings().sliderStopsHoverGrow === true);
   TestRenderer.act(() => switchAt("sliderStops").props.onClick());
   check("重新开启圆点时恢复独立的悬停设置", switchAt("sliderStopsHoverGrow").props["aria-checked"] === true);
+  const surroundingGroup = node => { for (let current = node.parent; current; current = current.parent) if (current.props.className === "dts-card__group") return current; return null; };
   for (const [prefix, label] of [["seat", "模型选框"], ["composer", "输入框"]]) {
     TestRenderer.act(() => switchAt(`theme.${prefix}.borderOn`).props.onClick());
-    check(`${label}关闭描边但保留辉光时仍可设置辉光所用颜色`, !!colorAt(`${label} 描边 / 辉光 浅色`) && switchAt(`theme.${prefix}.glowOn`).props["aria-checked"] === true);
+    check(`${label}关闭描边但保留辉光时仍可设置辉光所用颜色`, !!colorAt(`${label} 辉光 浅色`) && !colorAt(`${label} 描边 浅色`) && switchAt(`theme.${prefix}.glowOn`).props["aria-checked"] === true);
     TestRenderer.act(() => switchAt(`theme.${prefix}.glowOn`).props.onClick());
-    check(`${label}描边和辉光都关闭时隐藏颜色`, !colorAt(`${label} 描边 / 辉光 浅色`));
+    check(`${label}描边和辉光都关闭时隐藏颜色`, !colorAt(`${label} 辉光 浅色`) && !colorAt(`${label} 描边 浅色`));
+    TestRenderer.act(() => switchAt(`theme.${prefix}.borderOn`).props.onClick());
+    check(`${label}仅开启描边时只显示描边颜色`, !!colorAt(`${label} 描边 浅色`) && !colorAt(`${label} 辉光 浅色`) &&
+      !!surroundingGroup(switchAt(`theme.${prefix}.borderOn`)) && !!surroundingGroup(switchAt(`theme.${prefix}.glowOn`)) &&
+      surroundingGroup(switchAt(`theme.${prefix}.borderOn`)) !== surroundingGroup(switchAt(`theme.${prefix}.glowOn`)));
   }
   const textMode = () => renderer.root.findByProps({ "aria-label": "档位文字配色" });
   TestRenderer.act(() => textMode().findAllByType("button").find(node => node.children.includes("固定")).props.onClick());
@@ -422,6 +426,7 @@ section("设置卡交互");
   const lib = loadBundle().__internals;
   let renderer;
   TestRenderer.act(() => { renderer = TestRenderer.create(React.createElement(lib.PluginSettingsCard)); });
+  TestRenderer.act(() => renderer.root.findByProps({ role: "group", "aria-label": "颜色区间" }).findAllByType("button").find(n => n.children.includes("渐变")).props.onClick());
   const input = (label) => renderer.root.findAllByType("input").find(node => node.props["aria-label"] === label);
   const edit = (value) => TestRenderer.act(() => input("颜色区间 起始色 HEX").props.onChange({ currentTarget: { value } }));
   const swatch = () => input("颜色区间 起始色");
@@ -516,7 +521,8 @@ section("设置卡交互");
   TestRenderer.act(() => choose("深色"));
   check("深色只影响预览（舞台外观属性 + 暗块选择器读暗色描边），不写入设置",
     stage().props["data-dts-appearance"] === "dark" &&
-    varsCss().includes(".dts-preview__stage[data-dts-appearance='dark']{--dts-seat-border:" + lib.readSettings().theme.seat.borderDark + ";--dts-composer-border:" + lib.readSettings().theme.composer.borderDark + ";}") &&
+    varsCss().includes("--dts-seat-border:" + lib.readSettings().theme.seat.borderDark + ";") &&
+    varsCss().includes("--dts-composer-glow:" + lib.readSettings().theme.composer.glowDark + ";}") &&
     !Object.hasOwn(lib.readSettings(), "appearance"));
   TestRenderer.act(() => choose("浅色"));
   check("浅色预览读亮色描边（亮块常驻舞台作用域）", stage().props["data-dts-appearance"] === "light" &&
@@ -524,6 +530,71 @@ section("设置卡交互");
     varsCss().includes("--dts-composer-border:" + lib.readSettings().theme.composer.borderLight + ";"));
   TestRenderer.act(() => choose("跟随系统"));
   check("跟随系统可重新选择", appearance().findAllByType("button").find(node => node.children.includes("跟随系统")).props["aria-pressed"] === true);
+  TestRenderer.act(() => renderer.unmount());
+}
+{
+  const lib = loadBundle().__internals;
+  lib.writeSettings({ menuTextColor: true, theme: { effort: { mode: "gradient", from: "#112233", to: "#aabbcc", fromDark: "#445566", toDark: "#ddeeff" }, maxGradient: { follow: true } } });
+  let renderer;
+  TestRenderer.act(() => { renderer = TestRenderer.create(React.createElement(lib.PluginSettingsCard)); });
+  const byPart = part => renderer.root.findByProps({ "data-dts-part": part });
+  const choose = label => renderer.root.findByProps({ "aria-label": "外观" }).findAllByType("button").find(node => node.children.includes(label)).props.onClick();
+  TestRenderer.act(() => { choose("浅色"); byPart("preview-range").props.onChange({ currentTarget: { value: "1" } }); });
+  check("预览浅色使用浅色区间", byPart("fill").props.style.background === "rgb(17, 34, 51)" && byPart("preview-menu-value").props.style.color === "rgb(17, 34, 51)");
+  TestRenderer.act(() => choose("深色"));
+  check("预览深色使用深色区间且不写入设置", byPart("fill").props.style.background === "rgb(68, 85, 102)" &&
+    byPart("preview-menu-value").props.style.color === "rgb(68, 85, 102)" && !Object.hasOwn(lib.readSettings(), "appearance"));
+  const css = byPart("preview-vars").props.dangerouslySetInnerHTML.__html;
+  check("预览浅色与深色渐变分别使用对应区间", css.includes("#aabbcc 0%, #112233 100%") && css.includes("#ddeeff 0%, #445566 100%"));
+  TestRenderer.act(() => renderer.unmount());
+}
+{
+  const lib = loadBundle().__internals;
+  let renderer;
+  TestRenderer.act(() => { renderer = TestRenderer.create(React.createElement(lib.PluginSettingsCard)); });
+  const root = () => renderer.root;
+  const segment = (name, label) => root().findByProps({ role: "group", "aria-label": name }).findAllByType("button").find(n => n.children.includes(label));
+  const input = label => root().findAllByType("input").find(n => n.props["aria-label"] === label);
+  const edit = (label, value) => input(label).props.onChange({ currentTarget: { value } });
+  TestRenderer.act(() => segment("颜色区间", "固定").props.onClick());
+  check("基础固定色只显示浅色和深色两个颜色输入", !!input("颜色区间 HEX") && !!input("颜色区间 深色 HEX") && !input("颜色区间 起始色 HEX"));
+  TestRenderer.act(() => edit("颜色区间 HEX", "#112233"));
+  TestRenderer.act(() => edit("颜色区间 深色 HEX", "#445566"));
+  TestRenderer.act(() => segment("动效配色", "固定").props.onClick());
+  check("自定义动效固定色可分别设置浅色和深色", !!input("动效配色 HEX") && !!input("动效配色 深色 HEX") && !input("渐变色对 起始色 HEX"));
+  TestRenderer.act(() => edit("动效配色 HEX", "#123456"));
+  TestRenderer.act(() => edit("动效配色 深色 HEX", "#abcdef"));
+  TestRenderer.act(() => root().findByProps({ className: "dts-card__save" }).props.onClick());
+  const saved = lib.readSettings().theme;
+  check("固定配色保存并保留未显示的渐变色", saved.effort.mode === "solid" && saved.effort.from === "#112233" && saved.effort.fromDark === "#445566" &&
+    saved.effort.to === "#ad46ff" && saved.maxGradient.mode === "solid" && saved.maxGradient.from === "#123456" && saved.maxGradient.fromDark === "#abcdef");
+  TestRenderer.act(() => segment("颜色区间", "渐变").props.onClick());
+  TestRenderer.act(() => segment("动效配色", "渐变").props.onClick());
+  check("切回渐变恢复浅色和深色的色对", !!input("颜色区间 起始色 HEX") && !!input("颜色区间 深色 结束色 HEX") &&
+    !!input("渐变色对 起始色 HEX") && !!input("渐变色对 深色 结束色 HEX"));
+  TestRenderer.act(() => renderer.unmount());
+}
+{
+  const lib = loadBundle().__internals;
+  lib.writeSettings({ menuTextColor: true, theme: {
+    effort: { mode: "gradient", from: "#112233", to: "#445566", fromDark: "#abcdef", toDark: "#fedcba" },
+    bubbles: { threshold: 50 }, maxGradient: { follow: false, mode: "solid", from: "#778899", fromDark: "#123456" },
+  } });
+  let renderer;
+  TestRenderer.act(() => { renderer = TestRenderer.create(React.createElement(lib.PluginSettingsCard)); });
+  const part = name => renderer.root.findByProps({ "data-dts-part": name });
+  const choose = label => renderer.root.findByProps({ "aria-label": "外观" }).findAllByType("button").find(node => node.children.includes(label)).props.onClick();
+  TestRenderer.act(() => { choose("浅色"); part("preview-range").props.onChange({ currentTarget: { value: "1" } }); });
+  check("预览未触发动效时显示基础渐变", part("fill").props["data-overlay"] === "true" && !part("fill").props["data-max"]);
+  TestRenderer.act(() => part("preview-range").props.onChange({ currentTarget: { value: "5" } }));
+  check("预览动效出现后切换自定义固定色", part("fill").props["data-max"] === "true" &&
+    part("preview-menu-value").props.style.color === "rgb(119, 136, 153)");
+  TestRenderer.act(() => choose("深色"));
+  check("预览深色动效使用深色自定义固定色", part("preview-menu-value").props.style.color === "rgb(18, 52, 86)" &&
+    part("preview-vars").props.dangerouslySetInnerHTML.__html.includes("#123456 0%, #123456 100%"));
+  TestRenderer.act(() => renderer.root.findByProps({ "data-dts-key": "sliderBubbles" }).findByProps({ role: "switch" }).props.onClick());
+  check("预览关闭动效后恢复深色基础渐变", !part("fill").props["data-max"] && part("fill").props["data-overlay"] === "true" &&
+    part("preview-menu-value").props.style.color === "rgb(254, 220, 186)");
   TestRenderer.act(() => renderer.unmount());
 }
 {
@@ -574,46 +645,18 @@ section("预览圆点悬停几何");
   TestRenderer.act(() => renderer.unmount());
 }
 
-section("能量竖条背景（镜像滑杆填充；扁平配置签名）");
+section("能量竖条颜色与动效配色");
 {
   const lib = loadBundle();
   const f = lib.__internals.meterBackgroundFor;
-  const vc = lib.__internals.visualDefaults();
-  const gDefault = f(vc, true, 0);
-  check("过阈值 = oklab 渐变（HS 那套），底蓝 0% → 顶紫 100%",
-    gDefault.includes("oklab") &&
-    gDefault.indexOf("#4d93f8 0%") < gDefault.indexOf("#a855f7 100%"));
-  const gGreen = f(Object.assign(lib.__internals.visualDefaults(), {
-    effortFrom: "#22c55e", effortTo: "#4d93f8", sliderGradientFollow: false,
-    sliderGradientFrom: "#22c55e", sliderGradientTo: "#4d93f8", effortSpace: "oklch",
-  }), true, 0);
-  check("配置切绿蓝 + oklch：渐变跟随配置（底绿 0% → 顶蓝 100%）",
-    gGreen.includes("oklch shorter hue") &&
-    gGreen.indexOf("#22c55e 0%") < gGreen.indexOf("#4d93f8 100%"));
-  check("未过阈值：渐变区间采样纯色（思考档线性尺，随进度走）",
-    f(vc, false, 0) === "rgb(77, 147, 248)" &&
-    f(vc, false, 0.5) === "rgb(123, 116, 248)" &&
-    f(vc, false, 1) === "rgb(168, 85, 247)");
-  check("阈值语义：gradientOn 由调用方判定（过阈值 = 渐变，未过 = 采样纯色）",
-    f(vc, true, 0.5) !== f(vc, false, 0.5));
-  check("竖条 custom 色对：纯色与渐变都走独立色对（follow = 缺省采样对；色对由 vc 的 seatMeter* 键自派生）",
-    (() => {
-      const vcCustom = Object.assign(lib.__internals.visualDefaults(), { seatMeterMode: "custom", seatMeterFrom: "#ff0000", seatMeterTo: "#00ff00" });
-      return f(vcCustom, false, 0.5) === "rgb(128, 128, 0)" &&
-        f(vcCustom, true, 0).includes("oklab") &&
-        f(vc, true, 0).includes("oklab");
-    })());
-  check("竖条 solid = 固定纯色（to=from：采样恒同色，阈值态 = 退化渐变，一个色）",
-    (() => {
-      const vcSolid = Object.assign(lib.__internals.visualDefaults(), { seatMeterMode: "solid", seatMeterFrom: "#ff0000" });
-      return f(vcSolid, false, 0) === "rgb(255, 0, 0)" &&
-        f(vcSolid, false, 0.5) === "rgb(255, 0, 0)" &&
-        f(vcSolid, true, 0) === "linear-gradient(0deg in oklab, #ff0000 0%, #ff0000 100%)";
-    })());
-  check("竖条色对三态单一来源（meterPairOf：custom 独立色对 / solid to=from / follow = null）",
-    JSON.stringify(lib.__internals.meterPairOf(Object.assign(lib.__internals.visualDefaults(), { seatMeterMode: "custom", seatMeterFrom: "#ff0000", seatMeterTo: "#00ff00" }))) === JSON.stringify({ from: "#ff0000", to: "#00ff00" }) &&
-    JSON.stringify(lib.__internals.meterPairOf(Object.assign(lib.__internals.visualDefaults(), { seatMeterMode: "solid", seatMeterFrom: "#ff0000" }))) === JSON.stringify({ from: "#ff0000", to: "#ff0000" }) &&
-    lib.__internals.meterPairOf(Object.assign(lib.__internals.visualDefaults(), { seatMeterMode: "follow" })) === null);
+  const base = Object.assign(lib.__internals.visualDefaults(), { sliderOn: true, sliderBubbles: true, effortMode: "gradient", sliderGradientFollow: false,
+    sliderGradientFrom: "#112233", sliderGradientTo: "#445566", sliderGradientMode: "gradient", sliderBubbleThreshold: 70 });
+  const display = { filled: true, levelCount: 4, sliderPct: 30, fraction: 0.5 };
+  check("未触发动效时竖条跟随基础渐变", f(base, display).includes("#2b7fff 0%, #ad46ff 100%"));
+  check("动效出现时竖条跟随自定义渐变", f(base, { ...display, sliderPct: 100 }).includes("#112233 0%, #445566 100%"));
+  check("动效固定色直接显示固定值", f({ ...base, sliderGradientMode: "solid" }, { ...display, sliderPct: 100 }) === "#112233");
+  check("独立固定或渐变竖条不受动效配色影响", f({ ...base, seatMeterMode: "solid", seatMeterFrom: "#ff0000" }, display) === "#ff0000" &&
+    f({ ...base, seatMeterMode: "custom", seatMeterFrom: "#ff0000", seatMeterTo: "#00ff00" }, display).includes("#ff0000 0%, #00ff00 100%"));
 }
 
 finish("渲染冒烟");

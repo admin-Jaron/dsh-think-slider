@@ -23,7 +23,7 @@ section("包形状");
 {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   check("package.json: name = dsh-think-slider", pkg.name === "dsh-think-slider");
-  check("package.json: version 0.2.6", pkg.version === "0.2.6");
+  check("package.json: version 0.2.7", pkg.version === "0.2.7");
   check("package.json: 声明了 dsh.bundle.patch", pkg.dsh?.bundle?.patch === "./cordis.patch.yml");
   check("package.json: 声明了 web 客户端", pkg.dsh?.client?.platform === "web");
   check("package.json: inject 声明 locale 服务（官方 i18n 规范）",
@@ -260,12 +260,11 @@ check("速度倍率范围 0.2–4×、步进 0.1×", C.BUBBLE_SPEED_MIN === 0.2 
     Math.abs(lib.bubblesFor({ speed: 0.01 })[3].duration - 18) < 1e-12 &&
     Math.abs(lib.bubblesFor({ speed: 99 })[3].duration - 0.9) < 1e-12 &&
     JSON.stringify(lib.bubblesFor()) === JSON.stringify(normal));
-  check("阈值门：比较尺收口 50-algorithms（sliderGradientOn/sliderBubblesOn），席位竖条与滑杆填充同一把尺",
-    BUNDLE.includes("vc.sliderBubbles && sliderBubblesOn(vc, display)") &&
-    BUNDLE.includes('"data-max": sliderGradientOn(vc, display) ? "true" : undefined') &&
-    BUNDLE.includes("meterBackgroundFor(vc, sliderGradientOn(vc, display), display.fraction)") &&
-    BUNDLE.includes("function sliderGradientOn(vc, display) {") &&
-    BUNDLE.includes("function sliderBubblesOn(vc, display) {") &&
+  check("动效及配色共用条件，包含开关、位置和减少动态效果",
+    BUNDLE.includes("function sliderBubblesOn(vc, display)") &&
+    BUNDLE.includes("vc.sliderOn === true && vc.sliderBubbles === true && vc.motionReduced !== true") &&
+    BUNDLE.includes("display.sliderPct >= vc.sliderBubbleThreshold") &&
+    BUNDLE.includes("sliderBubblesOn(vc, display) && vc.sliderGradientFollow === false") &&
     BUNDLE.includes("bubblesFor({ rhythm: vc.sliderBubbleRhythm, speed: vc.sliderBubbleSpeed, count: vc.sliderBubbleCount })"));
   check("气泡播放时长按实际动画层距离缩放：速度倍率与预览/会话共用",
     BUNDLE.includes("useBubbleDistanceDuration") &&
@@ -366,13 +365,13 @@ return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, vi
   check("布尔开关只收布尔、非法值回默认", out.sliderOn === true && out.sliderStops === false);
   const full = env.normalizeSettings(null);
   check("无设置 → 全默认（结构开关全开 + HighSpeed 预设主题）",
-    full.seatThink === true && full.seatTextColor === true && full.sliderOn === true &&
+    full.seatThink === true && full.seatTextColor === true && full.menuTextColor === true && full.sliderOn === true &&
     full.sliderStops === true && full.sliderStopsHoverGrow === true && full.sliderBubbles === true &&
     full.activeThemeId === env.PRESET_HS_ID &&
-    full.theme.effort.from === "#4d93f8" && full.theme.effort.to === "#a855f7" && full.theme.effort.space === "oklab" &&
-    full.theme.maxGradient.threshold === 100 && full.theme.maxGradient.follow === true &&
+    full.theme.effort.from === "#2b7fff" && full.theme.effort.to === "#ad46ff" && full.theme.effort.mode === "solid" && full.theme.effort.space === "oklab" &&
+    full.theme.maxGradient.follow === false &&
     full.theme.bubbles.count === 32 && full.theme.bubbles.speed === 1 && full.theme.bubbles.threshold === 100 &&
-    full.theme.meter.mode === "follow" && full.theme.seat.borderOn === true && full.theme.seat.glowOn === true &&
+    full.theme.meter.mode === "follow" && full.theme.seat.borderOn === false && full.theme.seat.glowOn === false &&
     full.theme.composer.borderOn === true && full.theme.composer.glowOn === true && full.theme.composer.particlesOn === true &&
     full.theme.composer.borderLight === "#6041ff" && full.theme.composer.particlesLight === "#7453b0");
   check("主题是唯一事实源：themeToFlat(HighSpeed 预设) 与 visualDefaults 逐值相等（渲染投影零偏差）",
@@ -385,22 +384,22 @@ return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, vi
     })());
   const zc = env.PRESET_THEMES[env.PRESET_ZCODE_ID];
   check("ZCode 预设 = 普通观感（绿→蓝 oklch、无氛围装饰、12 颗气泡）",
-    zc.effort.from === "#22c55e" && zc.effort.to === "#4d93f8" && zc.effort.space === "oklch" &&
+    zc.effort.from === "#1e8a3e" && zc.effort.fromDark === "#46bf72" && zc.effort.to === "#2b7fff" && zc.effort.mode === "solid" && zc.maxGradient.follow === false && zc.effort.space === "oklch" &&
     zc.bubbles.count === 12 && zc.seat.borderOn === false && zc.seat.glowOn === false &&
     zc.composer.borderOn === false && zc.composer.glowOn === false && zc.composer.particlesOn === false);
   check("v2 扁平视觉键 → 主题字段迁移（v1 旧键名同样收口）",
     (() => {
       const m = env.normalizeSettings({ effortFrom: "#112233", borderOn: false, meterMode: "solid", maxThreshold: 50, bubbleCount: 12, stops: false });
       return m.theme.effort.from === "#112233" && m.theme.composer.borderOn === false &&
-        m.theme.meter.mode === "solid" && m.theme.maxGradient.threshold === 50 &&
+        m.theme.meter.mode === "solid" &&
         m.theme.bubbles.count === 12 && m.sliderStops === false &&
         env.normalizeSettings({ borderOn: true, composerBorderOn: false }).theme.composer.borderOn === false;
     })());
   check("主题坏值收口：非法 hex 回落默认、数量/速度/阈值钳制",
     (() => {
-      const bad = env.normalizeSettings({ theme: { effort: { from: "nope", to: "#aabbcc" }, bubbles: { count: 999, speed: 9 }, maxGradient: { threshold: -5 } } });
-      return bad.theme.effort.from === "#4d93f8" && bad.theme.effort.to === "#aabbcc" &&
-        bad.theme.bubbles.count === 48 && bad.theme.bubbles.speed === 4 && bad.theme.maxGradient.threshold === 0 &&
+      const bad = env.normalizeSettings({ theme: { effort: { from: "nope", to: "#aabbcc" }, bubbles: { count: 999, speed: 9, threshold: -5 } } });
+      return bad.theme.effort.from === "#2b7fff" && bad.theme.effort.to === "#aabbcc" &&
+        bad.theme.bubbles.count === 48 && bad.theme.bubbles.speed === 4 && bad.theme.bubbles.threshold === 0 &&
         env.normalizeSettings({ theme: { bubbles: { speed: 0.25 } } }).theme.bubbles.speed === 0.3;
     })());
   check("竖条配色三态：follow / solid / custom；非法值回跟随",
@@ -413,16 +412,46 @@ return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, vi
     const invalid = env.normalizeSettings({ theme: { text: { mode: "custom", color: "bad" } } });
     return old.theme.text.mode === "follow" && fixed.theme.text.mode === "solid" &&
       env.effectiveVisual(fixed).seatTextFixedColor === "#abcdef" && invalid.theme.text.mode === "follow" &&
-      invalid.theme.text.color === "#a855f7";
+      invalid.theme.text.color === "#ad46ff";
   })());
-  check("旧设置默认关闭菜单文字换色，新配置与选框文字独立", (() => {
+  check("缺少菜单文字开关时使用新默认值，菜单与选框文字独立", (() => {
     const old = env.normalizeSettings({ theme: { text: { mode: "solid", color: "#abcdef" } } });
     const configured = env.normalizeSettings({ menuTextColor: true, theme: { menuText: { mode: "solid", color: "#123456" }, text: { mode: "solid", color: "#abcdef" } } });
-    return old.menuTextColor === false && old.theme.text.color === "#abcdef" &&
+    return old.menuTextColor === true && old.theme.text.color === "#abcdef" &&
       configured.menuTextColor === true && configured.theme.menuText.color === "#123456" && configured.theme.text.color === "#abcdef";
   })());
   check("无既有主题数据 → 主题跟预设选择器（选 ZCode 即 ZCode 观感起步）",
-    env.normalizeSettings({ activeThemeId: "preset:zcode" }).theme.effort.from === "#22c55e");
+    env.normalizeSettings({ activeThemeId: "preset:zcode" }).theme.effort.from === "#1e8a3e");
+  check("高速预设输入框描边与辉光使用独立亮暗色", (() => {
+    const c = env.schemaDefaults().theme.composer;
+    return c.borderLight === "#6041ff" && c.borderDark === "#6041ff" &&
+      c.glowLight === "#6041ff" && c.glowDark === "#a888f2";
+  })());
+  check("旧描边色迁移为对应辉光色，明确设置的辉光不被覆盖", (() => {
+    const old = env.normalizeSettings({ theme: { seat: { borderLight: "#123456", borderDark: "#234567" },
+      composer: { borderLight: "#345678", borderDark: "#456789" } } });
+    const partial = env.normalizeSettings({ theme: { composer: { glowOn: true } } });
+    const custom = env.normalizeSettings({ theme: { composer: { borderLight: "#123456", borderDark: "#234567", glowLight: "#abcdef", glowDark: "#fedcba" } } });
+    const flat = env.normalizeSettings({ borderLight: "#556677", borderDark: "#667788" });
+    return old.theme.seat.glowLight === "#123456" && old.theme.seat.glowDark === "#234567" &&
+      old.theme.composer.glowLight === "#345678" && old.theme.composer.glowDark === "#456789" &&
+      partial.theme.composer.borderDark === "#b392ff" && partial.theme.composer.glowDark === "#b392ff" &&
+      custom.theme.composer.glowLight === "#abcdef" && custom.theme.composer.glowDark === "#fedcba" &&
+      flat.theme.composer.glowLight === "#556677" && flat.theme.composer.glowDark === "#667788";
+  })());
+  check("旧颜色迁移时两种外观都保留原色，独立深色字段可保存", (() => {
+    const old = env.normalizeSettings({ theme: { effort: { from: "#123456", to: "#abcdef" } } });
+    const custom = env.normalizeSettings({ theme: { effort: { from: "#123456", to: "#abcdef", fromDark: "#010203", toDark: "#040506" } } });
+    return old.theme.effort.fromDark === "#123456" && old.theme.effort.toDark === "#abcdef" &&
+      custom.theme.effort.fromDark === "#010203" && custom.theme.effort.toDark === "#040506";
+  })());
+  check("旧自定义动效色迁移到亮暗两套，旧渐变位置不再独立生效", (() => {
+    const old = env.normalizeSettings({ theme: { effort: { from: "#123456", to: "#abcdef" },
+      maxGradient: { follow: false, from: "#112233", to: "#445566", threshold: 20 }, bubbles: { threshold: 80 } } });
+    return old.theme.effort.mode === "gradient" && old.theme.maxGradient.mode === "gradient" &&
+      old.theme.maxGradient.fromDark === "#112233" && old.theme.maxGradient.toDark === "#445566" &&
+      !Object.hasOwn(old.theme.maxGradient, "threshold") && old.theme.bubbles.threshold === 80;
+  })());
   check("节奏独立保存，缺失或非法时按预设回退", (() => {
     const selected = env.normalizeSettings({ activeThemeId: "preset:highspeed", theme: { bubbles: { rhythm: "default" } } });
     return env.effectiveVisual(selected).sliderBubbleRhythm === "default" &&
@@ -440,7 +469,7 @@ return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, vi
   check("恢复默认：整份设置立即重置为插件默认（复用 writeSettings 写路径；与「放弃」只丢草稿不同）",
     (() => {
       const r = env.resetSettings();
-      return r.theme.effort.from === "#4d93f8" && r.theme.bubbles.count === 32 && r.theme.bubbles.speed === 1 &&
+      return r.theme.effort.from === "#2b7fff" && r.theme.bubbles.count === 32 && r.theme.bubbles.speed === 1 &&
         r.activeThemeId === env.PRESET_HS_ID && r.sliderStops === true &&
         r.v === env.SETTINGS_VERSION;
     })());
@@ -468,8 +497,8 @@ section("CSS");
     !/:root\{[^}]*--dts-(?:z|seat)-glow-shadow:/.test(css) &&
     css.includes(":is(button,.dts-preview__seat)[data-dts-seat-glow='1']{--dts-seat-glow-shadow:") &&
     css.includes(":is([data-composer-card],.dts-preview__stage)[data-dts-glow='1']{--dts-z-glow-shadow:"));
-  check("聊天框内层辉光也跟随当前描边色（innerGlow 单一来源，会话/预览同一条规则）",
-    (css.match(/inset 0 0 24px color-mix\(in srgb,var\(--dts-composer-border,#6041ff\) 3%,transparent\)/g) || []).length === 1);
+  check("输入框内层辉光跟随独立辉光色（innerGlow 单一来源，会话/预览同一条规则）",
+    (css.match(/inset 0 0 24px color-mix\(in srgb,var\(--dts-composer-glow,#6041ff\) 3%,transparent\)/g) || []).length === 1);
   // 孤儿 ( ) { } 不会报错,只会让声明乃至后续规则静默失效——竖条 transition 就这样
   // 带着多余右括号连发两版,肉眼与断言都没抓到。逐条规则机器校验,杜绝再犯。
   {
@@ -493,7 +522,7 @@ section("CSS");
     !css.includes(".dts-slider[data-dragging='true'] .dts-slider__fill") &&
     !css.includes(".dts-slider[data-dragging='true'] .dts-slider__thumb"));
   check("MAX 渐变走配置变量（渐变色对 + 色彩空间整串进 --dts-max-grad，::before 只消费变量；HS 专用变量已随自动切换移除）",
-    css.includes("background:var(--dts-max-grad,") &&
+    css.includes("background:var(--dts-base-grad,") && css.includes("background:var(--dts-max-grad,") &&
     !css.includes("max-grad-hs") &&
     !css.includes("var(--dts-purple)"));
   check("档位圆点：filled 白 0.3、hover 放大 1.75（由 sliderStopsHoverGrow 开关在数据侧门控）",
@@ -506,12 +535,12 @@ section("CSS");
   check("能量竖条弹性回填（300ms 过冲曲线）",
     css.includes("transition:height 300ms cubic-bezier(0.34,1.56,0.64,1)"));
 
-  check("模型选框描边/辉光分体（组合选择器枚举三态，box-shadow 不互相盖；四层辉光经 fourLayerGlow 单一来源派生，席位与聊天框只差描边色变量；席位宿主清单 :is() 收口）",
+  check("模型选框描边/辉光分体（组合选择器枚举三态，box-shadow 不互相盖；四层辉光经 fourLayerGlow 单一来源派生，选框与输入框各有辉光颜色变量；席位宿主清单 :is() 收口）",
     css.includes(":is(button,.dts-preview__seat)[data-dts-seat='1']:not([data-dts-seat-glow='1']){box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff)") &&
     css.includes(":is(button,.dts-preview__seat)[data-dts-seat-glow='1']:not([data-dts-seat='1']){box-shadow:var(--dts-seat-glow-shadow)") &&
     css.includes(":is(button,.dts-preview__seat)[data-dts-seat='1'][data-dts-seat-glow='1']{box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff),var(--dts-seat-glow-shadow)") &&
-    css.includes("--dts-seat-glow-shadow:" + fourLayerGlow("var(--dts-seat-border,#6041ff)")) &&
-    css.includes("--dts-z-glow-shadow:" + fourLayerGlow("var(--dts-composer-border,#6041ff)")) &&
+    css.includes("--dts-seat-glow-shadow:" + fourLayerGlow("var(--dts-seat-glow,#6041ff)")) &&
+    css.includes("--dts-z-glow-shadow:" + fourLayerGlow("var(--dts-composer-glow,#6041ff)")) &&
     !css.includes("--dts-z-glow-01:") && !css.includes("--dts-seat-glow-01:") &&
     css.includes("transition:box-shadow " + C.AMBIENCE_MS + "ms ease"));
   check("亮/暗两套描边 token（#6041ff / #b392ff）；死变量 --dts-z-border / --dts-accent 已清除",
@@ -521,7 +550,7 @@ section("CSS");
   check("能量竖条 = 镜像滑杆填充（MAX 整条渐变 / 非 MAX 采样纯色；经内联背景下发；height/background 同 display/color 一样先比较再写）",
     css.includes(".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success)") &&
     !css.includes(".dts-seat__meterFill[data-max") &&
-    BUNDLE.includes("background: meterBackgroundFor(vc, sliderGradientOn(vc, display), display.fraction)") &&
+    BUNDLE.includes("background: meterBackgroundFor(vc, display)") &&
     BUNDLE.includes('setStyleIfChanged(fill.style, "background", typeof data.color === "string" ? data.color : "");') &&
     BUNDLE.includes('setStyleIfChanged(fill.style, "height", clampNumber(data.pct, 0, 100) + "%");'));
   check("胶囊填充色同步颜色区间（用户设计）：非(MAX+渐变) = 采样纯色，思考档线性尺（与文字同源）",
@@ -530,7 +559,7 @@ section("CSS");
     css.includes("transition:width 120ms ease-out,background-color 200ms ease-out") &&
     (css.match(/background-color 200ms ease-out/g) ?? []).length >= 2);   // 滑杆 fill + 竖条 fill
   check("档位名文字换色：textColor 采样实色单独下发（独立开关 seatTextColor；渐变串绝不进 color）",
-    BUNDLE.includes("textColor: vc.seatTextMode === \"solid\" ? vc.seatTextFixedColor : mixRgb(display.fraction, vc.effortFrom, vc.effortTo)") &&
+    BUNDLE.includes("textColor: vc.seatTextMode === \"solid\" ? vc.seatTextFixedColor : mixRgb(display.fraction, activeColorPair(vc, display).from, activeColorPair(vc, display).to)") &&
     BUNDLE.includes('var color = typeof data.textColor === "string" ? data.textColor : "";') &&
     !BUNDLE.includes("tStyle.color = data.color"));
   check("会话切换（DSH 原地换 sessionId 不重挂组件）：目录按 sid 重建、三条视效由桥创建期补发统一重放",
@@ -544,7 +573,7 @@ section("CSS");
     BUNDLE.includes("[enabled, scopeKey, paletteKey, hostKey]") &&
     BUNDLE.includes("[levelCount, vc.sliderOn, isPrimary]") &&
     BUNDLE.includes("if (lastSidRef.current !== sessionId) {"));
-  check("辉光/底色配置已退役：不再读 glowOn/glowLight/glowDark/surfaceLight/surfaceDark（辉光=描边派生，底色跟宿主）",
+  check("旧版全局辉光与底色字段不再消费；组件使用独立颜色且底色跟宿主",
     !BUNDLE.includes("vc.glowOn") && !BUNDLE.includes("vc.glowLight") && !BUNDLE.includes("vc.glowDark") &&
     !BUNDLE.includes("vc.surfaceLight") && !BUNDLE.includes("vc.surfaceDark") &&
     !BUNDLE.includes("--dts-composer-surface"));
@@ -564,7 +593,7 @@ section("CSS");
     BUNDLE.includes("function themeVarDecls") &&
     BUNDLE.includes("function scopedThemeVarsCss") &&
     BUNDLE.includes('scopedThemeVarsCss(themeVarDecls(vc), ":root")') &&
-    BUNDLE.includes("scopedThemeVarsCss(themeVarDecls(vc), PREVIEW_STAGE_SCOPE, PREVIEW_DARK_SCOPE)"));
+    BUNDLE.includes("scopedThemeVarsCss(themeVarDecls(baseVc), PREVIEW_STAGE_SCOPE, PREVIEW_DARK_SCOPE)"));
   check("range 拖拽自接管（touch-action:none + 防选中）", css.includes("touch-action:none;user-select:none;-webkit-user-select:none"));
   check("减少动态效果：气泡/扫光/弹性全静止",
     css.includes("prefers-reduced-motion: reduce") && css.includes(".dts-slider__bubbles{display:none}"));

@@ -1,6 +1,6 @@
     /* ════════ 共享渲染：菜单滑杆的可视层（菜单与详情页预览共用）════════ */
 
-    /** 气泡子树的按参缓存：specs 只随 (speed, count) 变化，而悬停跨档/拖动/目录
+    /** 气泡子树的按参缓存：specs 只随 (rhythm, speed, count) 变化，而悬停跨档/拖动/目录
      *  notify/设置刷新都会重渲染滑杆——命中即复用同一棵元素（引用相等 = React
      *  直接跳过该子树的 reconcile）。元素是不可变描述符，多处/多次挂载安全。 */
     var bubbleTreeCache = { key: null, node: null };
@@ -26,7 +26,7 @@
       var vc = options.vc;
 
       var bubbles = null;
-      if (filled && options.disabled !== true && vc.sliderBubbles && sliderBubblesOn(vc, display)) {
+      if (options.disabled !== true && sliderBubblesOn(vc, display)) {
         var bubbleKey = vc.sliderBubbleRhythm + "\u0000" + vc.sliderBubbleSpeed + "\u0000" + vc.sliderBubbleCount;
         if (bubbleTreeCache.key !== bubbleKey) {
           var specs = bubblesFor({ rhythm: vc.sliderBubbleRhythm, speed: vc.sliderBubbleSpeed, count: vc.sliderBubbleCount });
@@ -85,13 +85,10 @@
             {
               className: "dts-slider__fill",
               "data-dts-part": "fill",
-              "data-max": sliderGradientOn(vc, display) ? "true" : undefined,
+              "data-max": sliderBubblesOn(vc, display) && vc.sliderGradientFollow === false ? "true" : undefined,
+              "data-overlay": filled && vc.effortMode === "gradient" ? "true" : undefined,
               style: {
                 width: filled ? fillWidthCss(fraction) : "0px",
-                // 胶囊颜色同步渐变区间（用户设计）：非(MAX+渐变)时填充 =
-                // 渐变区间在当前滑杆位置的采样纯色，随档位/拖动实时变；
-                // (MAX+渐变) 时 ::before 渐变层照旧盖在上面（200ms 淡入）。
-                // 填充颜色与档位名文字同一把尺：思考档线性（off 不参与，无填充无颜色）。
                 background: filled ? mixRgb(colorT, vc.effortFrom, vc.effortTo) : undefined,
               },
             },

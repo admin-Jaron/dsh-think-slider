@@ -49,8 +49,9 @@
       }
       return {
         label: current !== null ? current.name : "—",
+        levelCount: levels.length,
         meterPct: meterPct,
-        // 渐变阈值对应滑杆位置，不受竖条只统计思考档的高度影响。
+        // 动效位置使用完整滑杆位置，不受竖条只统计思考档的高度影响。
         sliderPct: index >= 0 ? sliderFraction(index, levels.length) * 100 : 0,
         filled: filled,
         // 思考档线性分数 0..1（off/未填充 = 0；单思考档 = 1）：竖条/文字/胶囊采样共用的一把尺
@@ -58,16 +59,15 @@
       };
     }
 
-    /** 渐变阈值判定（比较尺的单一归属）：全档线性滑杆位置（display.sliderPct）≥ 主题
-     *  阈值即过渐变。席位竖条（seatThinkColors）与滑杆填充（90-slider-visual 的 data-max）
-     *  共用——「哪个百分比 × 哪个阈值」只此一处，加第三种阈值驱动的视觉不再重新选尺。 */
-    function sliderGradientOn(vc, display) {
-      return display.filled === true && display.sliderPct >= vc.sliderGradientThreshold;
+    /** 动效与动效配色共用同一触发条件。 */
+    function sliderBubblesOn(vc, display) {
+      return vc.sliderOn === true && vc.sliderBubbles === true && vc.motionReduced !== true &&
+        display.filled === true && display.levelCount > 1 && display.sliderPct >= vc.sliderBubbleThreshold;
     }
 
-    /** 气泡出现阈值判定（同一把位置尺，气泡自己的阈值字段）：滑杆填充层的气泡开关。 */
-    function sliderBubblesOn(vc, display) {
-      return display.sliderPct >= vc.sliderBubbleThreshold;
+    function activeColorPair(vc, display) {
+      return vc.sliderGradientFollow === false && sliderBubblesOn(vc, display)
+        ? maxPairOf(vc) : { from: vc.effortFrom, to: vc.effortTo };
     }
 
     /** 席位 Think 配色（竖条背景 + 档位名文字色）：未填充档两值皆空（= 官方观感）。
@@ -76,15 +76,15 @@
     function seatThinkColors(vc, display) {
       if (display.filled !== true) return { background: "", textColor: "" };
       return {
-        background: meterBackgroundFor(vc, sliderGradientOn(vc, display), display.fraction),
-        textColor: vc.seatTextMode === "solid" ? vc.seatTextFixedColor : mixRgb(display.fraction, vc.effortFrom, vc.effortTo),
+        background: meterBackgroundFor(vc, display),
+        textColor: vc.seatTextMode === "solid" ? vc.seatTextFixedColor : mixRgb(display.fraction, activeColorPair(vc, display).from, activeColorPair(vc, display).to),
       };
     }
 
     /** 菜单行文字与模型选框独立配置，关闭档继续使用官方颜色。 */
     function menuEffortTextColor(vc, display) {
       if (vc.menuTextColor !== true || display.filled !== true) return "";
-      return vc.menuTextMode === "solid" ? vc.menuTextFixedColor : mixRgb(display.fraction, vc.effortFrom, vc.effortTo);
+      return vc.menuTextMode === "solid" ? vc.menuTextFixedColor : mixRgb(display.fraction, activeColorPair(vc, display).from, activeColorPair(vc, display).to);
     }
 
     /** 席位（模型选框）Think 视觉的共享模型：会话（桥下发）与详情页预览（JSX）同一份——
@@ -183,30 +183,22 @@
       return space === "oklab" ? "oklab" : space === "srgb" ? "srgb" : "oklch";
     }
 
-    /**
-     * @param gradientOn boolean  已过渐变阈值（调用方算：拉动条/竖条百分比 ≥ 主题阈值）
-     * @param meterT number  思考档线性进度 0..1
-     * 竖条色对从 vc 自派生（meterPairOf）：不存在非 vc 来源的色对。
-     * 先按模式收口色对（custom/solid 自定义对 → 渐变时顶格对 → 颜色区间对），
-     * 再按渐变开合二选一（gradientCss 渐变串 / mixRgb 采样混色）。
-     */
-    function meterBackgroundFor(vc, gradientOn, meterT) {
-      var t = typeof meterT === "number" ? meterT : 1;
-      var pair = meterPairOf(vc) || (gradientOn === true ? maxPairOf(vc) : { from: vc.effortFrom, to: vc.effortTo });
-      return gradientOn === true
-        ? gradientCss(pair.from, pair.to, spaceOf(vc.effortSpace))
-        : mixRgb(t, pair.from, pair.to);
+    /** 固定和自定义竖条独立；跟随时使用当前基础或动效配色。 */
+    function meterBackgroundFor(vc, display) {
+      if (vc.seatMeterMode === "solid") return vc.seatMeterFrom;
+      if (vc.seatMeterMode === "custom") return gradientCss(vc.seatMeterFrom, vc.seatMeterTo, spaceOf(vc.effortSpace));
+      var pair = activeColorPair(vc, display);
+      var custom = vc.sliderGradientFollow === false && sliderBubblesOn(vc, display);
+      var mode = custom ? vc.sliderGradientMode : vc.effortMode;
+      return mode === "solid" ? pair.from : gradientCss(pair.from, pair.to, spaceOf(vc.effortSpace));
     }
 
-    /** 顶格渐变色对：maxGradient.follow（默认开）= 跟随颜色区间；关掉才是独立 from/to。 */
+    /** 动效颜色：follow 为 true 时使用基础色，否则使用独立的固定色或渐变色对。 */
     function maxPairOf(vc) {
-      return vc.sliderGradientFollow === false ? { from: vc.sliderGradientFrom, to: vc.sliderGradientTo } : { from: vc.effortFrom, to: vc.effortTo };
-    }
-
-    /** 竖条色对三态：custom = 独立色对 / solid = 固定纯色（to=from → 渐变退化为恒色）/ follow = null（跟随颜色区间）。 */
-    function meterPairOf(vc) {
-      return vc.seatMeterMode === "custom" ? { from: vc.seatMeterFrom, to: vc.seatMeterTo }
-        : vc.seatMeterMode === "solid" ? { from: vc.seatMeterFrom, to: vc.seatMeterFrom } : null;
+      var from = vc.sliderGradientFollow === false ? vc.sliderGradientFrom : vc.effortFrom;
+      var to = vc.sliderGradientFollow === false ? vc.sliderGradientTo : vc.effortTo;
+      if (vc.sliderGradientFollow === false && vc.sliderGradientMode === "solid") to = from;
+      return { from: from, to: to };
     }
 
     /** 气泡动效原表（ZCode ComposerModelMenu.tsx 移植；固定种子错峰流动）。 */
@@ -289,23 +281,46 @@
       return "linear-gradient(" + interp + ", " + from + " 0%, " + to + " 100%)";
     }
 
+    /** 计算当前外观下的采样色；固定色和自定义色对保持原值。 */
+    function visualForAppearance(vc, dark) {
+      var from = dark ? vc.effortFromDark : vc.effortFrom;
+      var to = dark ? vc.effortToDark : vc.effortTo;
+      return Object.assign({}, vc, {
+        effortFrom: from, effortTo: vc.effortMode === "solid" ? from : to,
+        sliderGradientFrom: dark ? vc.sliderGradientFromDark : vc.sliderGradientFrom,
+        sliderGradientTo: dark ? vc.sliderGradientToDark : vc.sliderGradientTo,
+      });
+    }
+
     /** 主题 → CSS 变量声明体（不带选择器）：会话（applyThemeVars）与详情页预览（previewVarsCss）
      *  共用的单一事实源——两处只差选择器前缀，改这里即可全局生效。
      *  亮块含全套（采样色/渐变串）；暗块只含随亮暗切换的 token；四层辉光不再经变量下发——
-     *  20-styles 在使用元素上以 color-mix 从 --dts-*-border 现场派生，这里只负责覆写描边色。 */
+     *  20-styles 使用独立的描边和辉光颜色变量派生各层阴影。 */
     function themeVarDecls(vc) {
       var space = spaceOf(vc.effortSpace);
-      var maxPair = maxPairOf(vc);
+      var light = visualForAppearance(vc, false);
+      var dark = visualForAppearance(vc, true);
+      var maxPair = maxPairOf(light);
+      var darkMaxPair = maxPairOf(dark);
       return {
         light:
-          "--dts-success:" + vc.effortFrom + ";" +
-          "--dts-blue:" + vc.effortTo + ";" +
+          "--dts-success:" + light.effortFrom + ";" +
+          "--dts-blue:" + light.effortTo + ";" +
+          "--dts-base-grad:" + gradientCss(light.effortTo, light.effortFrom, space, "270deg") + ";" +
           "--dts-max-grad:" + gradientCss(maxPair.to, maxPair.from, space, "270deg") + ";" +
           "--dts-seat-border:" + vc.seatBorderLight + ";" +
-          "--dts-composer-border:" + vc.composerBorderLight + ";",
+          "--dts-seat-glow:" + vc.seatGlowLight + ";" +
+          "--dts-composer-border:" + vc.composerBorderLight + ";" +
+          "--dts-composer-glow:" + vc.composerGlowLight + ";",
         dark:
+          "--dts-success:" + dark.effortFrom + ";" +
+          "--dts-blue:" + dark.effortTo + ";" +
+          "--dts-base-grad:" + gradientCss(dark.effortTo, dark.effortFrom, space, "270deg") + ";" +
+          "--dts-max-grad:" + gradientCss(darkMaxPair.to, darkMaxPair.from, space, "270deg") + ";" +
           "--dts-seat-border:" + vc.seatBorderDark + ";" +
-          "--dts-composer-border:" + vc.composerBorderDark + ";",
+          "--dts-seat-glow:" + vc.seatGlowDark + ";" +
+          "--dts-composer-border:" + vc.composerBorderDark + ";" +
+          "--dts-composer-glow:" + vc.composerGlowDark + ";",
       };
     }
 

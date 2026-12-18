@@ -94,16 +94,39 @@
       }, [enabled, scopeKey, paletteKey, hostKey]);
     }
 
-    /** 宿主 body 暗色标记（HOST_DARK_ATTR 的唯一运行时读取点：95 的会话粒子与
-     *  80-particles 的 getDark 缺省回退共用；doc 缺省全局 document，测试桩可传自定义 doc）。
-     *  粒子帧本身已经受 30fps 节流，单次属性读取比维护全局 MutationObserver 更容易
-     *  正确处理 body 替换、卸载和热重载。 */
+    /** 读取宿主 body 的暗色标记，供会话配色和粒子使用。 */
     function readBodyDark(doc) {
       try {
         var body = doc && doc.body ? doc.body : (typeof document !== "undefined" ? document.body : null);
         return body ? body.getAttribute(HOST_DARK_ATTR) !== null : false;
       } catch (error) { return false; }
     }
+
+    /** CSS 动效被系统关闭时，同步停止使用触发配色。 */
+    function useReducedMotion() {
+      var media = React.useMemo(function () {
+        return typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+      }, []);
+      var subscribe = React.useCallback(function (listener) {
+        if (!media) return function () {};
+        if (media.addEventListener) media.addEventListener("change", listener);
+        else if (media.addListener) media.addListener(listener);
+        return function () {
+          if (media.removeEventListener) media.removeEventListener("change", listener);
+          else if (media.removeListener) media.removeListener(listener);
+        };
+      }, [media]);
+      var snapshot = React.useCallback(function () { return !!(media && media.matches); }, [media]);
+      return React.useSyncExternalStore(subscribe, snapshot, function () { return false; });
+    }
+
+    function subscribeHostAppearance(listener) {
+      if (typeof document === "undefined" || !document.body || typeof MutationObserver === "undefined") return function () {};
+      var observer = new MutationObserver(listener);
+      observer.observe(document.body, { attributes: true, attributeFilter: [HOST_DARK_ATTR] });
+      return function () { observer.disconnect(); };
+    }
+    function hostAppearanceSnapshot() { return readBodyDark(); }
 
     /**
      * 会话主组件：不可见锚点 + 菜单滑杆（portal 进官方行）+ 模型选框/HS 视效调度。
@@ -194,7 +217,12 @@
 
       // 生效视觉（纯配置插件）：恒为用户主题的扁平投影（无模型判定）。
       // 结构开关（sliderOn/seatThink/…）也在投影里——组件统一只读 vc。
-      var vc = effectiveVisual(settings);
+      var hostDark = React.useSyncExternalStore(subscribeHostAppearance, hostAppearanceSnapshot, function () { return false; });
+      var baseVc = effectiveVisual(settings);
+      var motionReduced = useReducedMotion();
+      var vc = React.useMemo(function () {
+        return Object.assign(visualForAppearance(baseVc, hostDark), { motionReduced: motionReduced });
+      }, [baseVc, hostDark, motionReduced]);
       // 「菜单滑杆行该不该活」的单一谓词：menuActiveRef（桥的 active 门）、气泡时长
       // 层的启停、menuUi 渲染门三处共用（此前同条件手抄三份）。
       var menuSliderActive = vc.sliderOn === true && levelCount > 1;
@@ -355,14 +383,7 @@
       // 输入层保留焦点；气泡宽度观察随视觉层一起重新绑定。
       var sliderVisualKey = JSON.stringify([liveLevelKey, levels.map(function (level) { return level.id; })]);
       useBubbleDistanceDuration(menuSliderRef, host !== null && menuSliderActive, sliderVisualKey);
-      /* 模型选框 Think 样式（能量竖条 + 文字换色/HS 描边）：
-         桥负责建/更新（官方重渲染换节点时由 scan 重建）。
-         color = 竖条背景（MAX 是渐变串，只能进 background）；
-         textColor = 滑杆渐变采样实色，给档位名文字（HS/非 HS 都生效）；
-         labelOverride = 拖动草稿的档位名预览（桥统一应用/还原，与竖条同一数据通道）。
-         开关→字段的映射收在 seatVisualModel（与详情页预览同一份），会话侧只补
-         档位数判定与拖动草稿通道。数据渲染期算好存 ref：下发 effect 只跟数据本身，
-         桥生命周期（换会话重建/升主开门）由桥 effect 创建期的补发统一覆盖。 */
+      /* 选框视觉与预览共用模型；桥负责节点替换时重放，拖动时另下发草稿文字。 */
       var seatModel = seatVisualModel(vc, display);
       seatModel.visible = seatModel.visible && levelCount > 0;
       seatModel.labelOverride = draftLevel ? draftLevel.name : pendingDragLevel ? pendingDragLevel.name : "";
@@ -371,9 +392,7 @@
       React.useEffect(function () {
         if (bridgeRef.current === null) return;
         bridgeRef.current.setSeatThink(seatModelRef.current);
-      // presentation（含拖动草稿）整体跟：显示意图变了就重下发；无关重渲染不抖。
-      // 下发数据由整份配置拼成（effort 采样色/色彩空间/渐变阈值都在里面）——按 vc 整体跟，
-      // 否则改颜色区间/色彩空间这类不在 deps 里的键，保存后席位竖条/文字颜色不刷新。
+      // 配置或显示档位变化时重新下发，包括拖动草稿。
       }, [vc, levelCount, presentation]);
 
       // 保留松手后的菜单/席位文字，直到正式档位确认；失败、超时或切模型时恢复官方值。
@@ -393,8 +412,8 @@
 
       // CSS 变量覆盖层跟配置走（原地 textContent）
       React.useEffect(function () {
-        applyThemeVars(vc);
-      }, [vc]);   // 变量串由多键拼成（采样/渐变对/色彩空间/描边色）——按对象整体跟，漏键 = 保存后样式不生效
+        applyThemeVars(baseVc);
+      }, [baseVc]);   // 变量串由多键拼成（采样/渐变对/色彩空间/描边色）——按对象整体跟，漏键 = 保存后样式不生效
 
       /* HS 输入框描边 / 辉光：两个独立开关、同一套「composer 壳挂布尔 data 属性」机制
          （1040ms 过渡；摘掉即还原；桥的 setComposerAmbience 一次下发，deps 变化即重新下发）。

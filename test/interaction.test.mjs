@@ -9,11 +9,11 @@ const WINDOW_POINTER_EVENTS = ['pointermove', 'pointerup', 'pointercancel'];
 const pointerListenersCleared = (listeners) => WINDOW_POINTER_EVENTS.every((k) => !listeners.get(k)?.size);
 const segment = (root, label, choice) => root.findByProps({ role: 'group', 'aria-label': label }).findAllByType('button').find(node => node.children.includes(choice));
 
-function setup({ captureFails = false, initial = 'high', defaultEffort, provider = 'p', settings = null, levels: configuredLevels = null, particles = false, selectResult = null } = {}) {
+function setup({ captureFails = false, initial = 'high', defaultEffort, provider = 'p', settings = null, levels: configuredLevels = null, particles = false, reduced = false, selectResult = null } = {}) {
   const listeners = new Map(), frames = new Map(), cleanupTasks = [];
   let scanTask = null, frameId = 0;
   const motionListeners = new Set();
-  const motion = { matches: !particles,
+  const motion = { matches: reduced,
     addEventListener(type, fn) { if (type === 'change') motionListeners.add(fn); },
     removeEventListener(type, fn) { if (type === 'change') motionListeners.delete(fn); },
   };
@@ -48,7 +48,7 @@ function setup({ captureFails = false, initial = 'high', defaultEffort, provider
   const doc = { body: makeEl('body'), head, documentElement: { contains: () => true },
     getElementById: id => id === 'menu-1' ? menu : head.children.find(node => node.id === id) || null, createElement(tag) {
       const el = makeEl(tag);
-      if (tag === 'canvas') el.getContext = () => ({ setTransform() {}, clearRect() {}, beginPath() {}, arc() {}, fill() {}, drawImage() {} });
+      if (tag === 'canvas') el.getContext = () => particles ? ({ setTransform() {}, clearRect() {}, beginPath() {}, arc() {}, fill() {}, drawImage() {} }) : null;
       return el;
     } };
   const requireShim = makeRequireShim({ createPortal: children => children });
@@ -303,6 +303,108 @@ section('请求成功但投影尚未更新时再次拖动');
   check('先选 Max 再选旧快照的 High，真实滑杆会补发 High', s.calls.map(call => call.reasoningEffort).join(',') === 'max,high');
   s.close();
 }
+section('滑杆颜色跟随宿主外观');
+{
+  const previous = globalThis.MutationObserver;
+  const observers = [];
+  globalThis.MutationObserver = class {
+    constructor(callback) { this.callback = callback; this.active = true; observers.push(this); }
+    observe(target, options) { this.target = target; this.options = options; }
+    disconnect() { this.active = false; }
+  };
+  const s = setup({ initial: 'low', settings: { menuTextColor: true, theme: { effort: {
+    mode: 'gradient', from: '#112233', to: '#aabbcc', fromDark: '#445566', toDark: '#ddeeff', space: 'oklab',
+  }, maxGradient: { follow: true } } } });
+  const notify = () => observers.filter(o => o.active && o.target === s.doc.body && o.options.attributeFilter?.includes('data-ds-dark-theme')).forEach(o => o.callback());
+  check('浅色会话的滑杆、竖条及文字使用浅色区间', s.fill().props.style.background === 'rgb(17, 34, 51)' &&
+    s.seatFill().style.background.includes('#112233 0%, #aabbcc 100%') && s.seatValue.style.color === 'rgb(17, 34, 51)' && s.rowValue.style.color === 'rgb(17, 34, 51)');
+  TestRenderer.act(() => { s.doc.body.setAttribute('data-ds-dark-theme', ''); notify(); });
+  check('切换深色后会话各处使用深色区间', s.fill().props.style.background === 'rgb(68, 85, 102)' &&
+    s.seatFill().style.background.includes('#445566 0%, #ddeeff 100%') && s.seatValue.style.color === 'rgb(68, 85, 102)' && s.rowValue.style.color === 'rgb(68, 85, 102)');
+  let card;
+  TestRenderer.act(() => { card = TestRenderer.create(React.createElement(s.lib.PluginSettingsCard)); });
+  const darkInput = card.root.findAllByType('input').find(node => node.props['aria-label'] === '颜色区间 深色 起始色 HEX');
+  TestRenderer.act(() => darkInput.props.onChange({ currentTarget: { value: '#778899' } }));
+  check('编辑深色区间草稿时会话颜色不变', s.fill().props.style.background === 'rgb(68, 85, 102)');
+  TestRenderer.act(() => card.root.findByProps({ className: 'dts-card__save' }).props.onClick());
+  check('深色区间保存后已打开的会话同步更新', s.fill().props.style.background === 'rgb(119, 136, 153)' && s.seatValue.style.color === 'rgb(119, 136, 153)');
+  TestRenderer.act(() => card.unmount());
+  TestRenderer.act(() => s.lib.writeSettings({ theme: { bubbles: { threshold: 0 }, maxGradient: {
+    follow: false, mode: 'solid', from: '#123456', fromDark: '#654321',
+  } } }));
+  check('深色外观下动效触发使用深色自定义配色', s.fill().props['data-max'] === 'true' && s.seatFill().style.background === '#654321' &&
+    s.rowValue.style.color === 'rgb(101, 67, 33)' && s.doc.getElementById('dts-theme-vars').textContent.includes('#654321 0%, #654321 100%'));
+  TestRenderer.act(() => s.lib.writeSettings({ sliderBubbles: false }));
+  TestRenderer.act(() => { s.doc.body.removeAttribute('data-ds-dark-theme'); notify(); });
+  check('切回浅色后恢复浅色区间', s.fill().props.style.background === 'rgb(17, 34, 51)' && s.rowValue.style.color === 'rgb(17, 34, 51)');
+  s.close();
+  check('卸载后停止监听宿主外观', observers.filter(o => o.target === s.doc.body).every(o => !o.active));
+  if (previous === undefined) delete globalThis.MutationObserver; else globalThis.MutationObserver = previous;
+}
+section('动效触发后的自定义配色');
+{
+  const s = setup({ initial: 'low', particles: true, settings: { menuTextColor: true, theme: {
+    effort: { mode: 'solid', from: '#112233', to: '#ffeecc', fromDark: '#445566', toDark: '#ddccbb' },
+    bubbles: { threshold: 50 }, maxGradient: { follow: false, mode: 'solid', from: '#778899', to: '#ff0000', fromDark: '#aabbcc', toDark: '#00ff00' },
+  } } });
+  const vars = () => s.doc.getElementById('dts-theme-vars').textContent;
+  check('低于动效位置时使用基础固定色', s.fill().props['data-overlay'] === undefined && s.seatFill().style.background === '#112233' && s.rowValue.style.color === 'rgb(17, 34, 51)');
+  TestRenderer.act(() => s.changeModel('p', 'm', 'high'));
+  check('达到动效位置后滑杆、竖条和跟随文字切换到动效固定色', s.fill().props['data-max'] === 'true' &&
+    s.seatFill().style.background === '#778899' &&
+    s.rowValue.style.color === 'rgb(119, 136, 153)' && s.seatValue.style.color === 'rgb(119, 136, 153)' &&
+    vars().includes('#778899 0%, #778899 100%'));
+  TestRenderer.act(() => s.lib.writeSettings({ sliderBubbles: false }));
+  check('关闭动效后恢复基础配色', !s.fill().props['data-max'] && s.seatFill().style.background === '#112233' && s.rowValue.style.color === 'rgb(17, 34, 51)');
+  TestRenderer.act(() => s.lib.writeSettings({ sliderBubbles: true }));
+  TestRenderer.act(() => s.setReducedMotion(true));
+  check('系统减少动态效果时恢复基础配色', !s.fill().props['data-max'] && s.seatFill().style.background === '#112233' && s.rowValue.style.color === 'rgb(17, 34, 51)');
+  TestRenderer.act(() => s.setReducedMotion(false));
+  check('恢复动效后重新应用动效配色', s.fill().props['data-max'] === 'true' && s.seatFill().style.background === '#778899');
+  TestRenderer.act(() => s.lib.writeSettings({ sliderOn: false }));
+  check('关闭滑杆后动效不会触发独立文字及竖条换色', s.seatFill().style.background === '#112233' && s.seatValue.style.color === 'rgb(17, 34, 51)');
+  TestRenderer.act(() => s.lib.writeSettings({ sliderOn: true, theme: { maxGradient: { mode: 'gradient' } } }));
+  check('动效渐变恢复单独的色对', s.fill().props['data-max'] === 'true' && s.seatFill().style.background.includes('#778899 0%, #ff0000 100%'));
+  s.close(); s.finishParticleCleanup();
+}
+{
+  const s = setup({ initial: 'low', levels: [{ id: 'low', name: 'Low' }], settings: { theme: {
+    effort: { mode: 'solid', from: '#112233' }, bubbles: { threshold: 0 },
+    maxGradient: { follow: false, mode: 'solid', from: '#778899' },
+  } } });
+  check('单档模型不显示滑杆动效，也不触发动效配色', s.renderer.root.findAllByProps({ 'data-dts-part': 'range' }).length === 0 &&
+    s.seatFill().style.background === '#112233');
+  s.close();
+}
+section('两个预设的档位文字与选框样式');
+{
+  const s = setup({ initial: 'low', settings: { menuTextColor: false, theme: {
+    menuText: { mode: 'solid', color: '#123456' }, seat: { borderOn: true, glowOn: true },
+  } } });
+  let card;
+  TestRenderer.act(() => { card = TestRenderer.create(React.createElement(s.lib.PluginSettingsCard)); });
+  const choose = id => card.root.findByProps({ 'data-dts-preset': id }).props.onClick();
+  const save = () => card.root.findByProps({ className: 'dts-card__save' }).props.onClick();
+  const enabled = key => card.root.findByProps({ 'data-dts-key': key }).findByProps({ role: 'switch' }).props['aria-checked'];
+  const previewText = () => card.root.findByProps({ 'data-dts-part': 'preview-menu-value' }).props.style.color;
+  for (const [id, expectedText] of [['preset:zcode', 'rgb(43, 127, 255)'], ['preset:highspeed', 'rgb(173, 70, 255)']]) {
+    TestRenderer.act(() => s.lib.writeSettings({ menuTextColor: false, theme: { seat: { borderOn: true, glowOn: true } } }));
+    TestRenderer.act(() => choose(id));
+    check(id + ' 草稿启用跟随档位文字并关闭选框描边与辉光', enabled('menuTextColor') === true &&
+      !enabled('theme.seat.borderOn') && !enabled('theme.seat.glowOn') && previewText() === expectedText &&
+      s.lib.readSettings().menuTextColor === false && s.seat.getAttribute('data-dts-seat') === '1');
+    TestRenderer.act(save);
+    check(id + ' 保存后会话同步文字颜色并关闭选框描边与辉光', s.lib.readSettings().menuTextColor === true &&
+      s.lib.readSettings().theme.menuText.mode === 'follow' && !!s.rowValue.style.color &&
+      s.rowValue.style.color === s.seatValue.style.color && s.seat.getAttribute('data-dts-seat') === null &&
+      s.seat.getAttribute('data-dts-seat-glow') === null);
+  }
+  TestRenderer.act(() => card.root.findByProps({ 'data-dts-key': 'menuTextColor' }).findByProps({ role: 'switch' }).props.onClick());
+  TestRenderer.act(save);
+  check('保存后用户仍可独立关闭推理等级文字换色', s.lib.readSettings().menuTextColor === false && s.rowValue.style.color === '');
+  TestRenderer.act(() => card.unmount());
+  s.close();
+}
 section('设置保存后同步已打开的会话');
 {
   const s = setup({ initial: 'max' });
@@ -356,7 +458,7 @@ section('设置保存后同步已打开的会话');
   s.close();
 }
 {
-  const s = setup();
+  const s = setup({ settings: { menuTextColor: false } });
   let card;
   TestRenderer.act(() => { card = TestRenderer.create(React.createElement(s.lib.PluginSettingsCard)); });
   const toggle = card.root.findByProps({ 'data-dts-key': 'menuTextColor' }).findByProps({ role: 'switch' });
@@ -396,7 +498,7 @@ section('设置保存后同步已打开的会话');
   s.close();
 }
 {
-  const s = setup();
+  const s = setup({ settings: { theme: { seat: { borderOn: true, glowOn: true } } } });
   let card;
   TestRenderer.act(() => { card = TestRenderer.create(React.createElement(s.lib.PluginSettingsCard)); });
   const toggle = key => card.root.findByProps({ 'data-dts-key': key }).findByProps({ role: 'switch' }).props.onClick();
@@ -419,18 +521,16 @@ section('设置保存后同步已打开的会话');
   check('再次保存后会话滑杆圆点同步关闭', s.renderer.root.findAllByProps({ 'data-dts-part': 'stop' }).length === 0);
   TestRenderer.act(() => segment(card.root, '竖条配色', '固定').props.onClick());
   TestRenderer.act(() => input('颜色 HEX').props.onChange({ currentTarget: { value: '#10a020' } }));
-  TestRenderer.act(() => input('颜色区间 起始色 HEX').props.onChange({ currentTarget: { value: '#234567' } }));
-  TestRenderer.act(() => input('模型选框 描边 / 辉光 浅色 HEX').props.onChange({ currentTarget: { value: '#345678' } }));
-  TestRenderer.act(() => input('输入框 描边 / 辉光 深色 HEX').props.onChange({ currentTarget: { value: '#456789' } }));
-  TestRenderer.act(() => toggle('theme.maxGradient.follow'));
+  TestRenderer.act(() => input('颜色区间 HEX').props.onChange({ currentTarget: { value: '#234567' } }));
+  TestRenderer.act(() => input('模型选框 描边 浅色 HEX').props.onChange({ currentTarget: { value: '#345678' } }));
+  TestRenderer.act(() => input('输入框 描边 深色 HEX').props.onChange({ currentTarget: { value: '#456789' } }));
   TestRenderer.act(() => input('渐变色对 起始色 HEX').props.onChange({ currentTarget: { value: '#6789ab' } }));
-  TestRenderer.act(() => input('渐变位置').props.onChange({ currentTarget: { value: '0' } }));
   TestRenderer.act(() => input('动效速度').props.onChange({ currentTarget: { value: '2' } }));
   TestRenderer.act(() => input('动效数量').props.onChange({ currentTarget: { value: '5' } }));
   TestRenderer.act(() => input('动效出现位置').props.onChange({ currentTarget: { value: '0' } }));
   TestRenderer.act(save);
   const vars = s.doc.getElementById('dts-theme-vars').textContent;
-  check('保存后会话竖条应用固定颜色', s.seatFill().style.background.includes('#10a020 0%, #10a020 100%'));
+  check('保存后会话竖条应用固定颜色', s.seatFill().style.background === '#10a020');
   check('保存后会话主题变量应用颜色区间及选框、输入框颜色', vars.includes('--dts-success:#234567;') && vars.includes('--dts-seat-border:#345678;') && vars.includes('--dts-composer-border:#456789;'));
   check('保存后会话档位动效使用新数量和出现位置', s.renderer.root.findAllByProps({ className: 'dts-slider__bubble' }).length === 5);
   check('保存后会话渐变使用新位置和自定义色对', s.fill().props['data-max'] === 'true' && vars.includes('#6789ab'));
@@ -442,7 +542,7 @@ section('设置保存后同步已打开的会话');
   TestRenderer.act(save);
   check('保存后竖条、文字和档位动效开关独立生效', s.seatMeter().style.display === 'none' && s.seatValue.style.color === '' && s.renderer.root.findAllByProps({ className: 'dts-slider__bubble' }).length === 0);
   TestRenderer.act(() => card.root.findAllByType('button').find(node => node.children.includes('恢复默认')).props.onClick());
-  check('恢复默认立即同步会话开关与配色', s.seat.getAttribute('data-dts-seat-glow') === '1' && s.seatMeter().style.display === '' && s.seatValue.style.color !== '' && s.doc.getElementById('dts-theme-vars').textContent.includes('--dts-success:#4d93f8;'));
+  check('恢复默认立即同步会话开关与配色', s.seat.getAttribute('data-dts-seat-glow') === null && s.seatMeter().style.display === '' && s.seatValue.style.color !== '' && s.doc.getElementById('dts-theme-vars').textContent.includes('--dts-success:#2b7fff;'));
   TestRenderer.act(() => toggle('sliderOn'));
   TestRenderer.act(save);
   check('保存关闭档位滑杆后会话滑杆卸载', s.renderer.root.findAllByProps({ 'data-dts-part': 'range' }).length === 0);
@@ -454,9 +554,38 @@ section('设置保存后同步已打开的会话');
   s.close();
 }
 
+section('独立描边和辉光颜色');
+{
+  const s = setup();
+  let card;
+  TestRenderer.act(() => { card = TestRenderer.create(React.createElement(s.lib.PluginSettingsCard)); });
+  const input = name => card.root.findAllByType('input').find(node => node.props['aria-label'] === name + ' HEX');
+  const edit = (name, value) => TestRenderer.act(() => input(name).props.onChange({ currentTarget: { value } }));
+  const previewCss = () => card.root.findByProps({ 'data-dts-part': 'preview-vars' }).props.dangerouslySetInnerHTML.__html;
+  const sessionCss = () => s.doc.getElementById('dts-theme-vars').textContent;
+  check('高速默认输入框深色描边和辉光分别对齐官方', s.lib.readSettings().theme.composer.borderDark === '#6041ff' &&
+    s.lib.readSettings().theme.composer.glowDark === '#a888f2' && sessionCss().includes('--dts-composer-glow:#a888f2;'));
+  TestRenderer.act(() => card.root.findByProps({ 'data-dts-key': 'theme.seat.borderOn' }).findByProps({ role: 'switch' }).props.onClick());
+  TestRenderer.act(() => card.root.findByProps({ 'data-dts-key': 'theme.seat.glowOn' }).findByProps({ role: 'switch' }).props.onClick());
+  edit('模型选框 描边 浅色', '#112233');
+  edit('模型选框 辉光 浅色', '#223344');
+  edit('输入框 描边 深色', '#334455');
+  edit('输入框 辉光 深色', '#445566');
+  check('独立颜色编辑即时更新预览但未影响会话', previewCss().includes('--dts-seat-border:#112233;--dts-seat-glow:#223344;') &&
+    previewCss().includes('--dts-composer-border:#334455;--dts-composer-glow:#445566;') && !sessionCss().includes('#445566'));
+  TestRenderer.act(() => card.root.findByProps({ className: 'dts-card__save' }).props.onClick());
+  check('保存后会话独立应用模型选框与输入框的描边和辉光色', sessionCss().includes('--dts-seat-border:#112233;--dts-seat-glow:#223344;') &&
+    sessionCss().includes('--dts-composer-border:#334455;--dts-composer-glow:#445566;') &&
+    s.lib.readSettings().theme.composer.glowDark === '#445566');
+  edit('输入框 描边 深色', '#556677');
+  TestRenderer.act(() => card.root.findByProps({ className: 'dts-card__save' }).props.onClick());
+  check('单独调整描边不会修改辉光', sessionCss().includes('--dts-composer-border:#556677;--dts-composer-glow:#445566;'));
+  TestRenderer.act(() => card.unmount());
+  s.close();
+}
 section('桥重放与主实例切换');
 {
-  const first = setup();
+  const first = setup({ settings: { theme: { seat: { borderOn: true } } } });
   const composer = makeEl('div'); composer.setAttribute('data-composer-card', '1');
   const anchor = makeEl('span'); anchor.parentNode = composer;
   const seat = makeEl('button');
@@ -505,7 +634,7 @@ section('运行时切换减少动态效果');
 {
   const s = setup({ particles: true });
   const particles = () => s.composer.children.filter(node => node.getAttribute('data-dts-part') === 'particles');
-  check('开启前粒子运行且监听系统设置', particles().length === 1 && s.motionListenerCount() === 1);
+  check('开启前粒子运行且监听系统设置', particles().length === 1 && s.motionListenerCount() === 2);
   TestRenderer.act(() => s.setReducedMotion(true));
   check('运行中启用减少动态效果立即隐藏粒子', particles()[0]?.style.opacity === '0');
   s.finishParticleCleanup();
@@ -516,30 +645,17 @@ section('运行时切换减少动态效果');
   check('卸载时移除动态效果设置监听', s.motionListenerCount() === 0);
 }
 {
-  const s = setup();
+  const s = setup({ particles: true, reduced: true });
   const particles = () => s.composer.children.filter(node => node.getAttribute('data-dts-part') === 'particles');
-  check('初始减少动态效果时不创建粒子', particles().length === 0 && s.motionListenerCount() === 1);
+  check('初始减少动态效果时不创建粒子', particles().length === 0 && s.motionListenerCount() === 2);
   TestRenderer.act(() => s.setReducedMotion(false));
   check('关闭初始减少动态效果后启动粒子', particles().length === 1);
   TestRenderer.act(() => s.lib.writeSettings({ theme: { composer: { particlesOn: false } } }));
   s.finishParticleCleanup();
   TestRenderer.act(() => { s.setReducedMotion(true); s.setReducedMotion(false); });
-  check('用户关闭粒子后系统设置变化不重启粒子', particles().length === 0 && s.motionListenerCount() === 0);
+  check('用户关闭粒子后系统设置变化不重启粒子', particles().length === 0 && s.motionListenerCount() === 1);
   s.close();
 }
-section('渐变阈值与档位排列');
-for (const [label, levels, id, threshold, expected] of [
-  ['无 Off 的最低档', [{id:'low',name:'Low'},{id:'high',name:'High'},{id:'max',name:'Max'}], 'low', 30, false],
-  ['无 Off 的中间档', [{id:'low',name:'Low'},{id:'high',name:'High'},{id:'max',name:'Max'}], 'high', 30, true],
-  ['Off 在中间的最低档', [{id:'low',name:'Low'},{id:'off',name:'Off'},{id:'high',name:'High'}], 'low', 30, false],
-  ['Off 在首位的思考档', [{id:'off',name:'Off'},{id:'low',name:'Low'},{id:'high',name:'High'}], 'low', 30, true],
-]) {
-  const s = setup({ levels, initial: id, settings: { theme: { maxGradient: { threshold } } } });
-  check(label + '：滑杆和竖条同时判断渐变位置', (s.fill().props['data-max'] === 'true') === expected &&
-    s.seatFill().style.background.startsWith('linear-gradient') === expected);
-  s.close();
-}
-
 section('拖动和悬停时布局变化');
 {
   const s = setup(); let width = 300, left = 0;
