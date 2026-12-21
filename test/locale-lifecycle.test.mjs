@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import React from "react";
 import { renderToString } from "react-dom/server";
+import TestRenderer from "react-test-renderer";
 import { BUNDLE, evaluateBundle, makeRequireShim } from "./helpers.mjs";
 
 const plugin = evaluateBundle(BUNDLE, {}, makeRequireShim(createRequire(import.meta.url)("react-dom")));
@@ -14,7 +15,10 @@ const locale = {
   },
   active: "fr",
   bind(namespace) {
-    return (key) => registered.get(namespace)?.[this.active]?.[key] ?? registered.get("common")?.[this.active]?.[key] ?? key;
+    return (key, params) => {
+      const text = registered.get(namespace)?.[this.active]?.[key] ?? registered.get("common")?.[this.active]?.[key] ?? key;
+      return params ? text.replace(/\{(\w+)\}/g, (_, name) => params[name] ?? "") : text;
+    };
   },
 };
 
@@ -34,10 +38,13 @@ plugin.apply({ locale: { register() {}, bind() { return () => "stale translation
 assert.equal(plugin.__internals.translate("样式预设"), "stale translation");
 plugin.apply({ slots: { inject() {} } });
 assert.equal(plugin.__internals.translate("样式预设"), "样式预设", "re-enable without locale must not reuse the previous translator");
+assert.equal(plugin.__internals.translate("输入框占位"), "placeholder.default", "no locale service exposes the official key");
 
 const official = {
   common: { save: "Official save" },
-  model: { "menu.effort": "Official effort", "effort.providerDefault": "Official default level", "trigger.fallback": "Official model prompt" },
+  "settings.models": { modelReasoningLevel: "Official level" },
+  conversation: { "placeholder.default": "Official placeholder", "input.commands": "Official commands", "input.send": "Official send" },
+  model: { "menu.effort": "Official effort", "effort.providerDefault": "Official default level", "trigger.fallback": "Official model prompt", "trigger.loading": "Official loading" },
   "settings.theme": { "appearance.title": "Official appearance", "appearance.light": "Official light", "appearance.dark": "Official dark", "appearance.system": "Official system", "fontFamily.placeholder": "Official default" },
   settings: { "developerTools.error": "Official save error" },
   "fileActions": { "menu.saved": "Official saved" },
@@ -49,8 +56,9 @@ const disposers = [];
 plugin.apply({ locale, effect(setup) { const dispose = setup(); if (typeof dispose === "function") disposers.push(dispose); }, slots: { inject() {} } });
 const translate = plugin.__internals.translate;
 const expected = {
-  "保存": "Official save", "思考档位": "Official effort", "默认档位": "Official default level", "请选择模型": "Official model prompt",
-  "外观": "Official appearance", "浅色": "Official light", "深色": "Official dark", "跟随系统": "Official system", "默认": "Official default",
+  "输入框占位": "Official placeholder", "添加文件或调用指令": "Official commands", "发送消息": "Official send", "模型加载中": "Official loading",
+  "档位": "Official level", "保存": "Official save", "思考档位": "Official effort", "默认档位": "Official default level", "请选择模型": "Official model prompt",
+  "外观": "Official appearance", "浅色": "Official light", "深色": "Official dark", "跟随系统": "Official system",
   "保存失败，请重试": "Official save error", "已保存": "Official saved", "放弃": "Official discard", "恢复默认": "Official reset",
 };
 for (const dictionary of Object.values(registered.get("dsh-think-slider"))) {
@@ -59,18 +67,28 @@ for (const dictionary of Object.values(registered.get("dsh-think-slider"))) {
   }
 }
 for (const [key, value] of Object.entries(expected)) assert.equal(translate(key), value, `${key} should use DSH vocabulary`);
+assert.equal(translate("默认"), "Par défaut", "style preset must not use the font default translation");
+registered.delete("conversation");
+assert.equal(translate("输入框占位"), "placeholder.default", "missing official placeholder is not replaced by plugin copy");
+registered.set("conversation", { fr: official.conversation });
+assert.equal(translate("输入框占位"), "Official placeholder", "restored official dictionary takes effect");
+const originalBind = locale.bind;
+locale.bind = () => { throw new Error("locale unavailable"); };
+assert.equal(translate("发送消息"), "input.send", "official lookup failure must not use plugin translations");
+locale.bind = originalBind;
 registered.delete("settings.theme");
-assert.equal(translate("浅色"), "浅色", "missing theme dictionary falls back to the source label");
-assert.equal(translate("深色"), "深色", "missing theme dictionary falls back to the source label");
-assert.equal(translate("外观"), "外观", "missing theme dictionary falls back to the source label");
+assert.equal(translate("浅色"), "appearance.light", "missing official dictionary exposes the key");
+assert.equal(translate("深色"), "appearance.dark", "missing official dictionary exposes the key");
+assert.equal(translate("外观"), "appearance.title", "missing official dictionary exposes the key");
 registered.set("settings.theme", { fr: { "appearance.title": "New official appearance" } });
 assert.equal(translate("外观"), "New official appearance", "late official registration is used");
 registered.delete("settings");
-assert.equal(translate("保存失败，请重试"), "保存失败，请重试", "missing settings dictionary falls back to the source label");
+assert.equal(translate("保存失败，请重试"), "developerTools.error", "missing official dictionary exposes the key");
 locale.active = "ja";
 registered.set("settings.theme", { ja: { "appearance.title": "公式の外観" } });
 assert.equal(translate("外观"), "公式の外観", "active locale is read on each translation");
 locale.active = "zh";
+registered.set("settings.models", { zh: { modelReasoningLevel: "档位" } });
 registered.set("model", { zh: { "menu.effort": "推理等级", "trigger.fallback": "请选择模型" } });
 registered.set("settings.theme", { zh: { "appearance.title": "外观", "appearance.light": "浅色", "appearance.dark": "深色", "appearance.system": "跟随系统", "fontFamily.placeholder": "默认" } });
 const card = renderToString(React.createElement(plugin.__internals.PluginSettingsCard));
@@ -82,5 +100,28 @@ assert.match(card, />深色</);
 assert.match(card, />跟随系统</);
 assert.match(card, /aria-label="输入框 辉光 深色"/);
 assert.doesNotMatch(card, /浅色模式|深色模式/);
+let revision = { revision: 0 };
+const localeListeners = new Set();
+locale.getSnapshot = () => revision;
+locale.subscribe = fn => { localeListeners.add(fn); return () => localeListeners.delete(fn); };
+let liveCard;
+TestRenderer.act(() => { liveCard = TestRenderer.create(React.createElement(plugin.__internals.PluginSettingsCard, { __ctx: { locale } })); });
+const indicator = () => liveCard.root.findByProps({ "data-dts-key": "seatThink" }).findByProps({ role: "switch" });
+assert.equal(indicator().props["aria-label"], "档位指示条");
+TestRenderer.act(() => {
+  registered.set("settings.models", { zh: { modelReasoningLevel: "思考" } });
+  revision = { revision: 1 }; for (const fn of localeListeners) fn();
+});
+assert.equal(indicator().props["aria-label"], "思考指示条", "official terminology changes must update the visible and accessible label");
+assert.equal(liveCard.root.findByProps({ "data-dts-part": "preview-count" }).findByType("input").props["aria-label"], "思考", "preview terminology must also update");
+assert.equal(liveCard.root.findByProps({ "data-dts-key": "seatThink" }).findByType("span").children.join(""), "思考指示条");
+TestRenderer.act(() => {
+  locale.active = "fr";
+  registered.set("settings.models", { fr: { modelReasoningLevel: "Niveau" } });
+  revision = { revision: 2 }; for (const fn of localeListeners) fn();
+});
+assert.equal(indicator().props["aria-label"], "Indicateur de Niveau", "other languages must use their own template and official term");
+TestRenderer.act(() => liveCard.unmount());
+assert.equal(localeListeners.size, 0, "locale subscriptions must be released");
 for (const dispose of disposers.reverse()) dispose();
 console.log("locale lifecycle: enable/disable/re-enable and official vocabulary passed");

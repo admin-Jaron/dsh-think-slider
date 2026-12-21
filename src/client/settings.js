@@ -136,7 +136,7 @@ var VISUAL_DEFAULTS = themeToFlat(presetTheme(DEFAULT_THEME_ID));
 
 /* 结构开关（组件存在性）；视觉参数全部走 theme 字段（主题模型；纯配置插件，无自动切换） */
 var SETTINGS_SCHEMA = [
-  { key: "seatThink", label: "能量竖条", default: true },
+  { key: "seatThink", label: "{level}指示条", default: true },
   { key: "seatTextColor", label: "档位文字", default: true },
   { key: "menuTextColor", label: "档位文字", default: true },
   { key: "sliderOn", label: "档位滑杆", default: true },
@@ -155,7 +155,7 @@ function schemaDefaults() {
 }
 
 /* 视觉默认（扁平视图）= 默认主题（HighSpeed 预设）的投影（定义见上方 VISUAL_DEFAULTS）：
- *  单一事实源，不再手抄一份表。命名规范：<组件><含义>：slider*（菜单滑杆）/ seat*（模型选框）/
+ *  单一事实源，不再手抄一份表。命名规范：<组件><含义>：slider*（菜单滑杆）/ seat*（模型选择器）/
  *  composer*（输入框）/ effort*（采样色尺）。sliderStopsHoverGrow 是结构开关（SETTINGS_SCHEMA），不在此表。 */
 function visualDefaults() { return Object.assign({}, VISUAL_DEFAULTS); }
 

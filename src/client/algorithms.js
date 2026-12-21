@@ -18,7 +18,7 @@ function isNoThoughtLevel(level) {
 }
 
 /**
- * 能量竖条进度（ZCode：只数「会思考」的档位，关闭档 = 0%）。
+ * 档位指示条进度（ZCode：只数「会思考」的档位，关闭档 = 0%）。
  * 返回 { label, meterPct, sliderPct, filled, fraction }。
  */
 function thoughtDisplay(levels, valueId) {
@@ -65,13 +65,13 @@ function seatThinkColors(vc, display) {
   };
 }
 
-/** 菜单行文字与模型选框独立配置，关闭档继续使用官方颜色。 */
+/** 菜单行文字与模型选择器独立配置，关闭档继续使用官方颜色。 */
 function menuEffortTextColor(vc, display) {
   if (vc.menuTextColor !== true || display.filled !== true) return "";
   return vc.menuTextMode === "solid" ? vc.menuTextFixedColor : mixColor(display.fraction, activeColorPair(vc, display).from, activeColorPair(vc, display).to, vc.effortSpace);
 }
 
-/** 席位（模型选框）Think 视觉的共享模型：会话（桥下发）与详情页预览（JSX）同一份——
+/** 席位（模型选择器）Think 视觉的共享模型：会话（桥下发）与详情页预览（JSX）同一份——
  *  开关 → 字段/属性的映射只此一份，两条渲染路径不再各自枚举（防「预览有、会话没有」
  *  的静默漂移；data-on 最小高度兜底也经这里下发）。visible 不含档位数判定
  *  （会话侧按需再 && levelCount > 0）；labelOverride 是会话专属的拖动草稿通道，不进模型。 */

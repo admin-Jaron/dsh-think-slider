@@ -9,7 +9,7 @@ import { visualForAppearance, thoughtDisplay, seatVisualModel, scopedThemeVarsCs
 import { SEAT_CLASS, SEAT_METER_CLASS, SEAT_METER_FILL_CLASS } from "./bridge.js";
 import { sliderVisualNodes } from "./slider-visual.js";
 import { modelPreviewClasses, composerPreviewClasses } from "./preview-host-styles.js";
-import { usePreviewSession, OfficialSessionControl } from "./preview-session.js";
+import { useSource, usePreviewSession, OfficialSessionControl } from "./preview-session.js";
 import { useReducedMotion, useBubbleDistanceDuration, useFloatingParticles, useSettings } from "./components.js";
 
 /* 预览复用会话数据和宿主样式；档位及输入草稿只作用于预览。 */
@@ -347,10 +347,10 @@ function SliderPreview(props) {
       )))),
     ),
     themeSliderRow(
-      t("档位数"), String(count),
+      t("档位"), String(count),
       React.createElement("input", {
         type: "range", className: "dts-card__range", min: PREVIEW_LEVELS_MIN, max: PREVIEW_LEVELS_MAX, step: 1, value: count,
-        "aria-label": t("档位数"),
+        "aria-label": t("档位"),
         onChange: function (event) { setShape(Number(event.currentTarget.value)); },
       }),
       "preview-count", { "data-dts-part": "preview-count" },
@@ -452,6 +452,7 @@ function themeColorInput(value, label, onChange, key) {
  *  三键语义：保存 = 草稿写存储；放弃 = 只丢草稿回已保存值；恢复默认 = 立即清
  *  已保存配置回出厂观感（写存储，无需再保存）。 */
 function PluginSettingsCard(props) {
+  useSource(props && props.__ctx && props.__ctx.locale, null);
   var saved = useSettings();
   var draftState = React.useState(null);
   var draft = draftState[0] || saved;
@@ -473,12 +474,13 @@ function PluginSettingsCard(props) {
 
   /* checkbox 行的统一构造：结构开关、主题字段开关、反语义开关（max-follow）
      三者只有数据来源与 patch 通道不同，形状只此一份（data-dts-key 供测试/审计）。 */
-  var checkboxRow = function (key, checked, onChange, labelText) {
+  var checkboxRow = function (key, checked, onChange, labelText, params) {
+    var label = t(labelText, params);
     return React.createElement(
       "div",
       { key: key, className: "dts-card__opt", "data-dts-key": key },
-      React.createElement("span", { onClick: function () { onChange(!checked); } }, t(labelText)),
-      React.createElement(UI.Switch, { checked: checked, onChange: onChange, label: t(labelText) }),
+      React.createElement("span", { onClick: function () { onChange(!checked); } }, label),
+      React.createElement(UI.Switch, { checked: checked, onChange: onChange, label: label }),
     );
   };
   /* ── 主题字段的行构造器（新主题字段 = 一行数据声明，不再整块手装）── */
@@ -532,7 +534,7 @@ function PluginSettingsCard(props) {
       var p = {};
       p[key] = checked;
       patch(p);
-    }, label);
+    }, label, key === "seatThink" ? { level: t("档位") } : undefined);
   };
   /* 主题字段的开关行（checkbox 同款；data-dts-key 用主题路径） */
   var makeThemeSwitch = function (path, section, field, labelText) {
@@ -592,8 +594,8 @@ function PluginSettingsCard(props) {
         function (v) { return String(v); }, "bubble-count", "动效数量"));
       bubbleParameters.push(themeRangeRow("bubbles", "speed", "速度", BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX, BUBBLE_SPEED_STEP,
         function (v) { return v.toFixed(2).replace(/(\.\d)0$/, "$1") + "×"; }, "bubble-speed", "动效速度"));
-      bubbleParameters.push(themeRangeRow("bubbles", "threshold", "出现位置", 0, 100, 5,
-        function (v) { return String(v) + "%"; }, "bubble-threshold", "动效出现位置"));
+      bubbleParameters.push(themeRangeRow("bubbles", "threshold", "阈值", 0, 100, 5,
+        function (v) { return String(v) + "%"; }, "bubble-threshold", "动效阈值"));
       bubbleRows.push(React.createElement("div", { className: "dts-card__grid", key: "bubble-parameters" }, bubbleParameters));
     }
     bubbleRows.unshift(settingsInlineGrid("bubble-controls", bubbleHeads));
@@ -622,7 +624,7 @@ function PluginSettingsCard(props) {
   colorRows.push(settingsInlineGrid("gradient-settings", gradientSettings));
   var customGradientRows = [checkboxRow(
     "theme.maxGradient.follow", th.maxGradient.follow === false,
-    function (checked) { patchTheme({ maxGradient: { follow: !checked } }); }, "自定义动效配色"
+    function (checked) { patchTheme({ maxGradient: { follow: !checked } }); }, "动效配色"
   )];
   if (th.maxGradient.follow === false) {
     customGradientRows.push(themeFieldRow(t("配色"), segmentedControl(t("动效配色"), th.maxGradient.mode, [
@@ -639,7 +641,7 @@ function PluginSettingsCard(props) {
   }
   colorRows.push(settingsGroup("custom-gradient-group", customGradientRows));
 
-  /* 模型选框：Think 样式（竖条）/文字换色/描边/辉光 互相独立 */
+  /* 模型选择器：Think 样式（竖条）/文字换色/描边/辉光 互相独立 */
   var seatRows = [];
   var meterHeads = [makeSwitch("seatThink")];
   var meterRows = [];
@@ -678,8 +680,8 @@ function PluginSettingsCard(props) {
     }
     return settingsGroup(section + "-" + field + "-group", rows);
   }
-  seatRows.push(ambienceGroup("seat", "border", "描边", "模型选框"));
-  seatRows.push(ambienceGroup("seat", "glow", "辉光", "模型选框"));
+  seatRows.push(ambienceGroup("seat", "border", "描边", "模型选择器"));
+  seatRows.push(ambienceGroup("seat", "glow", "辉光", "模型选择器"));
 
   /* 输入框：描边、辉光和粒子分别配置。 */
   var composerRows = [];
@@ -707,7 +709,7 @@ function PluginSettingsCard(props) {
     colorRows,
   );
   var seatSection = React.createElement("div", { className: "dts-card__section", key: "sec-seat" },
-    themeSectionTitle(t("模型选框")),
+    themeSectionTitle(t("模型选择器")),
     seatRows,
   );
   var composerSection = React.createElement("div", { className: "dts-card__section", key: "sec-composer" },

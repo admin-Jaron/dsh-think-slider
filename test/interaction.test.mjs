@@ -1,5 +1,6 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
+import { bindOfficialLocale } from './official-locale.js';
 import { check, section, finish, evaluateBundle, BUNDLE, makeEl, makeSpan, makeSnapshot, makeRequireShim } from './helpers.mjs';
 
 // navigator 已在 helpers 钉成无语言；DOM 桩（makeEl/makeSpan）与 bundle.test 共享同一份。
@@ -53,7 +54,7 @@ function setup({ captureFails = false, initial = 'high', defaultEffort, provider
     } };
   const requireShim = makeRequireShim({ createPortal: children => children });
   delete globalThis.document;
-  const lib = evaluateBundle(BUNDLE, win, requireShim).__internals;
+  const lib = bindOfficialLocale(evaluateBundle(BUNDLE, win, requireShim)).__internals;
   if (settings) lib.writeSettings(settings);
   globalThis.document = doc;
   globalThis.window = win;
@@ -531,7 +532,7 @@ section('设置保存后同步已打开的会话');
 }
 {
   const s = setup({ settings: { menuTextColor: true } });
-  check('菜单文字跟随档位时与模型选框使用同一颜色', s.rowValue.style.color === s.seatValue.style.color && !!s.rowValue.style.color);
+  check('菜单文字跟随档位时与模型选择器使用同一颜色', s.rowValue.style.color === s.seatValue.style.color && !!s.rowValue.style.color);
   TestRenderer.act(() => s.range().props.onPointerDown(s.event(105)));
   check('拖动到其他档位时菜单和选框文字同步变色', s.rowValue.style.color === s.seatValue.style.color && !!s.rowValue.style.color);
   TestRenderer.act(() => s.range().props.onPointerCancel(s.event(105)));
@@ -562,7 +563,7 @@ section('设置保存后同步已打开的会话');
   const toggle = key => card.root.findByProps({ 'data-dts-key': key }).findByProps({ role: 'switch' }).props.onClick();
   const input = label => card.root.findAllByType('input').find(node => node.props['aria-label'] === label);
   const save = () => card.root.findByProps({ className: 'dts-card__save' }).props.onClick();
-  check('模型选框默认描边和辉光在会话中启用', s.seat.getAttribute('data-dts-seat') === '1' && s.seat.getAttribute('data-dts-seat-glow') === '1');
+  check('模型选择器默认描边和辉光在会话中启用', s.seat.getAttribute('data-dts-seat') === '1' && s.seat.getAttribute('data-dts-seat-glow') === '1');
   TestRenderer.act(() => toggle('theme.seat.borderOn'));
   TestRenderer.act(() => toggle('theme.composer.glowOn'));
   TestRenderer.act(() => segment(card.root, '档位文字配色', '固定').props.onClick());
@@ -580,17 +581,17 @@ section('设置保存后同步已打开的会话');
   TestRenderer.act(() => segment(card.root, '竖条配色', '固定').props.onClick());
   TestRenderer.act(() => input('颜色 HEX').props.onChange({ currentTarget: { value: '#10a020' } }));
   TestRenderer.act(() => input('颜色区间 HEX').props.onChange({ currentTarget: { value: '#234567' } }));
-  TestRenderer.act(() => input('模型选框 描边 浅色 HEX').props.onChange({ currentTarget: { value: '#345678' } }));
+  TestRenderer.act(() => input('模型选择器 描边 浅色 HEX').props.onChange({ currentTarget: { value: '#345678' } }));
   TestRenderer.act(() => input('输入框 描边 深色 HEX').props.onChange({ currentTarget: { value: '#456789' } }));
   TestRenderer.act(() => input('动效配色 起始色 HEX').props.onChange({ currentTarget: { value: '#6789ab' } }));
   TestRenderer.act(() => input('动效速度').props.onChange({ currentTarget: { value: '2' } }));
   TestRenderer.act(() => input('动效数量').props.onChange({ currentTarget: { value: '5' } }));
-  TestRenderer.act(() => input('动效出现位置').props.onChange({ currentTarget: { value: '0' } }));
+  TestRenderer.act(() => input('动效阈值').props.onChange({ currentTarget: { value: '0' } }));
   TestRenderer.act(save);
   const vars = s.doc.getElementById('dts-theme-vars').textContent;
   check('保存后会话竖条应用固定颜色', s.seatFill().style.background === '#10a020');
   check('保存后会话主题变量应用颜色区间及选框、输入框颜色', vars.includes('--dts-success:#234567;') && vars.includes('--dts-seat-border:#345678;') && vars.includes('--dts-composer-border:#456789;'));
-  check('保存后会话档位动效使用新数量和出现位置', s.renderer.root.findAllByProps({ className: 'dts-slider__bubble' }).length === 5);
+  check('保存后会话档位动效使用新数量和阈值', s.renderer.root.findAllByProps({ className: 'dts-slider__bubble' }).length === 5);
   check('保存后会话渐变使用新位置和自定义色对', s.fill().props['data-max'] === 'true' && vars.includes('#6789ab'));
   check('保存后会话动效使用新速度', s.renderer.root.findAllByProps({ className: 'dts-slider__bubble' })[0].props.style.animationDuration === 'calc(0.4s * var(--dts-bubble-distance, 1))');
 
@@ -623,14 +624,14 @@ section('独立描边和辉光颜色');
   const sessionCss = () => s.doc.getElementById('dts-theme-vars').textContent;
   check('高速默认输入框深色描边和辉光分别对齐官方', s.lib.readSettings().theme.composer.borderDark === '#6041ff' &&
     s.lib.readSettings().theme.composer.glowDark === '#a888f2' && sessionCss().includes('--dts-composer-glow:#a888f2;'));
-  edit('模型选框 描边 浅色', '#112233');
-  edit('模型选框 辉光 浅色', '#223344');
+  edit('模型选择器 描边 浅色', '#112233');
+  edit('模型选择器 辉光 浅色', '#223344');
   edit('输入框 描边 深色', '#334455');
   edit('输入框 辉光 深色', '#445566');
   check('独立颜色编辑即时更新预览但未影响会话', previewCss().includes('--dts-seat-border:#112233;--dts-seat-glow:#223344;') &&
     previewCss().includes('--dts-composer-border:#334455;--dts-composer-glow:#445566;') && !sessionCss().includes('#445566'));
   TestRenderer.act(() => card.root.findByProps({ className: 'dts-card__save' }).props.onClick());
-  check('保存后会话独立应用模型选框与输入框的描边和辉光色', sessionCss().includes('--dts-seat-border:#112233;--dts-seat-glow:#223344;') &&
+  check('保存后会话独立应用模型选择器与输入框的描边和辉光色', sessionCss().includes('--dts-seat-border:#112233;--dts-seat-glow:#223344;') &&
     sessionCss().includes('--dts-composer-border:#334455;--dts-composer-glow:#445566;') &&
     s.lib.readSettings().theme.composer.glowDark === '#445566');
   edit('输入框 描边 深色', '#556677');

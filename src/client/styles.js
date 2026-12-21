@@ -44,9 +44,9 @@ var CSS = [
   // 在实际使用元素组合辉光：CSS 变量在声明元素计算，根节点组合会锁定亮色。
   SEAT_HOSTS + "[data-dts-seat-glow='1']{--dts-seat-glow-shadow:" + fourLayerGlow("var(--dts-seat-glow,#6041ff)") + "}",
   AMBIENCE_HOSTS + "[data-dts-glow='1']{--dts-z-glow-shadow:" + fourLayerGlow("var(--dts-composer-glow,#6041ff)") + "}",
-  /* ── 模型选框：能量竖条以及可选的描边和辉光 ── */
+  /* ── 模型选择器：档位指示条以及可选的描边和辉光 ── */
   ".dts-seat{display:inline-flex;align-items:center;gap:4px}",
-  /* 能量竖条：w-1 (4px) + 300ms 弹性回填（spring 过冲曲线来自 ThoughtLevelCycleControl） */
+  /* 档位指示条：w-1 (4px) + 300ms 弹性回填（spring 过冲曲线来自 ThoughtLevelCycleControl） */
   ".dts-seat__meterFill[data-on='1']{min-height:4px}",
   /* 选框描边/辉光组合态：box-shadow 不叠加（后写的整条赢），用组合选择器显式枚举三种状态；
      会话（button）与详情页预览席位经 SEAT_HOSTS 同一组规则 */

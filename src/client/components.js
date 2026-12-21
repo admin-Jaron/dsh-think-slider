@@ -134,7 +134,7 @@ function subscribeHostAppearance(listener) {
 function hostAppearanceSnapshot() { return readBodyDark(); }
 
 /**
- * 会话主组件：不可见锚点 + 菜单滑杆（portal 进官方行）+ 模型选框/HS 视效调度。
+ * 会话主组件：不可见锚点 + 菜单滑杆（portal 进官方行）+ 模型选择器/HS 视效调度。
  * 渲染在 conversation.input.right，锚点拿 sessionId，桥负责找官方行。
  */
 function HighSpeedPanel(props) {

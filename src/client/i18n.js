@@ -5,12 +5,9 @@ import { PACKAGE_ID } from "./prologue.js";
 var LOCALE_NS = PACKAGE_ID;
 
 var DICT_EN = {
-  "输入框占位": "Message or create a task, / for commands, @ for files or conversations",
-  "添加文件或调用指令": "Add files or use commands",
-  "发送消息": "Send message",
-  "模型加载中": "Loading model",
+  "默认": "Default",
   "样式预设": "Style preset",
-  "模型选框": "Model selector",
+  "模型选择器": "Model selector",
   "颜色": "Colors",
   "档位文字": "Effort text",
   "档位文字配色": "Text color mode",
@@ -27,14 +24,13 @@ var DICT_EN = {
   "平缓": "Calm",
   "活跃": "Lively",
   "动效数量": "Effect count",
-  "动效出现位置": "Effect start position",
+  "动效阈值": "Effect threshold",
   "输入框": "Composer",
   "辉光": "Glow",
-  "自定义动效配色": "Custom effect colors",
   "动效配色": "Effect colors",
   "悬停放大": "Grow on hover",
   "档位圆点": "Level dots",
-  "能量竖条": "Energy meter",
+  "{level}指示条": "{level} indicator",
   "跟随档位": "Follow level",
   "逐档变色": "By level",
   "档位动效": "Level effect",
@@ -45,10 +41,9 @@ var DICT_EN = {
   "档位切换超时，宿主未回报结果（已回滚显示）": "Level change timed out; display rolled back",
   "模型目录尚未就绪，无法写入档位": "Model directory not ready; level not written",
   "模型目录不可用，档位未写入": "Model directory unavailable; level not written",
-  "档位数": "Levels",
   "数量": "Count",
   "速度": "Speed",
-  "出现位置": "Start position",
+  "阈值": "Threshold",
   "配色": "Colors",
   "色对": "Color pair",
   "起始色": "Start color",
@@ -56,8 +51,9 @@ var DICT_EN = {
 };
 
 var DICT_JA = {
+  "默认": "デフォルト",
   "样式预设": "スタイルプリセット",
-  "模型选框": "モデルセレクター",
+  "模型选择器": "モデルセレクター",
   "颜色": "カラー",
   "档位文字": "レベル文字",
   "档位文字配色": "文字色の設定",
@@ -74,14 +70,13 @@ var DICT_JA = {
   "平缓": "穏やか",
   "活跃": "活発",
   "动效数量": "エフェクト数",
-  "动效出现位置": "エフェクト開始位置",
+  "动效阈值": "エフェクトの閾値",
   "输入框": "入力欄",
   "辉光": "グロー",
-  "自定义动效配色": "エフェクトの色をカスタマイズ",
   "动效配色": "エフェクトの色",
   "悬停放大": "ホバーで拡大",
   "档位圆点": "レベルドット",
-  "能量竖条": "エネルギーバー",
+  "{level}指示条": "{level}インジケーター",
   "跟随档位": "レベルに連動",
   "逐档变色": "レベル別",
   "档位动效": "レベルエフェクト",
@@ -92,10 +87,9 @@ var DICT_JA = {
   "档位切换超时，宿主未回报结果（已回滚显示）": "レベル切替がタイムアウトしました（表示をロールバック）",
   "模型目录尚未就绪，无法写入档位": "モデルディレクトリが未準備のため、レベルを書き込めません",
   "模型目录不可用，档位未写入": "モデルディレクトリが利用不可のため、レベルは未書き込み",
-  "档位数": "レベル数",
   "数量": "数量",
   "速度": "速度",
-  "出现位置": "開始位置",
+  "阈值": "閾値",
   "配色": "配色",
   "色对": "色の組み合わせ",
   "起始色": "開始色",
@@ -103,8 +97,9 @@ var DICT_JA = {
 };
 
 var DICT_ES = {
+  "默认": "Predeterminado",
   "样式预设": "Preajuste de estilo",
-  "模型选框": "Selector de modelo",
+  "模型选择器": "Selector de modelo",
   "颜色": "Colores",
   "档位文字": "Texto de nivel",
   "档位文字配色": "Modo de color del texto",
@@ -121,14 +116,13 @@ var DICT_ES = {
   "平缓": "Suave",
   "活跃": "Animado",
   "动效数量": "Cantidad de efectos",
-  "动效出现位置": "Inicio del efecto",
+  "动效阈值": "Umbral del efecto",
   "输入框": "Cuadro de entrada",
   "辉光": "Resplandor",
-  "自定义动效配色": "Colores personalizados del efecto",
   "动效配色": "Colores del efecto",
   "悬停放大": "Ampliar al pasar el cursor",
   "档位圆点": "Puntos de nivel",
-  "能量竖条": "Medidor de energía",
+  "{level}指示条": "Indicador de {level}",
   "跟随档位": "Según el nivel",
   "逐档变色": "Por nivel",
   "档位动效": "Efecto de nivel",
@@ -139,10 +133,9 @@ var DICT_ES = {
   "档位切换超时，宿主未回报结果（已回滚显示）": "El cambio de nivel agotó el tiempo; se revirtió la vista",
   "模型目录尚未就绪，无法写入档位": "Directorio de modelos no listo; nivel no escrito",
   "模型目录不可用，档位未写入": "Directorio de modelos no disponible; nivel no escrito",
-  "档位数": "Niveles",
   "数量": "Cantidad",
   "速度": "Velocidad",
-  "出现位置": "Inicio",
+  "阈值": "Umbral",
   "配色": "Colores",
   "色对": "Par de colores",
   "起始色": "Color inicial",
@@ -150,8 +143,9 @@ var DICT_ES = {
 };
 
 var DICT_FR = {
+  "默认": "Par défaut",
   "样式预设": "Préréglage de style",
-  "模型选框": "Sélecteur de modèle",
+  "模型选择器": "Sélecteur de modèle",
   "颜色": "Couleurs",
   "档位文字": "Texte de niveau",
   "档位文字配色": "Mode de couleur du texte",
@@ -168,14 +162,13 @@ var DICT_FR = {
   "平缓": "Doux",
   "活跃": "Animé",
   "动效数量": "Nombre d’effets",
-  "动效出现位置": "Début de l’effet",
+  "动效阈值": "Seuil de l’effet",
   "输入框": "Zone de saisie",
   "辉光": "Lueur",
-  "自定义动效配色": "Couleurs personnalisées de l’effet",
   "动效配色": "Couleurs de l’effet",
   "悬停放大": "Agrandir au survol",
   "档位圆点": "Points de niveau",
-  "能量竖条": "Jauge d'énergie",
+  "{level}指示条": "Indicateur de {level}",
   "跟随档位": "Selon le niveau",
   "逐档变色": "Par niveau",
   "档位动效": "Effet de niveau",
@@ -186,10 +179,9 @@ var DICT_FR = {
   "档位切换超时，宿主未回报结果（已回滚显示）": "Changement de niveau expiré ; affichage rétabli",
   "模型目录尚未就绪，无法写入档位": "Annuaire de modèles non prêt ; niveau non écrit",
   "模型目录不可用，档位未写入": "Annuaire de modèles indisponible ; niveau non écrit",
-  "档位数": "Niveaux",
   "数量": "Nombre",
   "速度": "Vitesse",
-  "出现位置": "Début",
+  "阈值": "Seuil",
   "配色": "Couleurs",
   "色对": "Paire de couleurs",
   "起始色": "Couleur de début",
@@ -197,8 +189,9 @@ var DICT_FR = {
 };
 
 var DICT_DE = {
+  "默认": "Standard",
   "样式预设": "Stilvorlage",
-  "模型选框": "Modellauswahl",
+  "模型选择器": "Modellauswahl",
   "颜色": "Farben",
   "档位文字": "Stufentext",
   "档位文字配色": "Textfarbmodus",
@@ -215,14 +208,13 @@ var DICT_DE = {
   "平缓": "Ruhig",
   "活跃": "Lebhaft",
   "动效数量": "Effektanzahl",
-  "动效出现位置": "Effektbeginn",
+  "动效阈值": "Effektschwelle",
   "输入框": "Eingabefeld",
   "辉光": "Glühen",
-  "自定义动效配色": "Eigene Effektfarben",
   "动效配色": "Effektfarben",
   "悬停放大": "Beim Hover vergrößern",
   "档位圆点": "Stufenpunkte",
-  "能量竖条": "Energieanzeige",
+  "{level}指示条": "{level}-Anzeige",
   "跟随档位": "Stufe folgen",
   "逐档变色": "Nach Stufe",
   "档位动效": "Stufeneffekt",
@@ -233,10 +225,9 @@ var DICT_DE = {
   "档位切换超时，宿主未回报结果（已回滚显示）": "Stufenwechsel-Timeout; Anzeige zurückgerollt",
   "模型目录尚未就绪，无法写入档位": "Modellverzeichnis nicht bereit; Stufe nicht geschrieben",
   "模型目录不可用，档位未写入": "Modellverzeichnis nicht verfügbar; Stufe nicht geschrieben",
-  "档位数": "Stufen",
   "数量": "Anzahl",
   "速度": "Geschwindigkeit",
-  "出现位置": "Beginn",
+  "阈值": "Schwelle",
   "配色": "Farben",
   "色对": "Farbpaar",
   "起始色": "Startfarbe",
@@ -244,8 +235,9 @@ var DICT_DE = {
 };
 
 var DICT_RU = {
+  "默认": "По умолчанию",
   "样式预设": "Пресет стиля",
-  "模型选框": "Выбор модели",
+  "模型选择器": "Выбор модели",
   "颜色": "Цвета",
   "档位文字": "Текст уровня",
   "档位文字配色": "Режим цвета текста",
@@ -262,14 +254,13 @@ var DICT_RU = {
   "平缓": "Плавный",
   "活跃": "Активный",
   "动效数量": "Количество эффектов",
-  "动效出现位置": "Начало эффекта",
+  "动效阈值": "Порог эффекта",
   "输入框": "Поле ввода",
   "辉光": "Свечение",
-  "自定义动效配色": "Свои цвета эффекта",
   "动效配色": "Цвета эффекта",
   "悬停放大": "Увеличение при наведении",
   "档位圆点": "Точки уровней",
-  "能量竖条": "Шкала энергии",
+  "{level}指示条": "Индикатор: {level}",
   "跟随档位": "По уровню",
   "逐档变色": "По уровню",
   "档位动效": "Эффект уровня",
@@ -280,10 +271,9 @@ var DICT_RU = {
   "档位切换超时，宿主未回报结果（已回滚显示）": "Истекло время смены уровня; показ откатен",
   "模型目录尚未就绪，无法写入档位": "Каталог моделей не готов; уровень не записан",
   "模型目录不可用，档位未写入": "Каталог моделей недоступен; уровень не записан",
-  "档位数": "Уровней",
   "数量": "Количество",
   "速度": "Скорость",
-  "出现位置": "Начало",
+  "阈值": "Порог",
   "配色": "Цвета",
   "色对": "Пара цветов",
   "起始色": "Начальный цвет",
@@ -291,8 +281,9 @@ var DICT_RU = {
 };
 
 var DICT_PT = {
+  "默认": "Padrão",
   "样式预设": "Predefinição de estilo",
-  "模型选框": "Seletor de modelo",
+  "模型选择器": "Seletor de modelo",
   "颜色": "Cores",
   "档位文字": "Texto de nível",
   "档位文字配色": "Modo de cor do texto",
@@ -309,14 +300,13 @@ var DICT_PT = {
   "平缓": "Suave",
   "活跃": "Animado",
   "动效数量": "Quantidade de efeitos",
-  "动效出现位置": "Início do efeito",
+  "动效阈值": "Limite do efeito",
   "输入框": "Campo de entrada",
   "辉光": "Brilho",
-  "自定义动效配色": "Cores personalizadas do efeito",
   "动效配色": "Cores do efeito",
   "悬停放大": "Ampliar ao passar o cursor",
   "档位圆点": "Pontos de nível",
-  "能量竖条": "Medidor de energia",
+  "{level}指示条": "Indicador de {level}",
   "跟随档位": "Seguir nível",
   "逐档变色": "Por nível",
   "档位动效": "Efeito de nível",
@@ -327,10 +317,9 @@ var DICT_PT = {
   "档位切换超时，宿主未回报结果（已回滚显示）": "Troca de nível expirou; exibição revertida",
   "模型目录尚未就绪，无法写入档位": "Diretório de modelos não pronto; nível não gravado",
   "模型目录不可用，档位未写入": "Diretório de modelos indisponível; nível não gravado",
-  "档位数": "Níveis",
   "数量": "Quantidade",
   "速度": "Velocidade",
-  "出现位置": "Início",
+  "阈值": "Limite",
   "配色": "Cores",
   "色对": "Par de cores",
   "起始色": "Cor inicial",
@@ -362,7 +351,7 @@ var DICTS = {
   pt: identityDict(DICT_PT),
 };
 
-// 优先使用 DSH 词典；插件有对应翻译时可作为回退，否则显示源词。
+// 官方概念只读取 DSH 词典；不可用时暴露官方键，便于发现适配问题。
 var OFFICIAL_TERMS = {
   "输入框占位": ["conversation", "placeholder.default"],
   "添加文件或调用指令": ["conversation", "input.commands"],
@@ -375,8 +364,8 @@ var OFFICIAL_TERMS = {
   "保存失败，请重试": ["settings", "developerTools.error"],
   "请选择模型": ["model", "trigger.fallback"],
   "思考档位": ["model", "menu.effort"],
+  "档位": ["settings.models", "modelReasoningLevel"],
   "默认档位": ["model", "effort.providerDefault"],
-  "默认": ["settings.theme", "fontFamily.placeholder"],
   "外观": ["settings.theme", "appearance.title"],
   "浅色": ["settings.theme", "appearance.light"],
   "深色": ["settings.theme", "appearance.dark"],
@@ -413,11 +402,14 @@ function fallbackT(key, params) {
 }
 function t(key, params) {
   var term = OFFICIAL_TERMS[key];
-  if (term && localeService && typeof localeService.bind === "function") {
+  if (term) {
     try {
-      var official = localeService.bind(term[0])(term[1], params);
-      if (typeof official === "string" && official.length > 0 && official !== term[1]) return official;
-    } catch (error) { /* 官方词典不可用时使用本插件词典 */ }
+      if (localeService && typeof localeService.bind === "function") {
+        var official = localeService.bind(term[0])(term[1], params);
+        if (typeof official === "string" && official.length > 0) return official;
+      }
+    } catch (error) { /* 官方词典不可用时显示词典键 */ }
+    return term[1];
   }
   if (boundT !== null) {
     try {

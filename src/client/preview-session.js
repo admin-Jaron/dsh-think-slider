@@ -17,8 +17,6 @@ function useSource(source, fallback) {
 /** The host selects its main session by mainView retention. Never invent a
  * session or keep an old one after it is released. */
 function usePreviewSession(ctx) {
-  // Locale changes do not necessarily change the session or directory.
-  useSource(ctx && ctx.locale, null);
   var list = useSource(ctx && ctx.sessions && ctx.sessions.list, EMPTY_LIST);
   var rows = list && list.byId ? Object.values(list.byId) : [];
   var previous = React.useRef(null);
@@ -92,4 +90,4 @@ function OfficialSessionControl(props) {
       t: t, select: function () { return Promise.resolve(false); }, exitPlanMode: function () { return Promise.resolve(null); } })));
 }
 
-export { usePreviewSession, OfficialSessionControl };
+export { useSource, usePreviewSession, OfficialSessionControl };

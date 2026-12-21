@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
+import { bindOfficialLocale } from './official-locale.js';
 import { check, section, finish, evaluateBundle, BUNDLE, makeRequireShim } from './helpers.mjs';
 
 const require = createRequire(import.meta.url);
@@ -25,8 +26,8 @@ function makeWindow() {
   };
 }
 const winA = makeWindow(), winB = makeWindow();
-const a = evaluateBundle(BUNDLE, winA, requireShim).__internals;
-const b = evaluateBundle(BUNDLE, winB, requireShim).__internals;
+const a = bindOfficialLocale(evaluateBundle(BUNDLE, winA, requireShim)).__internals;
+const b = bindOfficialLocale(evaluateBundle(BUNDLE, winB, requireShim)).__internals;
 
 section('保存失败与恢复');
 let card;

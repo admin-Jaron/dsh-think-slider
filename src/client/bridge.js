@@ -201,7 +201,7 @@ function createMenuBridge(options) {
   if (!doc || typeof doc.createElement !== "function") return null;
 
   var current = null;
-  var seatMeter = null;   // 模型选框里的 Think 样式容器（竖条 + 文字/描边宿主引用）
+  var seatMeter = null;   // 模型选择器里的 Think 样式容器（竖条 + 文字/描边宿主引用）
   var seatBtn = null;     // 席按钮缓存（findEffortRow 的快路径；失联即回子树查询）
   var lastSeatData = null;
   var lastComposer = null;
@@ -349,7 +349,7 @@ function createMenuBridge(options) {
     onChange(null);
   }
 
-  /** 模型选框 Think 样式：能量竖条 + 档位名颜色同步 + 描边/辉光。data=null → 全部还原。
+  /** 模型选择器 Think 样式：档位指示条 + 档位名颜色同步 + 描边/辉光。data=null → 全部还原。
    *  composer 可由调用方传入（scan 已算过，避免同一批次双走祖先链）。 */
   var SEAT_GLOW_ATTR = "data-dts-seat";
   var SEAT_GLOW2_ATTR = "data-dts-seat-glow";
@@ -454,7 +454,7 @@ function createMenuBridge(options) {
         }
       }
     }
-    // 描边/辉光挂在模型选框按钮上（两件事两个属性，样式全在 CSS）
+    // 描边/辉光挂在模型选择器按钮上（两件事两个属性，样式全在 CSS）
     if (seatMeter.button) {
       setAttrIfChanged(seatMeter.button, SEAT_GLOW_ATTR, data.border === true);
       setAttrIfChanged(seatMeter.button, SEAT_GLOW2_ATTR, data.glow === true);
@@ -471,7 +471,7 @@ function createMenuBridge(options) {
         if (typeof onComposerChange === "function") onComposerChange(composer);
       }
       if (composer === null) { detach(); restoreMenuTextColor(); releaseSeatMeter(); return; }
-      // 菜单没开/没档位只影响滑杆行；模型选框的 Think 样式在收起态也要活着，
+      // 菜单没开/没档位只影响滑杆行；模型选择器的 Think 样式在收起态也要活着，
       // 只按组件给的 lastSeatData 重新同步（官方重渲染换节点时在这里重建，
       // 席位档位名的草稿预览也随重建的 textEl 重新落上）。
       applySeatData(lastSeatData, composer);

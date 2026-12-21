@@ -539,10 +539,10 @@ section("CSS");
     css.includes("@keyframes dts-bubble-flow") && css.includes("translateX(104%)") && css.includes("translateX(-4%)"));
   check("disabled 半透明 + focus 环", css.includes("[data-disabled='true']{opacity:0.5}") && css.includes(":has(input:focus-visible)"));
   // 拖拽：插件自接管指针，range 上有 touch-action:none
-  check("能量竖条弹性回填（300ms 过冲曲线）",
+  check("档位指示条弹性回填（300ms 过冲曲线）",
     css.includes("transition:height 300ms cubic-bezier(0.34,1.56,0.64,1)"));
 
-  check("模型选框描边/辉光分体（组合选择器枚举三态，box-shadow 不互相盖；四层辉光经 fourLayerGlow 单一来源派生，选框与输入框各有辉光颜色变量；席位宿主清单 :is() 收口）",
+  check("模型选择器描边/辉光分体（组合选择器枚举三态，box-shadow 不互相盖；四层辉光经 fourLayerGlow 单一来源派生，选框与输入框各有辉光颜色变量；席位宿主清单 :is() 收口）",
     css.includes(":is(button,.dts-preview__seat)[data-dts-seat='1']:not([data-dts-seat-glow='1']){box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff)") &&
     css.includes(":is(button,.dts-preview__seat)[data-dts-seat-glow='1']:not([data-dts-seat='1']){box-shadow:var(--dts-seat-glow-shadow)") &&
     css.includes(":is(button,.dts-preview__seat)[data-dts-seat='1'][data-dts-seat-glow='1']{box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff),var(--dts-seat-glow-shadow)") &&
@@ -554,7 +554,7 @@ section("CSS");
     css.includes("--dts-composer-border:#6041ff") && css.includes("--dts-seat-border:#b392ff") &&
     !css.includes("--dts-z-border") && !css.includes("--dts-accent"));
   check("席按钮迷你能量条在场", css.includes(".dts-seat__meter") && css.includes(".dts-seat__meterFill"));
-  check("能量竖条 = 镜像滑杆填充（MAX 整条渐变 / 非 MAX 采样纯色；经内联背景下发；height/background 同 display/color 一样先比较再写）",
+  check("档位指示条 = 镜像滑杆填充（MAX 整条渐变 / 非 MAX 采样纯色；经内联背景下发；height/background 同 display/color 一样先比较再写）",
     css.includes(".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success)") &&
     !css.includes(".dts-seat__meterFill[data-max") &&
     SOURCE.includes("background: meterBackgroundFor(vc, display)") &&
@@ -944,20 +944,20 @@ section("共存守卫 + DOM 桥");
     w.bridge.dispose();
   }
 
-  // ── 模型选框 Think 样式（脑图标 + 竖条 + HS 文字/描边）──
+  // ── 模型选择器 Think 样式（脑图标 + 竖条 + HS 文字/描边）──
   {
     const w = makeWorld();
     w.bridge.start();
     w.bridge.setSeatThink({ visible: true, pct: 75, border: true, glow: true, color: "var(--dts-blue)", textColor: "rgb(77, 147, 248)" });
     const container = w.seat.children.find((c) => c.className === "dts-seat");
-    check("Think 容器建在模型选框里、档位名之前（能量竖条；闪电图标已整体移除）",
+    check("Think 容器建在模型选择器里、档位名之前（档位指示条；闪电图标已整体移除）",
       container !== undefined && w.seat.children.indexOf(container) === 1 &&
       container.attributes.get("data-dts-part") === "seat-think" &&
       container.children.length === 1 && container.children[0].className === "dts-seat__meter");
     check("档位名文字颜色 = textColor 采样实色（内联下发；容器 data-hs 已随自动切换移除）",
       container.attributes.get("data-hs") === undefined &&
       w.seatEffortSpan.style.color === "rgb(77, 147, 248)");
-    check("模型选框描边/辉光：模型按钮分别挂 data-dts-seat 与 data-dts-seat-glow",
+    check("模型选择器描边/辉光：模型按钮分别挂 data-dts-seat 与 data-dts-seat-glow",
       w.seat.attributes.get("data-dts-seat") === "1" &&
       w.seat.attributes.get("data-dts-seat-glow") === "1");
     w.bridge.setSeatThink({ visible: true, pct: 100, border: false, glow: false, color: "linear-gradient(0deg in oklch shorter hue, var(--dts-blue) 0%, var(--dts-success) 100%)", textColor: "rgb(63, 164, 197)" });

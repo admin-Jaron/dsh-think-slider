@@ -4,6 +4,9 @@ import { HighSpeedPanel } from '../src/client/components.js';
 import { installStyles } from '../src/client/styles.js';
 import { writeSettings } from '../src/client/settings.js';
 import { PluginSettingsCard } from '../src/client/preview-card.js';
+import { setLocaleService } from '../src/client/i18n.js';
+import { officialLocale } from './official-locale.js';
+setLocaleService(officialLocale);
 
 // DSH rc.1/rc.4 的模型按钮与菜单结构；数据和保存由可控目录替代。
 const composer = document.querySelector('[data-composer-card]');
