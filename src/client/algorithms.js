@@ -77,6 +77,7 @@ function seatVisualModel(vc, display) {
   return {
     visible: vc.seatThink === true || vc.seatTextColor === true || vc.seatBorderOn === true || vc.seatGlowOn === true,
     meter: vc.seatThink === true,
+    order: vc.seatOrder,
     pct: display.meterPct,
     border: vc.seatBorderOn === true,
     glow: vc.seatGlowOn === true,

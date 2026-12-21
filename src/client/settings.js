@@ -150,6 +150,7 @@ function schemaDefaults() {
   var out = {};
   for (var i = 0; i < schema.length; i += 1) out[schema[i].key] = schema[i].default;
   out.sliderMotion = "snap";
+  out.seatOrder = "effort-meter-model";
   out.activeThemeId = DEFAULT_THEME_ID;
   out.theme = defaultTheme();
   return out;
@@ -226,6 +227,12 @@ function flatToTheme(raw) {
   return theme;
 }
 
+function validSeatOrder(value) {
+  if (typeof value !== "string") return false;
+  var parts = value.split("-");
+  return parts.length === 3 && ["model", "effort", "meter"].every(function (part) { return parts.indexOf(part) >= 0; });
+}
+
 function normalizeSettings(raw) {
   var schema = SETTINGS_SCHEMA;
   var out = schemaDefaults();
@@ -239,6 +246,7 @@ function normalizeSettings(raw) {
     if (typeof value === "boolean") out[item.key] = value;
   }
   out.sliderMotion = source.sliderMotion === "follow" ? "follow" : "snap";
+  out.seatOrder = validSeatOrder(source.seatOrder) ? source.seatOrder : "effort-meter-model";
   out.activeThemeId = source.activeThemeId === PRESET_ZCODE_ID ? PRESET_ZCODE_ID : DEFAULT_THEME_ID;
   // 主题来源：显式 theme 优先 → v2 扁平键迁移 → 预设起步（主题跟选择器一致）
   if (source.theme && typeof source.theme === "object") out.theme = normalizeTheme(source.theme);
@@ -288,7 +296,7 @@ function effectiveVisual(settings) {
     if (memo) return memo;
   }
   var theme = settings && settings.theme ? settings.theme : defaultTheme();
-  var out = Object.assign({}, switchView(settings), themeToFlat(theme), { sliderMotion: settings && settings.sliderMotion === "follow" ? "follow" : "snap" });
+  var out = Object.assign({}, switchView(settings), themeToFlat(theme), { sliderMotion: settings && settings.sliderMotion === "follow" ? "follow" : "snap", seatOrder: settings && validSeatOrder(settings.seatOrder) ? settings.seatOrder : "effort-meter-model" });
   if (key !== null) EFFECTIVE_MEMO.set(key, out);
   return out;
 }

@@ -328,6 +328,7 @@ function createMenuBridge(options) {
     var draft = draftTexts.row !== null ? draftTexts.row : draftTexts.seat;
     var labelOverride = draft !== null ? draft.written : data && data.labelOverride;
     try { syncSeatLabel(labelOverride, composer); } catch (seatError) { /* fail-open */ }
+    try { syncSeatOrder(data, composer); } catch (seatError) { clearSeatOrder(); }
   }
 
   function detach() {
@@ -349,6 +350,61 @@ function createMenuBridge(options) {
     } catch (error) { /* 还原失败不影响官方菜单自身 */ }
     current = null;
     onChange(null);
+  }
+
+  // 只标记官方按钮的直接子节点，使用 CSS order 改变视觉顺序，不移动 React 管理的 DOM。
+  var seatOrderNodes = [];
+  var seatOrderButton = null;
+  function clearSeatOrder() {
+    for (var i = 0; i < seatOrderNodes.length; i += 1) {
+      var entry = seatOrderNodes[i];
+      if (entry.node.getAttribute(entry.attr) === entry.value) entry.node.removeAttribute(entry.attr);
+    }
+    seatOrderNodes = [];
+    if (seatOrderButton) seatOrderButton.removeAttribute("data-dts-seat-order");
+    seatOrderButton = null;
+  }
+  function syncSeatOrder(data, composer) {
+    var text = seatMeter && seatMeter.textEl;
+    if (!text && data && data.order) text = findSeatEffort(doc, composer, seatLabels());
+    var button = text && text.parentNode;
+    var children = button && button.children;
+    var model = null;
+    for (var i = 0; children && i < children.length; i += 1) {
+      var item = children[i];
+      if (item.querySelector && item.querySelector("[data-provider-id][data-model-id]")) { model = item; break; }
+    }
+    // 模型没有标记时，只有唯一候选项才作为模型标签。
+    if (!model && children && text) {
+      var candidates = [];
+      for (var j = 0; j < children.length; j += 1) {
+        var child = children[j];
+        if (child === text || child === (seatMeter && seatMeter.el) || String(child.tagName || "").toUpperCase() !== "SPAN") continue;
+        if (child.querySelector && child.querySelector("svg")) continue;
+        if (compactText(child.textContent)) candidates.push(child);
+      }
+      if (candidates.length === 1) model = candidates[0];
+    }
+    if (!data || !data.order || !button || !model || model === text || typeof button.setAttribute !== "function") {
+      clearSeatOrder();
+      return;
+    }
+    var parts = [{ node: model, attr: "data-dts-seat-part", value: "model" },
+      { node: text, attr: "data-dts-seat-part", value: "effort" }];
+    if (seatMeter && seatMeter.el && seatMeter.el.parentNode === button) parts.push({ node: seatMeter.el, attr: "data-dts-seat-part", value: "meter" });
+    for (var k = 0; k < children.length && children[k] !== model && children[k] !== text; k += 1) {
+      if (children[k] !== (seatMeter && seatMeter.el)) parts.push({ node: children[k], attr: "data-dts-seat-prefix", value: "1" });
+    }
+    var same = seatOrderButton === button && parts.length === seatOrderNodes.length && parts.every(function (entry, index) {
+      var old = seatOrderNodes[index]; return old.node === entry.node && old.attr === entry.attr && old.value === entry.value;
+    });
+    if (!same) {
+      clearSeatOrder();
+      seatOrderButton = button;
+      seatOrderNodes = parts;
+      parts.forEach(function (entry) { entry.node.setAttribute(entry.attr, entry.value); });
+    }
+    if (button.getAttribute("data-dts-seat-order") !== data.order) button.setAttribute("data-dts-seat-order", data.order);
   }
 
   /** 模型选择器 Think 样式：档位指示条 + 档位名颜色同步 + 描边/辉光。data=null → 全部还原。
@@ -470,7 +526,7 @@ function createMenuBridge(options) {
         if (lastComposerAmbience !== null) applyComposerAmbience(lastComposerAmbience);
         if (typeof onComposerChange === "function") onComposerChange(composer);
       }
-      if (composer === null) { detach(); restoreMenuTextColor(); releaseSeatMeter(); return; }
+      if (composer === null) { detach(); restoreMenuTextColor(); releaseSeatMeter(); clearSeatOrder(); return; }
       // 菜单没开/没档位只影响滑杆行；模型选择器的 Think 样式在收起态也要活着，
       // 只按组件给的 lastSeatData 重新同步（官方重渲染换节点时在这里重建，
       // 席位档位名的草稿预览也随重建的 textEl 重新落上）。
@@ -617,6 +673,7 @@ function createMenuBridge(options) {
         timer = null;
       }
       releaseSeatMeter();
+      clearSeatOrder();
       for (var attr in composerFlagHosts) {
         try { composerFlagHosts[attr].removeAttribute(attr); } catch (error) { /* 忽略 */ }
       }

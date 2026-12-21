@@ -6,6 +6,7 @@
 
 - `v`：存储版本，目前为 3。
 - 七个结构开关：`seatThink`、`seatTextColor`、`menuTextColor`、`sliderOn`、`sliderStops`、`sliderStopsHoverGrow`、`sliderBubbles`。
+- `seatOrder`：模型选择器中的 `model`、`meter`、`effort` 排列，默认 `effort-meter-model`；与样式预设独立；关闭指示条时隐藏排序项并保留其位置。
 - `sliderMotion`：滑杆拖动方式，`snap` 为逐档吸附（默认），`follow` 为跟随指针；独立于样式预设。
 - `activeThemeId`：最近选中的样式预设，内部值为 `preset:zcode` 或 `preset:highspeed`。
 - `theme`：当前可编辑样式，包含 `effort`、`maxGradient`、`bubbles`、`meter`、`text`、`menuText`、`seat` 和 `composer` 八段。`effort` 的 `from` / `to` 用于浅色，`fromDark` / `toDark` 用于深色；旧配置缺少深色字段时沿用已有颜色。
@@ -22,6 +23,6 @@
 
 ## 渲染链路
 
-`themeToFlat` 将主题投影到渲染层使用的字段；`effectiveVisual` 合并结构开关及滑杆拖动方式，并按设置对象缓存投影。设置卡片使用草稿生成预览；会话订阅已保存设置。基础配色与动效配色分别支持逐档变色、固定色和渐变；逐档变色从亮暗色对中按档位和色彩空间采样单色，滑杆渐变按轨道全宽绘制并由填充层裁剪。只有滑杆和动效开启、达到动效阈值且系统允许动态效果时才使用独立动效配色。跟随档位的文字和竖条同步使用当前配色，固定色文字和独立竖条配色不受影响。竖条不论跟随还是独立渐变，都按完整竖条高度从下向上绘制，并由填充高度裁剪。
+`themeToFlat` 将主题投影到渲染层使用的字段；`effectiveVisual` 合并结构开关、滑杆拖动方式和模型选择器顺序，并按设置对象缓存投影。设置卡片使用草稿生成预览；会话订阅已保存设置。基础配色与动效配色分别支持逐档变色、固定色和渐变；逐档变色从亮暗色对中按档位和色彩空间采样单色，滑杆渐变按轨道全宽绘制并由填充层裁剪。只有滑杆和动效开启、达到动效阈值且系统允许动态效果时才使用独立动效配色。跟随档位的文字和竖条同步使用当前配色，固定色文字和独立竖条配色不受影响。竖条不论跟随还是独立渐变，都按完整竖条高度从下向上绘制，并由填充高度裁剪。
 
 真实档位来自 `modelDirectories.directoryFor(sessionId).store` 的模型元数据。预览使用合成档位，与真实模型的档位数量无关。目录及交互机制见 [DESIGN.md](DESIGN.md)，视觉参数对照见 [AUDIT.md](AUDIT.md)。

@@ -8,7 +8,7 @@ import { mergeThemePatch, effectiveVisual, SETTINGS_SCHEMA, PRESET_ZCODE_ID, PRE
 import { visualForAppearance, thoughtDisplay, seatVisualModel, scopedThemeVarsCss, themeVarDecls, particlePaletteFrom, menuEffortTextColor, hoveredStopIndex, } from "./algorithms.js";
 import { SEAT_CLASS, SEAT_METER_CLASS, SEAT_METER_FILL_CLASS } from "./bridge.js";
 import { endSliderVisual, moveSliderVisual, setMeterDragFraction, sliderVisualNodes } from "./slider-visual.js";
-import { modelPreviewClasses, composerPreviewClasses } from "./preview-host-styles.js";
+import { modelPreviewClasses, modelOrderClasses, composerPreviewClasses } from "./preview-host-styles.js";
 import { useSource, usePreviewSession, OfficialSessionControl } from "./preview-session.js";
 import { useReducedMotion, useBubbleDistanceDuration, useFloatingParticles, useSettings } from "./components.js";
 
@@ -272,7 +272,7 @@ function SliderPreview(props) {
       },
       React.createElement(
         "div", { className: "dts-preview__menuWrap", "data-plugin": modelStyles ? "@deepseek-ai/dsh-client-ui-model-selection" : undefined },
-        React.createElement("div", { className: "dts-preview__appearance", role: "group", "aria-label": t("外观") },
+        React.createElement("div", { className: "dts-preview__appearance" },
         [ { value: "light", label: "浅色", icon: UI.IconLightOutlineMedium }, { value: "dark", label: "深色", icon: UI.IconDarkOutlineMedium }, { value: "system", label: "跟随系统", icon: UI.IconFollowsystemOutlineMedium } ].map(function (option) {
           return React.createElement(UI.Button, { key: option.value, type: "button", size: "sm", variant: "ghost", className: "dts-preview__appearanceChoice",
             "aria-pressed": appearanceState[0] === option.value, onClick: function () { appearanceState[1](option.value); } },
@@ -347,6 +347,7 @@ function SliderPreview(props) {
           className: modelStyles ? "dts-preview__seat " + modelStyles.trigger : "dts-preview__seat",
           ...(modelStyles ? {} : { variant: "ghost", size: "sm" }), type: "button",
           "data-dts-part": "preview-seat",
+          "data-dts-seat-order": vc.seatOrder,
           ref: seatRef,
           "aria-expanded": menuOpen,
           title: modelLabel + " · " + levels[index].name,
@@ -354,12 +355,12 @@ function SliderPreview(props) {
           "data-dts-seat": seatModel.border ? "1" : undefined,
           "data-dts-seat-glow": seatModel.glow ? "1" : undefined,
         },
-        UI.IconDataOutlineRegular && modelStyles ? React.createElement(UI.IconDataOutlineRegular, { className: modelStyles.triggerIcon, size: 16 }) : null,
-        React.createElement("span", { className: modelStyles ? modelStyles.triggerLabel : undefined },
+        UI.IconDataOutlineRegular && modelStyles ? React.createElement(UI.IconDataOutlineRegular, { className: modelStyles.triggerIcon, size: 16, "data-dts-seat-prefix": "1" }) : null,
+        React.createElement("span", { className: modelStyles ? modelStyles.triggerLabel : undefined, "data-dts-seat-part": "model" },
           modelLabelNode),
         seatModel.meter ? React.createElement(
           "span",
-          { className: SEAT_CLASS, "data-dts-part": "preview-seat-think", "aria-hidden": "true" },
+          { className: SEAT_CLASS, "data-dts-part": "preview-seat-think", "data-dts-seat-part": "meter", "aria-hidden": "true" },
           React.createElement(
             "span",
             { className: SEAT_METER_CLASS },
@@ -376,6 +377,7 @@ function SliderPreview(props) {
           "span",
           {
             className: ["dts-preview__seatEffort", modelStyles && (modelStyles.triggerEffort || modelStyles.triggerCaption)].filter(Boolean).join(" "),
+            "data-dts-seat-part": "effort",
             style: seatModel.textColor !== "" ? { color: seatModel.textColor } : undefined,
           },
           levels[index].name,
@@ -471,7 +473,7 @@ function ColorInput(props) {
   });
   return React.createElement(UI.Input, {
     type: "text", className: "dts-card__color", icon: swatch, value: text,
-    "aria-label": props.label + " HEX", "aria-invalid": text !== "" && !hexDraftOk(text) || undefined,
+    "aria-label": props.label, "aria-invalid": text !== "" && !hexDraftOk(text) || undefined,
     spellCheck: false, autoComplete: "off", placeholder: "#RRGGBB",
     onChange: function (event) {
       var raw = event.currentTarget.value;
@@ -486,6 +488,121 @@ function ColorInput(props) {
 function themeColorInput(value, label, onChange, key) {
   return React.createElement(ColorInput, { key: key, value: value, label: label, onChange: onChange });
 }
+/** 读取已加载的官方模型排序样式；模块尚未加载时使用主题令牌回退。 */
+function useModelOrderStyles() {
+  var state = React.useState(null);
+  React.useEffect(function () {
+    if (typeof document === "undefined") return undefined;
+    var update = function () { state[1](modelOrderClasses(document)); };
+    update();
+    if (typeof MutationObserver === "undefined" || !document.head) return undefined;
+    var timer = null;
+    var observer = new MutationObserver(function () {
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(function () { timer = null; update(); }, 150);
+    });
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+    return function () { observer.disconnect(); if (timer !== null) clearTimeout(timer); };
+  }, []);
+  return state[0];
+}
+
+/** 指针在窗口内移动时持续排序，取消则恢复拖动前的草稿。 */
+function SeatOrderControl(props) {
+  var drag = React.useRef(null);
+  var listRef = React.useRef(null);
+  var orderRef = React.useRef(props.value.split("-"));
+  var changeRef = React.useRef(props.onChange);
+  var meterRef = React.useRef(props.meterVisible);
+  var styles = useModelOrderStyles();
+  orderRef.current = props.value.split("-");
+  changeRef.current = props.onChange;
+  meterRef.current = props.meterVisible;
+  var dragState = React.useState("");
+  var labels = { model: t("模型名称"), effort: t("档位文字"), meter: t("{level}指示条", { level: t("档位") }) };
+  function visibleOrder() {
+    return orderRef.current.filter(function (part) { return part !== "meter" || meterRef.current; });
+  }
+  function move(part, index) {
+    var full = orderRef.current.slice();
+    var visible = visibleOrder();
+    var from = visible.indexOf(part);
+    index = clampNumber(index, 0, visible.length - 1);
+    if (from < 0 || from === index) return;
+    visible.splice(from, 1);
+    visible.splice(index, 0, part);
+    var next = full.map(function (item) { return item === "meter" && !meterRef.current ? item : visible.shift(); });
+    orderRef.current = next;
+    changeRef.current(next.join("-"));
+  }
+  function clearDrag(cancel) {
+    var active = drag.current;
+    if (!active) return;
+    drag.current = null;
+    window.removeEventListener("pointermove", active.move);
+    window.removeEventListener("pointerup", active.up);
+    window.removeEventListener("pointercancel", active.cancel);
+    window.removeEventListener("blur", active.cancel);
+    if (cancel) changeRef.current(active.original);
+    dragState[1]("");
+  }
+  React.useEffect(function () { return function () {
+    var active = drag.current;
+    if (!active) return;
+    window.removeEventListener("pointermove", active.move);
+    window.removeEventListener("pointerup", active.up);
+    window.removeEventListener("pointercancel", active.cancel);
+    window.removeEventListener("blur", active.cancel);
+    drag.current = null;
+  }; }, []);
+  return React.createElement("div", { className: "dts-card__order", role: "group", "aria-label": t("显示顺序"), ref: listRef,
+    "data-plugin": styles ? "@deepseek-ai/dsh-client-ui-settings-models" : undefined },
+    visibleOrder().map(function (part) {
+      return React.createElement("button", {
+        key: part, type: "button", className: ["dts-card__orderItem", styles && styles.modelEntry].filter(Boolean).join(" "),
+        "data-dts-order-item": part,
+        "data-dragging": dragState[0] === part ? "true" : undefined,
+        onPointerDown: function (event) {
+          if (drag.current || (typeof event.button === "number" && event.button !== 0)) return;
+          event.preventDefault();
+          event.currentTarget.focus();
+          var active = { id: event.pointerId, original: orderRef.current.join("-") };
+          active.move = function (e) {
+            if (!drag.current || e.pointerId !== active.id || !listRef.current) return;
+            var children = listRef.current.querySelectorAll("[data-dts-order-item]");
+            var best = -1, distance = Infinity;
+            for (var i = 0; i < children.length; i += 1) {
+              var rect = children[i].getBoundingClientRect();
+              var dx = e.clientX - (rect.left + rect.width / 2), dy = e.clientY - (rect.top + rect.height / 2);
+              var next = dx * dx + dy * dy;
+              if (next < distance) { distance = next; best = i; }
+            }
+            if (best >= 0) move(part, best);
+          };
+          active.up = function (e) { if (e.pointerId === active.id) clearDrag(false); };
+          active.cancel = function (e) { if (e.type === "blur" || e.pointerId === active.id) clearDrag(true); };
+          drag.current = active;
+          dragState[1](part);
+          window.addEventListener("pointermove", active.move);
+          window.addEventListener("pointerup", active.up);
+          window.addEventListener("pointercancel", active.cancel);
+          window.addEventListener("blur", active.cancel);
+        },
+        onKeyDown: function (event) {
+          var visible = visibleOrder(), current = visible.indexOf(part);
+          var next = event.key === "ArrowLeft" || event.key === "ArrowUp" ? current - 1 :
+            event.key === "ArrowRight" || event.key === "ArrowDown" ? current + 1 :
+            event.key === "Home" ? 0 : event.key === "End" ? visible.length - 1 : current;
+          if (next !== current) { event.preventDefault(); move(part, next); }
+        },
+      }, React.createElement("span", { className: ["dts-card__orderGrip", styles && styles.modelGrip].filter(Boolean).join(" "), "aria-hidden": "true" },
+        UI.IconDragDotsFillRegular ? React.createElement(UI.IconDragDotsFillRegular, { size: 14 }) : "⋮⋮"),
+      React.createElement("span", { className: ["dts-card__orderRow", styles && styles.modelRow].filter(Boolean).join(" ") },
+        React.createElement("span", { className: ["dts-card__orderSummary", styles && styles.modelSummary].filter(Boolean).join(" ") },
+          React.createElement("span", { className: styles && styles.modelSummaryId }, labels[part]))));
+    }));
+}
+
 /** 插件详情页设置卡片（plugins.bundle.config 插槽渲染）——主题编辑器：
  *  预设二选一（Default / HighSpeed）起步 → 主题字段逐项可调（改动进草稿、
  *  预览即时生效）→ 保存落 localStorage。纯配置插件：不保存多份主题、无自动切换。
@@ -505,7 +622,10 @@ function PluginSettingsCard(props) {
   var savedJson = React.useMemo(function () { return JSON.stringify(saved); }, [saved]);
   var draftJson = React.useMemo(function () { return draftState[0] === null ? null : JSON.stringify(draft); }, [draft]);
   var dirty = draftJson !== null && draftJson !== savedJson;
-  var patch = function (p) { setDraft(Object.assign({}, draft, p)); };
+  var patch = function (p) {
+    var next = Object.assign({}, draft, p);
+    setDraft(JSON.stringify(next) === savedJson ? null : next);
+  };
   var patchTheme = function (p) {
     setDraft(Object.assign({}, draft, { theme: mergeThemePatch(draft.theme, p) }));
   };
@@ -539,12 +659,12 @@ function PluginSettingsCard(props) {
   var themeColorRow = function (section, field, labelText, key, ariaText) {
     return themeFieldRow(t(labelText), themeColorInput(th[section][field], t(ariaText || labelText), function (v) { patchField(section, field, v); }, key), key, "div");
   };
-  /** 色对行（fields = [{ field, key }]；flex 包裹的两个 color input，aria 名在行语境后追加起始/结束色）。 */
+  /** 色对行（fields = [{ field, key }]；flex 包裹的两个 color input，无障碍名称区分起始色和结束色）。 */
   var themeColorPairRow = function (section, fields, labelText, key, ariaText) {
     var accessible = t(ariaText || labelText);
-    return themeFieldRow(t(labelText), colorPairBox(fields.map(function (f) {
-      var suffix = (f.field === "from" || f.field === "fromDark") ? t("起始色") : (f.field === "to" || f.field === "toDark") ? t("结束色") : f.field;
-      return themeColorInput(th[section][f.field], accessible + " " + suffix, function (v) { patchField(section, f.field, v); }, f.key);
+    return themeFieldRow(t(labelText), colorPairBox(fields.map(function (f, index) {
+      var label = accessible + " " + t(index === 0 ? "起始色" : "结束色");
+      return themeColorInput(th[section][f.field], label, function (v) { patchField(section, f.field, v); }, f.key);
     })), key, "div");
   };
   /** 亮/暗双色网格（席位/输入框描边辉光、悬浮粒子配色共用）：section 的亮暗两字段
@@ -610,17 +730,17 @@ function PluginSettingsCard(props) {
   var menuTextHeads = [makeSwitch("menuTextColor")];
   var menuTextRows = [];
   if (vc.menuTextColor === true) {
-    menuTextHeads.push(themeFieldRow(t("配色"), segmentedControl(t("思考档位") + " " + t("档位文字配色"), th.menuText.mode, [
+    menuTextHeads.push(themeFieldRow(t("配色"), segmentedControl(t("思考档位") + " " + t("档位文字") + " " + t("配色"), th.menuText.mode, [
       { value: "follow", label: t("跟随档位") }, { value: "solid", label: t("固定") },
     ], function (value) { patchTheme({ menuText: { mode: value } }); }), "menu-text-mode", "div"));
     if (th.menuText.mode === "solid") {
       menuTextRows.push(themeFieldRow(t("颜色"), themeColorInput(th.menuText.color,
-        t("思考档位") + " " + t("档位文字颜色"), function (v) { patchField("menuText", "color", v); }, "menu-text-color"), "menu-text-color", "div"));
+        t("思考档位") + " " + t("档位文字") + " " + t("颜色"), function (v) { patchField("menuText", "color", v); }, "menu-text-color"), "menu-text-color", "div"));
     }
   }
   menuTextRows.unshift(settingsInlineGrid("menu-text-controls", menuTextHeads));
   if (vc.sliderOn !== false) {
-    sliderGroupRows.push(themeFieldRow(t("拖动方式"), segmentedControl(t("滑杆拖动方式"), draft.sliderMotion, [
+    sliderGroupRows.push(themeFieldRow(t("拖动方式"), segmentedControl(t("档位滑杆") + " " + t("拖动方式"), draft.sliderMotion, [
       { value: "snap", label: t("逐档吸附") }, { value: "follow", label: t("跟随指针") },
     ], function (value) { patch({ sliderMotion: value }); }), "slider-motion", "div"));
     var stopsRows = [makeSwitch("sliderStops")];
@@ -629,16 +749,16 @@ function PluginSettingsCard(props) {
     var bubbleHeads = [makeSwitch("sliderBubbles")];
     var bubbleRows = [];
     if (vc.sliderBubbles !== false) {
-      bubbleHeads.push(themeFieldRow(t("流动方式"), segmentedControl(t("动效流动方式"), th.bubbles.rhythm, [
+      bubbleHeads.push(themeFieldRow(t("流动方式"), segmentedControl(t("档位动效") + " " + t("流动方式"), th.bubbles.rhythm, [
         { value: "default", label: t("平缓") }, { value: "highspeed", label: t("活跃") },
       ], function (value) { patchTheme({ bubbles: { rhythm: value } }); }), "bubble-rhythm", "div"));
       var bubbleParameters = [];
       bubbleParameters.push(themeRangeRow("bubbles", "count", "数量", BUBBLE_COUNT_MIN, BUBBLE_COUNT_MAX, 1,
-        function (v) { return String(v); }, "bubble-count", "动效数量"));
+        function (v) { return String(v); }, "bubble-count", t("档位动效") + " " + t("数量")));
       bubbleParameters.push(themeRangeRow("bubbles", "speed", "速度", BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX, BUBBLE_SPEED_STEP,
-        function (v) { return v.toFixed(2).replace(/(\.\d)0$/, "$1") + "×"; }, "bubble-speed", "动效速度"));
+        function (v) { return v.toFixed(2).replace(/(\.\d)0$/, "$1") + "×"; }, "bubble-speed", t("档位动效") + " " + t("速度")));
       bubbleParameters.push(themeRangeRow("bubbles", "threshold", "阈值", 0, 100, 5,
-        function (v) { return String(v) + "%"; }, "bubble-threshold", "动效阈值"));
+        function (v) { return String(v) + "%"; }, "bubble-threshold", t("档位动效") + " " + t("阈值")));
       bubbleRows.push(React.createElement("div", { className: "dts-card__grid", key: "bubble-parameters" }, bubbleParameters));
     }
     bubbleRows.unshift(settingsInlineGrid("bubble-controls", bubbleHeads));
@@ -649,16 +769,16 @@ function PluginSettingsCard(props) {
 
   /* 颜色：滑杆胶囊/档位名文字/竖条（跟随态）共用同一把采样尺（主题 effort 段） */
   var colorRows = [];
-  colorRows.push(themeFieldRow(t("配色"), segmentedControl(t("颜色区间"), th.effort.mode, [
+  colorRows.push(themeFieldRow(t("配色"), segmentedControl(t("颜色"), th.effort.mode, [
     { value: "level", label: t("逐档变色") }, { value: "solid", label: t("固定") }, { value: "gradient", label: t("渐变") },
   ], function (value) { patchTheme({ effort: { mode: value } }); }), "effort-mode", "div"));
   colorRows.push(React.createElement("div", { className: "dts-card__colorGrid" + (th.effort.mode === "solid" ? "" : " dts-card__colorGrid--pairs"), key: "effort-colors" },
     th.effort.mode === "solid" ? [
-      themeColorRow("effort", "from", "浅色", "effort", "颜色区间"),
-      themeColorRow("effort", "fromDark", "深色", "effort-dark", t("颜色区间") + " " + t("深色")),
+      themeColorRow("effort", "from", "浅色", "effort", t("颜色") + " " + t("浅色")),
+      themeColorRow("effort", "fromDark", "深色", "effort-dark", t("颜色") + " " + t("深色")),
     ] : [
-      themeColorPairRow("effort", [{ field: "from", key: "effort-from" }, { field: "to", key: "effort-to" }], "浅色", "effort", "颜色区间"),
-      themeColorPairRow("effort", [{ field: "fromDark", key: "effort-from-dark" }, { field: "toDark", key: "effort-to-dark" }], "深色", "effort-dark", t("颜色区间") + " " + t("深色")),
+      themeColorPairRow("effort", [{ field: "from", key: "effort-from" }, { field: "to", key: "effort-to" }], "浅色", "effort", t("颜色") + " " + t("浅色")),
+      themeColorPairRow("effort", [{ field: "fromDark", key: "effort-from-dark" }, { field: "toDark", key: "effort-to-dark" }], "深色", "effort-dark", t("颜色") + " " + t("深色")),
     ]));
   var gradientSettings = [];
   gradientSettings.push(themeFieldRow(t("渐变色彩空间"), segmentedControl(t("渐变色彩空间"), th.effort.space, [
@@ -670,15 +790,15 @@ function PluginSettingsCard(props) {
     function (checked) { patchTheme({ maxGradient: { follow: !checked } }); }, "动效配色"
   )];
   if (th.maxGradient.follow === false) {
-    customGradientRows.push(themeFieldRow(t("配色"), segmentedControl(t("动效配色"), th.maxGradient.mode, [
+    customGradientRows.push(themeFieldRow(t("配色"), segmentedControl(t("动效配色") + " " + t("配色"), th.maxGradient.mode, [
       { value: "level", label: t("逐档变色") }, { value: "solid", label: t("固定") }, { value: "gradient", label: t("渐变") },
     ], function (value) { patchTheme({ maxGradient: { mode: value } }); }), "max-mode", "div"));
     customGradientRows.push(React.createElement("div", { className: "dts-card__colorGrid" + (th.maxGradient.mode === "solid" ? "" : " dts-card__colorGrid--pairs"), key: "max-colors" },
       th.maxGradient.mode === "solid" ? [
-        themeColorRow("maxGradient", "from", "浅色", "max", "动效配色"),
+        themeColorRow("maxGradient", "from", "浅色", "max", t("动效配色") + " " + t("浅色")),
         themeColorRow("maxGradient", "fromDark", "深色", "max-dark", t("动效配色") + " " + t("深色")),
       ] : [
-        themeColorPairRow("maxGradient", [{ field: "from", key: "max-from" }, { field: "to", key: "max-to" }], "浅色", "max", "动效配色"),
+        themeColorPairRow("maxGradient", [{ field: "from", key: "max-from" }, { field: "to", key: "max-to" }], "浅色", "max", t("动效配色") + " " + t("浅色")),
         themeColorPairRow("maxGradient", [{ field: "fromDark", key: "max-from-dark" }, { field: "toDark", key: "max-to-dark" }], "深色", "max-dark", t("动效配色") + " " + t("深色")),
       ]));
   }
@@ -686,10 +806,16 @@ function PluginSettingsCard(props) {
 
   /* 模型选择器：Think 样式（竖条）/文字换色/描边/辉光 互相独立 */
   var seatRows = [];
+  seatRows.push(settingsGroup("seat-order-group", [
+    React.createElement("div", { className: "dts-card__orderLayout", key: "layout" },
+      React.createElement("div", { className: "dts-card__opt dts-card__orderTitle" }, t("显示顺序")),
+      React.createElement(SeatOrderControl, { value: draft.seatOrder, meterVisible: vc.seatThink === true,
+        onChange: function (value) { patch({ seatOrder: value }); } })),
+  ]));
   var meterHeads = [makeSwitch("seatThink")];
   var meterRows = [];
   if (vc.seatThink !== false) {
-    meterHeads.push(themeFieldRow(t("配色"), segmentedControl(t("竖条配色"), th.meter.mode, [
+    meterHeads.push(themeFieldRow(t("配色"), segmentedControl(t("{level}指示条", { level: t("档位") }) + " " + t("配色"), th.meter.mode, [
       { value: "follow", label: t("跟随档位") }, { value: "solid", label: t("固定") }, { value: "custom", label: t("渐变") },
     ], function (value) { patchTheme({ meter: { mode: value } }); }), "meter-mode", "div"));
     if (th.meter.mode === "solid") {
@@ -704,11 +830,11 @@ function PluginSettingsCard(props) {
   var textHeads = [makeSwitch("seatTextColor")];
   var textRows = [];
   if (vc.seatTextColor !== false) {
-    textHeads.push(themeFieldRow(t("配色"), segmentedControl(t("档位文字配色"), th.text.mode, [
+    textHeads.push(themeFieldRow(t("配色"), segmentedControl(t("档位文字") + " " + t("配色"), th.text.mode, [
       { value: "follow", label: t("跟随档位") }, { value: "solid", label: t("固定") },
     ], function (value) { patchTheme({ text: { mode: value } }); }), "text-mode", "div"));
     if (th.text.mode === "solid") {
-      textRows.push(themeColorRow("text", "color", "颜色", "text-color", "档位文字颜色"));
+      textRows.push(themeColorRow("text", "color", "颜色", "text-color", t("档位文字") + " " + t("颜色")));
     }
   }
   textRows.unshift(settingsInlineGrid("text-controls", textHeads));

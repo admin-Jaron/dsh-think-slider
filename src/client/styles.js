@@ -46,6 +46,15 @@ var CSS = [
   AMBIENCE_HOSTS + "[data-dts-glow='1']{--dts-z-glow-shadow:" + fourLayerGlow("var(--dts-composer-glow,#6041ff)") + "}",
   /* ── 模型选择器：档位指示条以及可选的描边和辉光 ── */
   ".dts-seat{display:inline-flex;align-items:center;gap:4px}",
+  "[data-dts-seat-order]>*{order:4}",
+  "[data-dts-seat-order]>[data-dts-seat-prefix]{order:0}",
+  ["model", "effort", "meter"].map(function (a) {
+    return ["model", "effort", "meter"].filter(function (b) { return a !== b; }).map(function (b) {
+      var c = ["model", "effort", "meter"].filter(function (v) { return v !== a && v !== b; })[0];
+      var selector = '[data-dts-seat-order="' + [a, b, c].join("-") + '"]>';
+      return [a, b, c].map(function (part, index) { return selector + '[data-dts-seat-part="' + part + '"]{order:' + (index + 1) + '}'; }).join("");
+    }).join("");
+  }).join(""),
   /* 选框描边/辉光组合态：box-shadow 不叠加（后写的整条赢），用组合选择器显式枚举三种状态；
      会话（button）与详情页预览席位经 SEAT_HOSTS 同一组规则 */
   SEAT_HOSTS + "[data-dts-seat='1']:not([data-dts-seat-glow='1']){box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff);transition:box-shadow " + AMBIENCE_EASE + "}",
@@ -131,13 +140,25 @@ var CSS = [
   ".dts-card__field{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;min-width:0;font-size:12px;font-weight:400}",
   ".dts-card__field > span:first-child{color:var(--dsw-alias-label-secondary,#667085)}",
   ".dts-card__colorPair{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;min-width:0}",
-  ".dts-card__color{width:116px;max-width:100%;flex:none}",
+  ".dts-card__color{width:100px;max-width:100%;flex:none}",
   ".dts-card__color input[type='text']{width:0;font-size:12px;font-variant-numeric:tabular-nums}",
   ".dts-card__color input[aria-invalid='true']{color:var(--dsw-alias-state-error-primary,#e5484d)}",
   ".dts-card__color .dts-card__swatch{box-sizing:border-box;width:16px;height:16px;padding:0;border:0;background:transparent;cursor:pointer}",
   ".dts-card__swatch::-webkit-color-swatch-wrapper{padding:0}",
   ".dts-card__swatch::-webkit-color-swatch{border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,0.22));border-radius:var(--dsw-radius-sm,6px)}",
   ".dts-card__swatch::-moz-color-swatch{border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,0.22));border-radius:var(--dsw-radius-sm,6px)}",
+  ".dts-card__orderLayout{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}",
+  ".dts-card__orderTitle{flex:none;white-space:nowrap}",
+  ".dts-card__order{display:flex;flex:1 1 200px;gap:4px;flex-wrap:wrap;min-width:0}",
+  ".dts-card__order .dts-card__orderItem{position:relative;display:flex;flex:1 1 0;align-items:center;justify-content:center;min-width:0;min-height:28px;height:auto;padding:4px 3px;background:transparent;color:var(--dsw-alias-label-primary);font-family:inherit;font-weight:400;font-size:11px;line-height:1.3;white-space:normal;overflow-wrap:anywhere;text-align:center;touch-action:none;cursor:grab;user-select:none}",
+  ".dts-card__order:not([data-plugin]) .dts-card__orderItem{border:0.5px solid var(--dsw-alias-border-l4,rgba(127,127,127,.22));border-radius:var(--dsw-radius-lg,8px)}",
+  "@media (hover:hover){.dts-card__orderItem:hover{background:var(--dsw-alias-interactive-bg-hover)}}",
+  ".dts-card__order .dts-card__orderItem[data-dragging]{cursor:grabbing;opacity:.5}",
+  ".dts-card__orderGrip{position:absolute;left:2px;top:50%;z-index:1;display:inline-flex;transform:translateY(-50%);color:var(--dsw-alias-label-tertiary);opacity:0;pointer-events:none}",
+  ".dts-card__orderItem:hover .dts-card__orderGrip,.dts-card__orderItem:focus-visible .dts-card__orderGrip,.dts-card__orderItem[data-dragging] .dts-card__orderGrip{opacity:1}",
+  ".dts-card__orderItem .dts-card__orderRow,.dts-card__orderItem .dts-card__orderSummary{display:flex;flex:1;align-items:center;justify-content:center;min-width:0;min-height:0;padding:0}",
+  ".dts-card__order .dts-card__orderItem[data-dts-order-item] .dts-card__orderSummary{cursor:inherit}",
+  ".dts-card__orderItem .dts-card__orderSummary>span{min-width:0;font:inherit;line-height:inherit;white-space:normal;overflow-wrap:anywhere;text-align:center}",
   ".dts-card__segments{display:flex;flex:1 1 120px;gap:4px;min-width:0}",
   ".dts-card__segments>button{flex:1 1 0;min-width:0;padding:4px 3px;font-size:11px;line-height:1.3;white-space:normal;overflow-wrap:anywhere}",
   /* 数值行：标签 + 实时值一行在上，整行原生拖动条在下（轨道即边界，值跟手显示） */

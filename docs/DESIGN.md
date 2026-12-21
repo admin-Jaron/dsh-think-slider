@@ -29,7 +29,7 @@
    │   切会话卸载旧管道，切模型隔离提交与排队状态，迟到结果不再修改新模型状态
    │
    ├─ ★ 主题模型（settings，v3）：
-   │     settings = { 结构开关×7, sliderMotion, activeThemeId, theme }
+   │     settings = { 结构开关×7, sliderMotion, seatOrder, activeThemeId, theme }
    │     theme 八段：effort / maxGradient / bubbles / meter / text / menuText / seat / composer
    │     PRESET_THEMES：preset:zcode（绿→蓝无氛围 12 颗）/ preset:highspeed（蓝→紫、输入框氛围 32 颗）
    │     normalizeTheme 逐字段收口；flatToTheme 迁移 v2 扁平键；LEGACY_KEY_MAP 兼容 v1 键名
@@ -37,7 +37,7 @@
    ├─ ★ 生效视觉（effectiveVisual，纯投影）：
    │     恒为用户主题的扁平投影（无模型判定、无触发参数）；
    │     WeakMap 按设置对象缓存（面板/卡片互不逐出，引用稳定）
-   │     输出 = switchView(开关) ⊕ themeToFlat(主题) ⊕ sliderMotion 的扁平视觉视图
+   │     输出 = switchView(开关) ⊕ themeToFlat(主题) ⊕ sliderMotion / seatOrder 的扁平视觉视图
    │
    └─ 渲染消费（已验证管线不改）：components / slider-visual / preview-card /
          applyThemeVars 全部消费扁平视图——主题是唯一事实源，扁平只是渲染接缝的投影
@@ -54,6 +54,7 @@
   视觉装饰不互让，同类插件建议只开一个。
 - **样式认领**：`<style>` 带标记，加载器在 HMR 卸载时认领清理；主题变量覆盖层
   **原地更新 textContent**（每 render 重建 style 标签是已踩过的坑）。
+- **模型选择器顺序**：识别模型和档位的官方直接子节点，使用 CSS order 调整视觉顺序；DOM、无障碍顺序与按钮交互由宿主保留。未识别结构时不调整，卸载时移除标记。
 - **拖动交互**：圆钮、填充、模型按钮能量条和文字颜色、菜单及模型按钮的档位文字与无障碍读数跟随同一草稿；
   指示条高度按滑杆位置计算（关闭档为零），跟随指针模式下连续更新；指示条与文字换色的开关独立生效；
   草稿只改已识别的显示文字，拖动期间不写宿主；松手提交最终坐标后保留草稿文字，直到宿主确认、提交失败或超时。

@@ -42,7 +42,7 @@ assert.equal(plugin.__internals.translate("输入框占位"), "placeholder.defau
 
 const official = {
   common: { save: "Official save" },
-  "settings.models": { modelReasoningLevel: "Official level" },
+  "settings.models": { modelReasoningLevel: "Official level", modelName: "Official model name" },
   conversation: { "placeholder.default": "Official placeholder", "input.commands": "Official commands", "input.send": "Official send" },
   model: { "menu.effort": "Official effort", "effort.providerDefault": "Official default level", "trigger.fallback": "Official model prompt", "trigger.loading": "Official loading" },
   "settings.theme": { "appearance.title": "Official appearance", "appearance.light": "Official light", "appearance.dark": "Official dark", "appearance.system": "Official system", "fontFamily.placeholder": "Official default" },
@@ -57,10 +57,15 @@ plugin.apply({ locale, effect(setup) { const dispose = setup(); if (typeof dispo
 const translate = plugin.__internals.translate;
 const expected = {
   "输入框占位": "Official placeholder", "添加文件或调用指令": "Official commands", "发送消息": "Official send", "模型加载中": "Official loading",
-  "档位": "Official level", "保存": "Official save", "思考档位": "Official effort", "默认档位": "Official default level", "请选择模型": "Official model prompt",
-  "外观": "Official appearance", "浅色": "Official light", "深色": "Official dark", "跟随系统": "Official system",
+  "档位": "Official level", "模型名称": "Official model name", "保存": "Official save", "思考档位": "Official effort", "默认档位": "Official default level", "请选择模型": "Official model prompt",
+  "浅色": "Official light", "深色": "Official dark", "跟随系统": "Official system",
   "保存失败，请重试": "Official save error", "已保存": "Official saved", "放弃": "Official discard", "恢复默认": "Official reset",
 };
+const removedA11yOnlyKeys = ["档位文字配色", "档位文字颜色", "颜色区间", "竖条配色", "动效速度", "动效流动方式", "动效数量", "动效阈值", "滑杆拖动方式"];
+for (const dictionary of Object.values(registered.get("dsh-think-slider"))) {
+  for (const key of removedA11yOnlyKeys) assert.equal(Object.hasOwn(dictionary, key), false, `${key} no longer has a separate translation`);
+  for (const key of ["起始色", "结束色"]) assert.equal(Object.hasOwn(dictionary, key), true, `${key} distinguishes the color pair`);
+}
 for (const dictionary of Object.values(registered.get("dsh-think-slider"))) {
   for (const key of Object.keys(expected)) {
     assert.equal(Object.hasOwn(dictionary, key), false, `${key} is not duplicated in plugin dictionaries`);
@@ -79,14 +84,13 @@ locale.bind = originalBind;
 registered.delete("settings.theme");
 assert.equal(translate("浅色"), "appearance.light", "missing official dictionary exposes the key");
 assert.equal(translate("深色"), "appearance.dark", "missing official dictionary exposes the key");
-assert.equal(translate("外观"), "appearance.title", "missing official dictionary exposes the key");
-registered.set("settings.theme", { fr: { "appearance.title": "New official appearance" } });
-assert.equal(translate("外观"), "New official appearance", "late official registration is used");
+registered.set("settings.theme", { fr: { "appearance.light": "New official light" } });
+assert.equal(translate("浅色"), "New official light", "late official registration is used");
 registered.delete("settings");
 assert.equal(translate("保存失败，请重试"), "developerTools.error", "missing official dictionary exposes the key");
 locale.active = "ja";
-registered.set("settings.theme", { ja: { "appearance.title": "公式の外観" } });
-assert.equal(translate("外观"), "公式の外観", "active locale is read on each translation");
+registered.set("settings.theme", { ja: { "appearance.light": "公式のライト" } });
+assert.equal(translate("浅色"), "公式のライト", "active locale is read on each translation");
 locale.active = "zh";
 registered.set("settings.models", { zh: { modelReasoningLevel: "档位" } });
 registered.set("model", { zh: { "menu.effort": "推理等级", "trigger.fallback": "请选择模型" } });
@@ -94,7 +98,7 @@ registered.set("settings.theme", { zh: { "appearance.title": "外观", "appearan
 const card = renderToString(React.createElement(plugin.__internals.PluginSettingsCard));
 assert.match(card, />推理等级</, "settings use the official reasoning label");
 assert.doesNotMatch(card, />预览</, "preview does not render a separate heading");
-assert.match(card, /aria-label="外观"/);
+assert.match(card, /class="dts-preview__appearance"/);
 assert.match(card, />浅色</);
 assert.match(card, />深色</);
 assert.match(card, />跟随系统</);

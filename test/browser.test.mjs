@@ -18,23 +18,37 @@ try {
     builder.onResolve({ filter:/^@deepseek-ai\/dsh-client-ui-primitives$/ }, () => ({path:'ui', namespace:'stub'}));
     builder.onLoad({filter:/.*/,namespace:'stub'}, () => ({loader:'js',resolveDir:process.cwd(),contents:`
       import React from 'react';
-      export const Button=React.forwardRef(({variant,size,children,...p},ref)=>React.createElement('button',{...p,ref},children));
+      export const Button=React.forwardRef(({variant,size,children,...p},ref)=>React.createElement('button',{...p,ref,'data-ui-size':size},children));
       export const MenuSurface=React.forwardRef(({children,...p},ref)=>React.createElement('div',{...p,ref},children));
+      export const IconDragDotsFillRegular=p=>React.createElement('svg',{...p,'data-icon':'drag-dots'});
       export const IconLightOutlineMedium=p=>React.createElement('svg',{...p,width:p.size || 16,height:p.size || 16,'data-icon':'light'});
       export const IconDarkOutlineMedium=p=>React.createElement('svg',{...p,width:p.size || 16,height:p.size || 16,'data-icon':'dark'});
       export const IconFollowsystemOutlineMedium=p=>React.createElement('svg',{...p,width:p.size || 16,height:p.size || 16,'data-icon':'system'});
       export const Tag=({children,tone,...p})=>React.createElement('span',{...p,'data-tone':tone},children);
-      export const Input=({icon,...p})=>React.createElement('span',null,icon,React.createElement('input',p));
+      export const Input=({icon,className,...p})=>React.createElement('span',{className:'test-input-wrap '+(className||'')},icon&&React.createElement('span',{className:'test-input-icon'},icon),React.createElement('input',p));
       export const Switch=({checked,onChange,label})=>React.createElement('button',{role:'switch','aria-label':label,'aria-checked':checked,onClick:()=>onChange(!checked)});
     `}));
   }}] });
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+    :root{--dsw-alias-interactive-bg-hover:rgb(30, 40, 50);--dsw-alias-label-primary:rgb(11, 22, 33);--dsw-alias-border-l4:rgb(120, 120, 120)}
     [data-composer-card]{width:320px;margin:30px;padding:8px}
     #seat,#row{display:flex;align-items:center;gap:5px;width:300px}
     #menu{width:320px}
+    button[data-ui-size="sm"]{height:28px;font-size:12px;line-height:18px;padding:0 10px}
+    .test-input-wrap{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 8px;border:.5px solid transparent;font-family:Arial,sans-serif}
+    .test-input-icon{display:inline-flex;width:16px;height:16px;align-items:center;justify-content:center}
+    .test-input-wrap>input{flex:1;min-width:0;border:0;outline:0;padding:0;background:transparent;font:14px/22px Arial,sans-serif}
+    </style><style data-plugin="@deepseek-ai/dsh-client-ui-settings-models" data-path="src/client/ModelsSection.module.css">
+    @scope ([data-plugin="@deepseek-ai/dsh-client-ui-settings-models"]) {
+    .m_modelEntry{border:.5px solid rgb(120,120,120);display:grid;grid-template-columns:1fr 28px}
+    .m_modelRow{display:grid;grid-column:1/-1;grid-template-columns:subgrid}.m_modelSummary{display:flex;justify-content:flex-start;padding-left:10px}
+    .m_modelEntry:not([draggable="true"]) .m_modelSummary{cursor:pointer}
+    .m_modelSummaryId{color:var(--dsw-alias-label-primary)}.m_modelGrip{}
+    .m_modelEntry:has(.m_modelSummary:hover){background:var(--dsw-alias-interactive-bg-hover)}.m_modelEntry[data-dragging]{opacity:.5}
+    }
     </style><style data-plugin="@deepseek-ai/dsh-client-ui-model-selection" data-path="src/client/ModelSelect.module.css">
     @scope ([data-plugin="@deepseek-ai/dsh-client-ui-model-selection"]) to ([data-plugin]:not([data-plugin="@deepseek-ai/dsh-client-ui-model-selection"])) {
-    .x_badgedName{display:inline-flex}.x_badgedNameText{}.x_badge{}.x_chevron{}.x_chevronOpen{transform:rotate(180deg)}.x_menu{box-sizing:border-box;position:fixed;padding:4px}.x_settingsMenu{width:240px}.x_trigger{}.x_triggerLabel{}
+    .x_badgedName{display:inline-flex}.x_badgedNameText{}.x_badge{}.x_chevron{}.x_chevronOpen{transform:rotate(180deg)}.x_menu{box-sizing:border-box;position:fixed;padding:4px}.x_settingsMenu{width:240px}.x_trigger{display:flex;align-items:center;gap:4px}.x_triggerLabel{}
     .x_cell{box-sizing:border-box;display:flex;align-items:center;gap:6px;min-width:100%;height:34px;padding:0 8px}.x_cellLabel{color:rgb(1,2,3)}.x_cellValue{flex:1;text-align:right}
     }
     </style><style data-plugin="@deepseek-ai/dsh-client-ui-conversation" data-path="src/client/skeleton/InputBar.module.css">
@@ -100,6 +114,165 @@ try {
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   assert.equal(await evaluate('!!document.querySelector(".dts-range")'), true, '滑杆未挂载到模拟官方菜单');
+  const visualSeatOrder = selector => evaluate(`(() => [...document.querySelector('${selector}').querySelectorAll('[data-dts-seat-part]')]
+    .filter(node => getComputedStyle(node).display !== 'none')
+    .sort((a,b) => a.getBoundingClientRect().left-b.getBoundingClientRect().left)
+    .map(node => node.dataset.dtsSeatPart))()`);
+  assert.deepEqual(await visualSeatOrder('#seat'), ['effort','meter','model'], '会话默认按档位、指示条、模型排序');
+  assert.deepEqual(await visualSeatOrder('[data-dts-part="preview-seat"]'), ['effort','meter','model'], '预览与会话顺序一致');
+  await evaluate(`document.querySelector('[aria-label="显示顺序"]').scrollIntoView({block:'center'})`);
+  assert.deepEqual(await evaluate(`(() => {const item=document.querySelector('[data-dts-order-item="model"]');
+    return {label:item.getAttribute('aria-label'),title:item.getAttribute('title'),text:item.textContent.trim()};})()`),
+    {label:null,title:null,text:'显示名称'}, '排序项应直接使用可见文字作为无障碍名称');
+  assert.equal(await evaluate(`document.querySelector('[data-dts-order-item="model"]').classList.contains('m_modelEntry')`), true,
+    '排序项应引用已加载的官方模型行样式');
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('[data-dts-order-item="model"]')).borderTopColor`), 'rgb(120, 120, 120)',
+    '官方模型行样式作用域应覆盖排序项');
+  await evaluate(`window.modelOrderSheet=document.querySelector('style[data-plugin="@deepseek-ai/dsh-client-ui-settings-models"]'); window.modelOrderSheet.remove()`);
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.equal(await evaluate(`document.querySelector('[data-dts-order-item="model"]').classList.contains('m_modelEntry')`), false,
+    '官方样式未加载时应使用回退样式');
+  await evaluate('document.head.append(window.modelOrderSheet)');
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('[data-dts-order-item="model"]')).borderTopColor`), 'rgb(120, 120, 120)',
+    '官方模型样式加载后应自动生效');
+  assert.equal(await evaluate(`!!document.querySelector('[data-dts-order-item="model"] [data-icon="drag-dots"]')`), true,
+    '排序项应使用官方拖动图标');
+  assert.equal(await evaluate(`(() => {const order=document.querySelector('[aria-label="显示顺序"]');
+    const meter=document.querySelector('[data-dts-key="seatThink"]');return !!order.closest('.dts-card__group') &&
+    !!meter.closest('.dts-card__group') && order.closest('.dts-card__group') !== meter.closest('.dts-card__group') &&
+    order.closest('.dts-card__group').parentElement === meter.closest('.dts-card__group').parentElement;})()`), true,
+    '显示顺序与指示条应位于同级分组');
+  await evaluate(`document.querySelector('[data-dts-key="seatThink"] [role="switch"]').click()`);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(await evaluate(`document.querySelector('[data-dts-order-item="meter"]') === null`), true, '关闭指示条后排序控件隐藏指示条');
+  assert.deepEqual(await visualSeatOrder('[data-dts-part="preview-seat"]'), ['effort','model'], '预览同步隐藏指示条');
+  await evaluate(`document.querySelector('[data-dts-order-item="model"]').focus()`);
+  await call('Input.dispatchKeyEvent', {type:'rawKeyDown',key:'Home',code:'Home',windowsVirtualKeyCode:36});
+  await call('Input.dispatchKeyEvent', {type:'keyUp',key:'Home',code:'Home',windowsVirtualKeyCode:36});
+  assert.deepEqual(await visualSeatOrder('[data-dts-part="preview-seat"]'), ['model','effort'], '指示条关闭时仍可排序其余项目');
+  await evaluate(`document.querySelector('[data-dts-key="seatThink"] [role="switch"]').click()`);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(await visualSeatOrder('[data-dts-part="preview-seat"]'), ['model','meter','effort'], '重新开启指示条时恢复其位置');
+  await evaluate(`document.querySelector('[data-dts-order-item="model"]').focus()`);
+  await call('Input.dispatchKeyEvent', {type:'rawKeyDown',key:'End',code:'End',windowsVirtualKeyCode:35});
+  await call('Input.dispatchKeyEvent', {type:'keyUp',key:'End',code:'End',windowsVirtualKeyCode:35});
+  assert.deepEqual(await visualSeatOrder('[data-dts-part="preview-seat"]'), ['meter','effort','model'], '重新开启后仍可排序全部项目');
+  await evaluate(`document.querySelector('.dts-card__discard').click()`);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(await visualSeatOrder('[data-dts-part="preview-seat"]'), ['effort','meter','model'], '放弃后恢复原排序和开关');
+  const controlSizes = await evaluate(`(() => {const item=document.querySelector('[data-dts-order-item="model"]');
+    const choice=document.querySelector('[aria-label="档位滑杆 拖动方式"] button');
+    const a=getComputedStyle(item),b=getComputedStyle(choice);
+    return {heightA:item.getBoundingClientRect().height,heightB:choice.getBoundingClientRect().height,fontA:a.fontSize,fontB:b.fontSize};})()`);
+  assert.ok(Math.abs(controlSizes.heightA-controlSizes.heightB)<1 && controlSizes.fontA===controlSizes.fontB,
+    `排序项目应与其他选项高度及字号一致: ${JSON.stringify(controlSizes)}`);
+  const orderLayout = await evaluate(`(() => {const layout=document.querySelector('.dts-card__orderLayout');
+    const group=layout.closest('.dts-card__group');group.style.width='720px';
+    const title=layout.querySelector('.dts-card__orderTitle').getBoundingClientRect();
+    const items=[...layout.querySelectorAll('[data-dts-order-item]')].map(item=>{const box=item.getBoundingClientRect();
+      const text=item.querySelector('.dts-card__orderSummary>span').getBoundingClientRect();
+      return {top:box.top,bottom:box.bottom,centerDelta:Math.abs((box.left+box.right-text.left-text.right)/2)};});
+    return {sameLine:items.every(item=>item.top<title.bottom && item.bottom>title.top),centered:items.every(item=>item.centerDelta<1)};})()`);
+  assert.deepEqual(orderLayout, {sameLine:true,centered:true}, '空间充足时标题与排序项同行，文字在项目内居中');
+  assert.equal(await evaluate(`(() => {const group=document.querySelector('.dts-card__orderLayout').closest('.dts-card__group');
+    group.style.width='240px';const row=group.getBoundingClientRect();
+    const fits=[...group.querySelectorAll('[data-dts-order-item]')].every(node=>{const r=node.getBoundingClientRect();return r.left>=row.left && r.right<=row.right});
+    group.style.width='';return fits;})()`), true, '窄屏换行时排序项不应溢出分组');
+  const dragRects = await evaluate(`(() => {const r=p => {const b=document.querySelector('[data-dts-order-item="'+p+'"]').getBoundingClientRect();
+    return {x:b.left+b.width/2,y:b.top+b.height/2};};return {from:r('model'),to:r('effort')};})()`);
+  async function orderMouse(type, point, buttons) { await call('Input.dispatchMouseEvent', {type,x:point.x,y:point.y,button:'left',buttons,clickCount:1}); }
+  await orderMouse('mouseMoved', {x:0,y:0}, 0);
+  const orderAppearance = () => evaluate(`(() => {const item=document.querySelector('[data-dts-order-item="model"]');
+    const style=getComputedStyle(item),label=getComputedStyle(item.querySelector('.dts-card__orderSummary>span'));
+    return {background:style.backgroundColor,color:label.color,opacity:style.opacity,labelOpacity:label.opacity,shadow:style.boxShadow};})()`);
+  assert.deepEqual(await orderAppearance(), {background:'rgba(0, 0, 0, 0)',color:'rgb(11, 22, 33)',opacity:'1',labelOpacity:'1',shadow:'none'},
+    '普通状态应使用模型行的透明背景与文字颜色');
+  await orderMouse('mouseMoved', dragRects.from, 0);
+  const hoverAppearance=await orderAppearance();
+  assert.equal(hoverAppearance.background, 'rgb(30, 40, 50)', '悬停背景应使用官方模型行令牌');
+  assert.equal(hoverAppearance.labelOpacity, '1', '悬停时文字不应单独变暗');
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('[data-dts-order-item="model"] .dts-card__orderSummary')).cursor`), 'grab', '模型行文字应显示抓手光标');
+  await orderMouse('mousePressed', dragRects.from, 1);
+  const dragAppearance=await orderAppearance();
+  assert.equal(dragAppearance.opacity, '0.5', '拖动时整行透明度应与官方一致');
+  assert.equal(dragAppearance.labelOpacity, '1', '拖动时文字不额外变暗');
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('[data-dts-order-item="model"] .dts-card__orderSummary')).cursor`), 'grabbing', '拖动时文字应继承抓取中的光标');
+  await orderMouse('mouseMoved', {x:dragRects.from.x,y:dragRects.from.y-80}, 1);
+  assert.equal(await evaluate(`document.querySelector('[data-dts-order-item="model"]').hasAttribute('data-dragging')`), true, '指针离开排序框仍保持拖动');
+  await orderMouse('mouseMoved', dragRects.to, 1);
+  await orderMouse('mouseReleased', dragRects.to, 0);
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.deepEqual(await visualSeatOrder('[data-dts-part="preview-seat"]'), ['model','effort','meter'], '拖动设置立即改变预览顺序');
+  assert.deepEqual(await visualSeatOrder('#seat'), ['effort','meter','model'], '未保存前不改变会话顺序');
+  await evaluate(`document.querySelector('.dts-card__save').click()`);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.deepEqual(await visualSeatOrder('#seat'), ['model','effort','meter'], '保存后会话同步排序');
+  await evaluate(`document.querySelector('[data-dts-order-item="model"]').focus()`);
+  await call('Input.dispatchKeyEvent', {type:'rawKeyDown',key:'End',code:'End',windowsVirtualKeyCode:35});
+  await call('Input.dispatchKeyEvent', {type:'keyUp',key:'End',code:'End',windowsVirtualKeyCode:35});
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(await visualSeatOrder('[data-dts-part="preview-seat"]'), ['effort','meter','model'], '键盘 End 可调整顺序');
+  await evaluate(`document.querySelector('.dts-card__save').click()`);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(await visualSeatOrder('#seat'), ['effort','meter','model'], '保存键盘调整后会话同步');
+  await evaluate(`document.querySelector('[data-dts-order-item="effort"]').focus()`);
+  await call('Input.dispatchKeyEvent', {type:'rawKeyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});
+  await call('Input.dispatchKeyEvent', {type:'keyUp',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});
+  assert.equal(await evaluate(`document.activeElement?.getAttribute('data-dts-order-item')`), 'effort',
+    '键盘排序后应保留焦点以便继续移动');
+  await call('Input.dispatchKeyEvent', {type:'rawKeyDown',key:'Home',code:'Home',windowsVirtualKeyCode:36});
+  await call('Input.dispatchKeyEvent', {type:'keyUp',key:'Home',code:'Home',windowsVirtualKeyCode:36});
+  assert.deepEqual(await visualSeatOrder('[data-dts-part="preview-seat"]'), ['effort','meter','model'], '可连续按键恢复顺序');
+  const cancelOrderRects = await evaluate(`(() => {const r=p => {const b=document.querySelector('[data-dts-order-item="'+p+'"]').getBoundingClientRect();
+    return {x:b.left+b.width/2,y:b.top+b.height/2};};return {from:r('model'),to:r('effort')};})()`);
+  await orderMouse('mousePressed', cancelOrderRects.from, 1);
+  await orderMouse('mouseMoved', cancelOrderRects.to, 1);
+  assert.deepEqual(await visualSeatOrder('[data-dts-part="preview-seat"]'), ['model','effort','meter'], '拖动中预览更新');
+  await evaluate(`document.querySelector('[data-dts-order-item="model"]').dispatchEvent(new PointerEvent('pointercancel',{bubbles:true,pointerId:1}))`);
+  await orderMouse('mouseReleased', cancelOrderRects.to, 0);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(await visualSeatOrder('[data-dts-part="preview-seat"]'), ['effort','meter','model'], '取消排序恢复拖动前顺序');
+  const blurOrderRects = await evaluate(`(() => {const r=p => {const b=document.querySelector('[data-dts-order-item="'+p+'"]').getBoundingClientRect();
+    return {x:b.left+b.width/2,y:b.top+b.height/2};};return {from:r('model'),to:r('effort')};})()`);
+  await orderMouse('mousePressed', blurOrderRects.from, 1);
+  await orderMouse('mouseMoved', blurOrderRects.to, 1);
+  await evaluate(`window.dispatchEvent(new Event('blur'))`);
+  await orderMouse('mouseReleased', blurOrderRects.to, 0);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(await visualSeatOrder('[data-dts-part="preview-seat"]'), ['effort','meter','model'], '窗口失焦时取消排序并恢复草稿');
+  assert.equal(await evaluate(`document.querySelector('[data-dts-order-item="model"]').hasAttribute('data-dragging')`), false, '失焦后应清除拖动状态');
+  for (const order of ['model-meter-effort','model-effort-meter','meter-model-effort','meter-effort-model','effort-model-meter','effort-meter-model']) {
+    await evaluate(`window.fixture.setSeatOrder('${order}')`);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.deepEqual(await visualSeatOrder('#seat'), order.split('-'), `会话应支持顺序 ${order}`);
+    assert.deepEqual(await visualSeatOrder('[data-dts-part="preview-seat"]'), order.split('-'), `预览应支持顺序 ${order}`);
+  }
+  await evaluate(`window.fixture.setSeatDecorations(false)`);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(await visualSeatOrder('#seat'), ['effort','model'], '关闭全部装饰后仍保留文字排序');
+  await evaluate(`window.fixture.setSeatDecorations(true)`);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(await visualSeatOrder('#seat'), ['effort','meter','model'], '恢复装饰后指示条回到配置位置');
+  const stableModel = await evaluate(`(() => {const seat=document.querySelector('#seat');seat.style.width='max-content';seat.style.marginLeft='auto';
+    const model=seat.querySelector('[data-dts-seat-part="model"]'); const effort=document.querySelector('#effort');
+    const before=model.getBoundingClientRect().right; const old=effort.textContent;effort.textContent='A much longer effort level';
+    const after=model.getBoundingClientRect().right;effort.textContent=old;seat.style.width='';seat.style.marginLeft='';return {before,after};})()`);
+  assert.ok(Math.abs(stableModel.before-stableModel.after)<1, '右侧对齐时档位文字变长不应推动模型名称');
+  await evaluate(`window.fixture.setSeatOrder('invalid')`);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(await visualSeatOrder('#seat'), ['effort','meter','model'], '非法排序应回退默认值');
+  await evaluate('window.scrollTo(0,0)');
+  const colorInputFit = await evaluate(`(() => {const wrapper=document.querySelector('.dts-card__color');
+    const input=wrapper.querySelector('input[type="text"]');
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+    const css=getComputedStyle(input);ctx.font=[css.fontWeight,css.fontSize,css.fontFamily].join(' ');
+    return {width:wrapper.getBoundingClientRect().width,available:input.clientWidth,required:ctx.measureText('#FFFFFF').width};})()`);
+  assert.ok(colorInputFit.width===100 && colorInputFit.available>=colorInputFit.required,
+    `颜色控件应保持紧凑且完整显示 HEX: ${JSON.stringify(colorInputFit)}`);
+  assert.deepEqual(await evaluate(`(() => {const inputs=[...document.querySelectorAll('input[aria-label="动效配色 浅色 起始色"]')];
+    return {types:inputs.map(input=>input.type).sort(),indices:document.querySelectorAll('.dts-card__colorIndex').length};})()`),
+    {types:['color','text'],indices:0}, '颜色选择与输入共用名称、保留起始色语义，页面不显示额外序号');
   const before = await evaluate(`(() => ({ model: document.querySelector('[data-model-id]').textContent,
     effort: document.querySelector('#effort').textContent, meterBefore: document.querySelector('#effort').previousElementSibling?.className }))()`);
   assert.deepEqual(before, { model: 'High', effort: 'Low', meterBefore: 'dts-seat' });
@@ -219,7 +392,9 @@ try {
     await call('Input.dispatchKeyEvent', { type:'rawKeyDown', key:'ArrowRight', code:'ArrowRight', windowsVirtualKeyCode:39 });
     await call('Input.dispatchKeyEvent', { type:'keyUp', key:'ArrowRight', code:'ArrowRight', windowsVirtualKeyCode:39 });
     await new Promise(resolve => setTimeout(resolve, 500));
-    const after = await pixel(meter.x, meter.y);
+    const afterPosition = await evaluate(`(() => {const r=document.querySelector('.dts-seat__meter').getBoundingClientRect();
+      return {x:Math.floor(r.left+r.width/2), y:Math.floor(r.bottom-7)};})()`);
+    const after = await pixel(afterPosition.x, afterPosition.y);
     // 竖条只有 4px 宽，弹性高度的子像素取整会带来少量抗锯齿差异。
     assert.ok(before.slice(0,3).every((value,index) => Math.abs(value-after[index]) <= 8),
       `${mode} 同一竖条位置不应因填充高度变化而改变颜色：${before} / ${after}`);
@@ -236,6 +411,8 @@ try {
   // rc.4 增加图标容器；官方替换按钮内容时，桥应重找档位而不是复用失联节点。
   await evaluate(`document.querySelector('#seat').innerHTML = '<span><svg><title>图标</title></svg></span><span><span data-provider-id="p" data-model-id="m">High</span></span><span>Low</span><span id="effort">High</span>'`);
   await new Promise(resolve => setTimeout(resolve, 80));
+  assert.deepEqual(await visualSeatOrder('#seat'), ['effort','meter','model'], '宿主替换按钮子节点后应恢复排序');
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('#seat > span:first-child')).order`), '0', '前置图标维持位置');
   assert.deepEqual(await evaluate(`({model:document.querySelector('[data-model-id]').textContent, meter:document.querySelector('#effort').previousElementSibling?.className})`),
     { model: 'High', meter: 'dts-seat' }, '带团队图标的结构应重挂到档位');
   await evaluate(`document.querySelector('#seat').innerHTML = '<span><svg><title>图标</title></svg></span><span id="model-fallback">High</span><span id="effort">High</span>'`);
@@ -307,8 +484,8 @@ try {
   const callCount = await evaluate('window.fixture.calls.length');
   await evaluate(`document.querySelector('#preview').style.width='700px'`);
   await new Promise(resolve => setTimeout(resolve, 30));
-  assert.deepEqual(await evaluate(`(() => {function row(label) {return document.querySelector('input[aria-label="'+label+' HEX"]').closest('.dts-card__field').getBoundingClientRect();}
-    const base=[row('颜色区间 起始色'),row('颜色区间 深色 起始色')], effect=[row('动效配色 起始色'),row('动效配色 深色 起始色')];
+  assert.deepEqual(await evaluate(`(() => {function row(label) {return document.querySelector('input[type="text"][aria-label="'+label+'"]').closest('.dts-card__field').getBoundingClientRect();}
+    const base=[row('颜色 浅色 起始色'),row('颜色 深色 起始色')], effect=[row('动效配色 浅色 起始色'),row('动效配色 深色 起始色')];
     return {base:Math.abs(base[0].top-base[1].top)<1,effect:Math.abs(effect[0].top-effect[1].top)<1};})()`),
     {base:true,effect:true}, '空间足够时基础色与动效色的浅深配置应分别同行');
 
@@ -388,7 +565,7 @@ try {
     '逐档吸附预览取消时应恢复原档位');
 
   // 预览草稿与会话保存分离，拖动中以像素验证圆钮和填充。
-  await evaluate(`document.querySelector('[aria-label="滑杆拖动方式"] button:last-child').click()`);
+  await evaluate(`document.querySelector('[aria-label="档位滑杆 拖动方式"] button:last-child').click()`);
   await new Promise(resolve => setTimeout(resolve, 40));
   await mouse('mousePressed', previewOtherX, previewCancelRect.y, 1);
   assert.notEqual(await evaluate(`Number(document.querySelector('[data-dts-part="preview-range"]').value)`), previewInitial,
@@ -495,6 +672,7 @@ try {
     console.log('模拟 120 帧页面更新（启用 / 卸载）:', JSON.stringify({ enabled, disabled }));
   } else await evaluate('window.fixture.destroy()');
   assert.equal(await evaluate('document.querySelectorAll(".dts-seat,.dts-inline").length'), 0, '卸载应清理插入的节点');
+  assert.equal(await evaluate(`document.querySelectorAll('[data-dts-seat-order], [data-dts-seat-part], [data-dts-seat-prefix]').length`), 0, '卸载应清除排序标记');
   console.log('真实 Chromium：官方结构、重名、拖动与取消、键盘、滑杆及竖条颜色和卸载检查通过');
 } finally {
   if (socket) socket.close();

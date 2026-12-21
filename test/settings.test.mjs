@@ -32,7 +32,7 @@ const b = bindOfficialLocale(evaluateBundle(BUNDLE, winB, requireShim)).__intern
 section('保存失败与恢复');
 let card;
 TestRenderer.act(() => { card = TestRenderer.create(React.createElement(a.PluginSettingsCard)); });
-const segment = choice => card.root.findByProps({ role: 'group', 'aria-label': '动效流动方式' }).findAllByType('button').find(node => node.children.includes(choice));
+const segment = choice => card.root.findByProps({ role: 'group', 'aria-label': '档位动效 流动方式' }).findAllByType('button').find(node => node.children.includes(choice));
 const save = () => card.root.findByProps({ className: 'dts-card__save' });
 const reset = () => card.root.findAllByType('button').find(node => node.children.includes('恢复默认'));
 const alert = () => card.root.findAllByProps({ role: 'alert' });
@@ -76,10 +76,10 @@ check('存储清空事件恢复默认配置', b.readSettings().sliderStops === t
 TestRenderer.act(() => cardB.unmount());
 check('跨窗口监听在卸载后清理', winB.count('storage') === 0);
 
-section('滑杆拖动方式');
+section('档位滑杆 拖动方式');
 let motionCard;
 TestRenderer.act(() => { motionCard = TestRenderer.create(React.createElement(a.PluginSettingsCard)); });
-const motionChoice = label => motionCard.root.findByProps({ role: 'group', 'aria-label': '滑杆拖动方式' }).findAllByType('button').find(node => node.children.includes(label));
+const motionChoice = label => motionCard.root.findByProps({ role: 'group', 'aria-label': '档位滑杆 拖动方式' }).findAllByType('button').find(node => node.children.includes(label));
 check('旧配置默认逐档吸附', a.readSettings().sliderMotion === 'snap' && motionChoice('逐档吸附').props['aria-pressed']);
 TestRenderer.act(() => motionChoice('跟随指针').props.onClick());
 check('修改只进入预览草稿', motionChoice('跟随指针').props['aria-pressed'] && a.readSettings().sliderMotion === 'snap');
@@ -88,6 +88,13 @@ check('保存后跨实例读取拖动方式', a.readSettings().sliderMotion === 
 TestRenderer.act(() => a.writeSettings({ sliderMotion: 'invalid' }));
 check('非法拖动方式回到逐档吸附', a.readSettings().sliderMotion === 'snap');
 TestRenderer.act(() => motionCard.unmount());
+
+section('模型选择器顺序');
+check('默认使用档位、指示条、模型顺序', a.readSettings().seatOrder === 'effort-meter-model');
+TestRenderer.act(() => a.writeSettings({ seatOrder: 'model-meter-effort' }));
+check('顺序跨实例保存', b.readSettings().seatOrder === 'model-meter-effort');
+TestRenderer.act(() => a.writeSettings({ seatOrder: 'model-model-effort' }));
+check('重复或缺少项目时回到默认顺序', a.readSettings().seatOrder === 'effort-meter-model');
 
 section('旧设置保存为当前格式');
 values.set(key, JSON.stringify({ v: 3, theme: { effort: { from: '#123456', to: '#abcdef' }, maxGradient: { threshold: 20 } }, sliderGradientThreshold: 10 }));

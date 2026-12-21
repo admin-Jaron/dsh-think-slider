@@ -31,8 +31,12 @@ function modelPreviewClasses(doc) {
   return sheetClasses(doc, "@deepseek-ai/dsh-client-ui-model-selection", "ModelSelect.module.css",
     ["menu", "settingsMenu", "trigger", "triggerLabel", "cell", "cellLabel", "cellValue"]);
 }
+function modelOrderClasses(doc) {
+  return sheetClasses(doc, "@deepseek-ai/dsh-client-ui-settings-models", "ModelsSection.module.css",
+    ["modelEntry", "modelRow", "modelSummary", "modelSummaryId", "modelGrip"]);
+}
 function composerPreviewClasses(doc) {
   return sheetClasses(doc, "@deepseek-ai/dsh-client-ui-conversation", "InputBar.module.css",
     ["card", "scroll", "grow", "input", "placeholder", "row", "tools", "modes", "trailing", "add", "primary"]);
 }
-export { modelPreviewClasses, composerPreviewClasses };
+export { modelPreviewClasses, modelOrderClasses, composerPreviewClasses };
