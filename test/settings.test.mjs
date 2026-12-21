@@ -76,6 +76,19 @@ check('存储清空事件恢复默认配置', b.readSettings().sliderStops === t
 TestRenderer.act(() => cardB.unmount());
 check('跨窗口监听在卸载后清理', winB.count('storage') === 0);
 
+section('滑杆拖动方式');
+let motionCard;
+TestRenderer.act(() => { motionCard = TestRenderer.create(React.createElement(a.PluginSettingsCard)); });
+const motionChoice = label => motionCard.root.findByProps({ role: 'group', 'aria-label': '滑杆拖动方式' }).findAllByType('button').find(node => node.children.includes(label));
+check('旧配置默认逐档吸附', a.readSettings().sliderMotion === 'snap' && motionChoice('逐档吸附').props['aria-pressed']);
+TestRenderer.act(() => motionChoice('跟随指针').props.onClick());
+check('修改只进入预览草稿', motionChoice('跟随指针').props['aria-pressed'] && a.readSettings().sliderMotion === 'snap');
+TestRenderer.act(() => motionCard.root.findByProps({ className: 'dts-card__save' }).props.onClick());
+check('保存后跨实例读取拖动方式', a.readSettings().sliderMotion === 'follow' && b.readSettings().sliderMotion === 'follow');
+TestRenderer.act(() => a.writeSettings({ sliderMotion: 'invalid' }));
+check('非法拖动方式回到逐档吸附', a.readSettings().sliderMotion === 'snap');
+TestRenderer.act(() => motionCard.unmount());
+
 section('旧设置保存为当前格式');
 values.set(key, JSON.stringify({ v: 3, theme: { effort: { from: '#123456', to: '#abcdef' }, maxGradient: { threshold: 20 } }, sliderGradientThreshold: 10 }));
 check('缺少菜单文字和动效配色开关时采用新默认值', a.readSettings().menuTextColor === true && a.readSettings().theme.maxGradient.follow === false);

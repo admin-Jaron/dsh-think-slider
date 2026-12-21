@@ -4,12 +4,12 @@ import { HOST_DARK_ATTR, readBodyDark } from "./prologue.js";
 import { t } from "./i18n.js";
 import { SETTINGS_KEY, SETTINGS_EVENT, readSettings, effectiveVisual } from "./settings.js";
 import { EMPTY_SNAPSHOT, levelsOf, modelKeyOf, resolveLevels, effectiveEffortId, indexOfLevel } from "./model-data.js";
-import { visualForAppearance, effortPresentation, menuEffortTextColor, seatVisualModel, applyThemeVars, particlePaletteFrom, indexFromClientX, hoveredStopIndex } from "./algorithms.js";
+import { visualForAppearance, effortPresentation, menuEffortTextColor, seatVisualModel, applyThemeVars, particlePaletteFrom, indexFromClientX, hoveredStopIndex, isNoThoughtLevel } from "./algorithms.js";
 import { createDirectoryAccess } from "./directory.js";
 import { createCommitController } from "./commit.js";
 import { createMenuBridge } from "./bridge.js";
 import { playFloatingParticles } from "./particles.js";
-import { sliderVisualNodes } from "./slider-visual.js";
+import { endSliderVisual, moveSliderVisual, sliderVisualNodes } from "./slider-visual.js";
 
 /* ════════════════════════════ 组件 ════════════════════════════ */
 
@@ -278,7 +278,10 @@ function HighSpeedPanelInner(props) {
       win: typeof window === "undefined" ? null : window,
       anchor: function () { return isPrimaryRef.current === true ? anchorRef.current : null; },
       active: function () { return menuActiveRef.current === true; },
-      onChange: function (next) { setHost(next); },
+      onChange: function (next) {
+        if (next === null && draggingRef.current) cancelDragOnModelSwitch();
+        setHost(next);
+      },
       onComposerChange: function (next) { setComposerHost(next); },
       seatLabels: function () { return seatNamesRef.current; },
     });
@@ -369,7 +372,6 @@ function HighSpeedPanelInner(props) {
   React.useEffect(function () {
     if (bridgeRef.current !== null) bridgeRef.current.setMenuTextColor(menuTextColorRef.current);
   }, [vc, display]);
-  // 能量条语义（ZCode）：只数思考档；滑杆几何在 sliderVisualNodes 里算。
   var defaultLevelLabel = t("默认档位");
   var displayLabel = presentation.isDefault ? defaultLevelLabel : display.label;
 
@@ -473,6 +475,8 @@ function HighSpeedPanelInner(props) {
     var target = dragTargetRef.current;
     var pointerId = dragPointerRef.current;
     draggingRef.current = false;
+    endSliderVisual(menuSliderRef.current);
+    if (bridgeRef.current !== null) bridgeRef.current.setSeatDragFraction(null);
     dragIndexRef.current = null;
     dragPointerRef.current = null;
     dragModelRef.current = null;
@@ -514,7 +518,13 @@ function HighSpeedPanelInner(props) {
   function updateDragPosition(event) {
     var target = dragTargetRef.current;
     if (!target || typeof event.clientX !== "number") return;
-    var index = indexFromClientX(target.getBoundingClientRect(), event.clientX, levelsRef.current.length);
+    var rect = target.getBoundingClientRect();
+    if (vc.sliderMotion === "follow") {
+      var first = levelsRef.current[0];
+      var fraction = moveSliderVisual(menuSliderRef.current, rect, event.clientX, first && !isNoThoughtLevel(first));
+      if (fraction !== undefined && bridgeRef.current !== null) bridgeRef.current.setSeatDragFraction(fraction);
+    }
+    var index = indexFromClientX(rect, event.clientX, levelsRef.current.length);
     if (index < 0) return;
     // 档位没变就不做任何事：高采样指针下两次跨档之间的行程占绝大多数，
     // 跳过它就跳过了行扫描/席位写入/重渲染整条链。

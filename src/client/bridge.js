@@ -1,3 +1,4 @@
+import { setMeterDragFraction } from "./slider-visual.js";
 import { clampNumber } from "./validation.js";
 import { PACKAGE_ID, EFFORT_ROW_LABELS, ROW_PADDING_BLOCK } from "./prologue.js";
 
@@ -204,6 +205,7 @@ function createMenuBridge(options) {
   var seatMeter = null;   // 模型选择器里的 Think 样式容器（竖条 + 文字/描边宿主引用）
   var seatBtn = null;     // 席按钮缓存（findEffortRow 的快路径；失联即回子树查询）
   var lastSeatData = null;
+  var seatDragFraction = null;
   var lastComposer = null;
   var lastComposerAmbience = null;
   var draftTexts = { row: null, seat: null };
@@ -426,9 +428,7 @@ function createMenuBridge(options) {
       setStyleIfChanged(seatMeter.el.style, "display", data.meter === false ? "none" : "");
     }
     if (fill && fill.style) {
-      // data-on：有值时最小高度兜底（styles 的 meterFill[data-on='1']），判定与
-      // 预览同源（seatVisualModel.on）——会话与预览不再一边有一边没有。
-      setAttrIfChanged(fill, "data-on", data.on === true);
+      if (seatDragFraction !== null) setMeterDragFraction(fill, seatDragFraction);
       // 高度/颜色都走「值没变不写」（scan 每帧重进，免付 CSSOM 解析）
       setStyleIfChanged(fill.style, "height", clampNumber(data.pct, 0, 100) + "%");
       // CSSOM 可能重排渐变简写；记录写入后的值，避免每次扫描都重写样式。
@@ -579,6 +579,11 @@ function createMenuBridge(options) {
       if (current !== null) syncMenuTextColor(current.row);
       else if (menuTextColor === "") restoreMenuTextColor();
       else scan();
+    },
+    setSeatDragFraction: function (fraction) {
+      seatDragFraction = fraction;
+      var meter = seatMeter && seatMeter.el.lastChild;
+      setMeterDragFraction(meter && meter.firstChild, fraction);
     },
     setSeatThink: function (data) {
       lastSeatData = data;

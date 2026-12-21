@@ -64,6 +64,7 @@ const binding = { session };
 previewCtx.sessions.binding = id => id === 'browser-test' ? binding : null;
 previewRoot.render(React.createElement(PluginSettingsCard,{__ctx:previewCtx}));
 window.fixture = { composer, seat, menu, calls,
+  setIndicator: value => writeSettings({ seatThink: value }),
   setPlan: value => plan.set(value), clearSession: () => list.set({byId:{}}),
   setColorSpace(space) { writeSettings({ sliderBubbles: false, theme: { effort: {
     mode: 'gradient', space, from: '#ff0000', to: '#00ff00',

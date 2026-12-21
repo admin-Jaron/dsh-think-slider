@@ -149,6 +149,7 @@ function schemaDefaults() {
   var schema = SETTINGS_SCHEMA;
   var out = {};
   for (var i = 0; i < schema.length; i += 1) out[schema[i].key] = schema[i].default;
+  out.sliderMotion = "snap";
   out.activeThemeId = DEFAULT_THEME_ID;
   out.theme = defaultTheme();
   return out;
@@ -237,6 +238,7 @@ function normalizeSettings(raw) {
     if (value === undefined) continue;
     if (typeof value === "boolean") out[item.key] = value;
   }
+  out.sliderMotion = source.sliderMotion === "follow" ? "follow" : "snap";
   out.activeThemeId = source.activeThemeId === PRESET_ZCODE_ID ? PRESET_ZCODE_ID : DEFAULT_THEME_ID;
   // 主题来源：显式 theme 优先 → v2 扁平键迁移 → 预设起步（主题跟选择器一致）
   if (source.theme && typeof source.theme === "object") out.theme = normalizeTheme(source.theme);
@@ -286,7 +288,7 @@ function effectiveVisual(settings) {
     if (memo) return memo;
   }
   var theme = settings && settings.theme ? settings.theme : defaultTheme();
-  var out = Object.assign({}, switchView(settings), themeToFlat(theme));
+  var out = Object.assign({}, switchView(settings), themeToFlat(theme), { sliderMotion: settings && settings.sliderMotion === "follow" ? "follow" : "snap" });
   if (key !== null) EFFECTIVE_MEMO.set(key, out);
   return out;
 }

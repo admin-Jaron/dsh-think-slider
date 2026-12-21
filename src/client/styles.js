@@ -46,8 +46,6 @@ var CSS = [
   AMBIENCE_HOSTS + "[data-dts-glow='1']{--dts-z-glow-shadow:" + fourLayerGlow("var(--dts-composer-glow,#6041ff)") + "}",
   /* ── 模型选择器：档位指示条以及可选的描边和辉光 ── */
   ".dts-seat{display:inline-flex;align-items:center;gap:4px}",
-  /* 档位指示条：w-1 (4px) + 300ms 弹性回填（spring 过冲曲线来自 ThoughtLevelCycleControl） */
-  ".dts-seat__meterFill[data-on='1']{min-height:4px}",
   /* 选框描边/辉光组合态：box-shadow 不叠加（后写的整条赢），用组合选择器显式枚举三种状态；
      会话（button）与详情页预览席位经 SEAT_HOSTS 同一组规则 */
   SEAT_HOSTS + "[data-dts-seat='1']:not([data-dts-seat-glow='1']){box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff);transition:box-shadow " + AMBIENCE_EASE + "}",
@@ -64,6 +62,8 @@ var CSS = [
   /* 基础渐变与动效配色分层，通过透明度切换，避免跨档时直接跳色。 */
   ".dts-slider__fill{position:absolute;top:0;bottom:0;left:0;border-radius:9999px;overflow:hidden;background:var(--dts-success);transition:width 120ms ease-out,background-color 200ms ease-out}",
   /* 渐变按轨道全宽绘制，填充层负责裁剪；切档时不会把整条色谱挤进短填充段。 */
+  ".dts-slider[data-dts-following] .dts-slider__fill{width:var(--dts-drag-width) !important;transition:background-color 200ms ease-out}",
+  ".dts-slider[data-dts-following] .dts-slider__thumb{left:var(--dts-drag-left) !important;transition:none}",
   ".dts-slider__fill::before,.dts-slider__fill::after{content:\"\";position:absolute;top:0;bottom:0;left:0;width:100cqw;opacity:0;transition:opacity 200ms ease-out,background-color 200ms ease-out}",
   ".dts-slider__fill::before{background:var(--dts-base-grad,linear-gradient(270deg in oklch shorter hue,#2b7fff 0%,#1e8a3e 100%))}",
   ".dts-slider__fill::after{background:var(--dts-max-grad,linear-gradient(270deg in oklab,#ad46ff 0%,#2b7fff 100%))}",
@@ -91,7 +91,8 @@ var CSS = [
   ".dts-error{margin-top:6px;font-size:11px;line-height:16px;color:var(--dsw-alias-state-error-primary,#e5484d)}",
   /* ── 席按钮迷你能量条（ComposerThoughtIndicator 的竖条）── */
   ".dts-seat__meter{position:relative;display:inline-block;width:4px;height:16px;overflow:hidden;border-radius:9999px;background:color-mix(in srgb,currentColor 10%,transparent);container-type:size;flex-shrink:0;margin:0;vertical-align:middle}",
-  ".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success);transition:height 300ms cubic-bezier(0.34,1.56,0.64,1),background-color 200ms ease-out}",
+  ".dts-seat__meterFill[data-dts-following]{height:var(--dts-meter-drag-height) !important;transition:background-color 200ms ease-out}",
+  ".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success);transition:height 120ms ease-out,background-color 200ms ease-out}",
   /* ── HS 输入框氛围（紫描边 + 四层辉光 + AMBIENCE_MS 的 cubic-bezier(0.45,0,0.55,1)；
       描边和辉光独立配色；底色跟宿主输入框自身背景，不覆盖）。
       会话输入框与预览舞台经 AMBIENCE_HOSTS 同一组规则（!important 只为盖宿主对
@@ -110,7 +111,7 @@ var CSS = [
      氛围宿主清单纯从 SEAT_HOSTS/AMBIENCE_HOSTS 派生——会话与预览一并覆盖。
      transition:none 带 !important：状态规则的组合选择器（含 :not）特异度更高，
      不加压不住——旧版这里从未真正静止过）。 */
-  "@media (prefers-reduced-motion: reduce){.dts-slider__bubbles{display:none}.dts-slider__bubble{animation:none}.dts-slider__stop,.dts-slider__thumb,.dts-slider__fill,.dts-slider__fill::before,.dts-slider__fill::after,.dts-seat__meterFill,.dts-canvas--particles{transition:none}" + SEAT_HOSTS + "[data-dts-seat='1']," + SEAT_HOSTS + "[data-dts-seat-glow='1']," + AMBIENCE_HOSTS + "[data-dts-backdrop='1']," + AMBIENCE_HOSTS + "[data-dts-glow='1']{transition:none !important}}",
+  "@media (prefers-reduced-motion: reduce){.dts-slider__bubbles{display:none}.dts-slider__bubble{animation:none}.dts-slider__stop,.dts-slider__thumb,.dts-slider__fill,.dts-slider[data-dts-following] .dts-slider__fill,.dts-slider__fill::before,.dts-slider__fill::after,.dts-seat__meterFill,.dts-seat__meterFill[data-dts-following],.dts-canvas--particles{transition:none}" + SEAT_HOSTS + "[data-dts-seat='1']," + SEAT_HOSTS + "[data-dts-seat-glow='1']," + AMBIENCE_HOSTS + "[data-dts-backdrop='1']," + AMBIENCE_HOSTS + "[data-dts-glow='1']{transition:none !important}}",
   /* ── 设置面板（挂在 body 上，样式必须是全局的）── */
   ".dts-card{display:flex;flex-direction:column;gap:12px;min-width:0;font-family:var(--dsw-font-family,inherit);color:var(--dsw-alias-label-primary,#1b1c20)}",
   ".dts-card *,.dts-card *::before,.dts-card *::after{box-sizing:border-box}",

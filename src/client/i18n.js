@@ -5,6 +5,10 @@ import { PACKAGE_ID } from "./prologue.js";
 var LOCALE_NS = PACKAGE_ID;
 
 var DICT_EN = {
+  "拖动方式": "Drag behavior",
+  "滑杆拖动方式": "Slider drag behavior",
+  "逐档吸附": "Snap to levels",
+  "跟随指针": "Follow pointer",
   "默认": "Default",
   "样式预设": "Style preset",
   "模型选择器": "Model selector",
@@ -51,6 +55,10 @@ var DICT_EN = {
 };
 
 var DICT_JA = {
+  "拖动方式": "ドラッグ方式",
+  "滑杆拖动方式": "スライダーのドラッグ方式",
+  "逐档吸附": "段階に吸着",
+  "跟随指针": "ポインターに追従",
   "默认": "デフォルト",
   "样式预设": "スタイルプリセット",
   "模型选择器": "モデルセレクター",
@@ -97,6 +105,10 @@ var DICT_JA = {
 };
 
 var DICT_ES = {
+  "拖动方式": "Modo de arrastre",
+  "滑杆拖动方式": "Modo de arrastre del control",
+  "逐档吸附": "Ajustar a niveles",
+  "跟随指针": "Seguir el puntero",
   "默认": "Predeterminado",
   "样式预设": "Preajuste de estilo",
   "模型选择器": "Selector de modelo",
@@ -143,6 +155,10 @@ var DICT_ES = {
 };
 
 var DICT_FR = {
+  "拖动方式": "Mode de glissement",
+  "滑杆拖动方式": "Mode de glissement du curseur",
+  "逐档吸附": "Accrocher aux niveaux",
+  "跟随指针": "Suivre le pointeur",
   "默认": "Par défaut",
   "样式预设": "Préréglage de style",
   "模型选择器": "Sélecteur de modèle",
@@ -189,6 +205,10 @@ var DICT_FR = {
 };
 
 var DICT_DE = {
+  "拖动方式": "Ziehverhalten",
+  "滑杆拖动方式": "Ziehverhalten des Schiebereglers",
+  "逐档吸附": "An Stufen einrasten",
+  "跟随指针": "Zeiger folgen",
   "默认": "Standard",
   "样式预设": "Stilvorlage",
   "模型选择器": "Modellauswahl",
@@ -235,6 +255,10 @@ var DICT_DE = {
 };
 
 var DICT_RU = {
+  "拖动方式": "Режим перетаскивания",
+  "滑杆拖动方式": "Режим перетаскивания ползунка",
+  "逐档吸附": "Привязка к уровням",
+  "跟随指针": "Следовать за указателем",
   "默认": "По умолчанию",
   "样式预设": "Пресет стиля",
   "模型选择器": "Выбор модели",
@@ -281,6 +305,10 @@ var DICT_RU = {
 };
 
 var DICT_PT = {
+  "拖动方式": "Modo de arraste",
+  "滑杆拖动方式": "Modo de arraste do controle",
+  "逐档吸附": "Ajustar aos níveis",
+  "跟随指针": "Seguir o ponteiro",
   "默认": "Padrão",
   "样式预设": "Predefinição de estilo",
   "模型选择器": "Seletor de modelo",

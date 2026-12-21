@@ -152,6 +152,22 @@ section('其他入口的模型切换');
   check('拖动期间其他入口开始切换时松手不提交', s.calls.length === 0);
   s.close();
 }
+section('拖动时容器消失');
+{
+  const s = setup({ captureFails: true });
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(286)));
+  check('容器消失前显示拖动草稿', s.rowValue.textContent === 'Max' && s.seatValue.textContent === 'Max');
+  TestRenderer.act(() => s.lib.writeSettings({ sliderOn: false }));
+  check('关闭滑杆立即取消拖动并恢复文字', s.calls.length === 0 && pointerListenersCleared(s.listeners) &&
+    s.rowValue.textContent === 'High' && s.seatValue.textContent === 'High');
+  TestRenderer.act(() => s.win.dispatch('pointerup', s.event(286)));
+  check('容器关闭后的松手不会提交', s.calls.length === 0);
+  TestRenderer.act(() => s.lib.writeSettings({ sliderOn: true }));
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(286)));
+  check('重新开启后相同落点仍可预览', s.range().props.value === 3 && s.seatValue.textContent === 'Max');
+  TestRenderer.act(() => s.range().props.onPointerCancel(s.event(286)));
+  s.close();
+}
 section('键盘提交');
 {
   const s = setup();

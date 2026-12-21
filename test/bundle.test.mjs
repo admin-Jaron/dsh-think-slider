@@ -209,17 +209,20 @@ check("off / disabled / no-think 都是关闭档（大小写不敏感）",
 check("low/max 不是关闭档", !lib.isNoThoughtLevel({ id: "low" }) && !lib.isNoThoughtLevel({ id: "max" }));
 {
   const d = lib.thoughtDisplay(LEVELS_5, "high");
-  check("能量条只数思考档：high = 3/4", Math.abs(d.meterPct - 75) < 1e-9 && d.filled === true);
+  check("指示条与滑杆按相同档位位置计数：high = 3/4", Math.abs(d.meterPct - 75) < 1e-9 && d.filled === true);
   check("fraction = 思考档线性分数（竖条/文字/胶囊采样共用的一把尺；off/未填充 = 0、单思考档 = 1）",
     Math.abs(d.fraction - 2 / 3) < 1e-12 &&
     lib.thoughtDisplay(LEVELS_5, "off").fraction === 0 &&
     lib.thoughtDisplay(LEVELS_5, "low").fraction === 0 &&
     lib.thoughtDisplay(LEVELS_5, "max").fraction === 1 &&
     lib.thoughtDisplay(LEVELS_5.slice(1, 2), "low").fraction === 1);
+  check("含 Off 时 Low / Medium / High 与滑杆同为 25% / 50% / 75%",
+    ["low", "medium", "high"].every((id, i) => lib.thoughtDisplay(LEVELS_5, id).meterPct === (i + 1) * 25));
+  check("3 档全思考时中档 = 50%", lib.thoughtDisplay(LEVELS_5.slice(1, 4), "medium").meterPct === 50);
   check("max = 100%", Math.abs(lib.thoughtDisplay(LEVELS_5, "max").meterPct - 100) < 1e-9);
   check("off = 0%（且不 filled）", lib.thoughtDisplay(LEVELS_5, "off").meterPct === 0 && lib.thoughtDisplay(LEVELS_5, "off").filled === false);
   check("未知档位 label = —", lib.thoughtDisplay(LEVELS_5, "nope").label === "—");
-  check("3 档全思考 low = 1/3", Math.abs(lib.thoughtDisplay(LEVELS_5.slice(1, 4), "low").meterPct - 100 / 3) < 1e-6);
+  check("3 档全思考最低档 = 0%", lib.thoughtDisplay(LEVELS_5.slice(1, 4), "low").meterPct === 0);
 }
 
 /* ───────────────── 4. 滑杆几何（ZCode 公式）───────────────── */
@@ -539,8 +542,8 @@ section("CSS");
     css.includes("@keyframes dts-bubble-flow") && css.includes("translateX(104%)") && css.includes("translateX(-4%)"));
   check("disabled 半透明 + focus 环", css.includes("[data-disabled='true']{opacity:0.5}") && css.includes(":has(input:focus-visible)"));
   // 拖拽：插件自接管指针，range 上有 touch-action:none
-  check("档位指示条弹性回填（300ms 过冲曲线）",
-    css.includes("transition:height 300ms cubic-bezier(0.34,1.56,0.64,1)"));
+  check("档位指示条与滑杆使用相同的 120ms 过渡",
+    css.includes("transition:height 120ms ease-out"));
 
   check("模型选择器描边/辉光分体（组合选择器枚举三态，box-shadow 不互相盖；四层辉光经 fourLayerGlow 单一来源派生，选框与输入框各有辉光颜色变量；席位宿主清单 :is() 收口）",
     css.includes(":is(button,.dts-preview__seat)[data-dts-seat='1']:not([data-dts-seat-glow='1']){box-shadow:inset 0 0 0 1px var(--dts-seat-border,#6041ff)") &&

@@ -374,6 +374,108 @@ try {
   await new Promise(resolve => setTimeout(resolve, 250));
   assert.equal(await evaluate(`document.querySelector('[data-dts-part="preview-menu"]').hasAttribute('data-dts-host-style')`), false,
     '官方样式结构无法识别时应退回插件的预览样式');
+  // 两种方式的预览取消均恢复原档位。
+  const previewInitial = await evaluate(`Number(document.querySelector('[data-dts-part="preview-range"]').value)`);
+  const previewCancelRect = await evaluate(`(() => {const r=document.querySelector('[data-dts-part="preview-range"]').getBoundingClientRect(); return {left:r.left,right:r.right,y:r.top+r.height/2};})()`);
+  const previewOtherX = previewInitial === 0 ? previewCancelRect.right-15 : previewCancelRect.left+15;
+  await mouse('mousePressed', previewOtherX, previewCancelRect.y, 1);
+  assert.notEqual(await evaluate(`Number(document.querySelector('[data-dts-part="preview-range"]').value)`), previewInitial,
+    '取消前预览应已切到其他档位');
+  await evaluate(`document.querySelector('[data-dts-part="preview-range"]').dispatchEvent(new PointerEvent('pointercancel', {bubbles:true,pointerId:1}))`);
+  await mouse('mouseReleased', previewOtherX, previewCancelRect.y, 0);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(await evaluate(`Number(document.querySelector('[data-dts-part="preview-range"]').value)`), previewInitial,
+    '逐档吸附预览取消时应恢复原档位');
+
+  // 预览草稿与会话保存分离，拖动中以像素验证圆钮和填充。
+  await evaluate(`document.querySelector('[aria-label="滑杆拖动方式"] button:last-child').click()`);
+  await new Promise(resolve => setTimeout(resolve, 40));
+  await mouse('mousePressed', previewOtherX, previewCancelRect.y, 1);
+  assert.notEqual(await evaluate(`Number(document.querySelector('[data-dts-part="preview-range"]').value)`), previewInitial,
+    '跟随模式取消前预览应已切到其他档位');
+  await evaluate(`document.querySelector('[data-dts-part="preview-range"]').dispatchEvent(new PointerEvent('pointercancel', {bubbles:true,pointerId:1}))`);
+  await mouse('mouseReleased', previewOtherX, previewCancelRect.y, 0);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(await evaluate(`Number(document.querySelector('[data-dts-part="preview-range"]').value)`), previewInitial,
+    '跟随模式预览取消时应恢复原档位');
+  const previewRect = await evaluate(`(() => {const r=document.querySelector('[data-dts-part="preview-range"]').getBoundingClientRect(); return {left:r.left,width:r.width,y:r.top+r.height/2};})()`);
+  const previewX = previewRect.left + 14 + (previewRect.width - 28) * 0.37;
+  await mouse('mouseMoved', previewX, previewRect.y, 0);
+  await mouse('mousePressed', previewX, previewRect.y, 1);
+  await mouse('mouseMoved', previewX, previewRect.y, 1);
+  const previewFollow = await evaluate(`(() => {const root=document.querySelector('[data-dts-part="preview-slider"]');
+    const thumb=root.querySelector('.dts-slider__thumb').getBoundingClientRect(); return {following:root.dataset.dtsFollowing,center:thumb.left+thumb.width/2};})()`);
+  assert.equal(previewFollow.following, 'true', '预览应即时采用草稿的跟随模式');
+  assert.ok(Math.abs(previewFollow.center-previewX)<1, '预览圆钮应跟随指针');
+  const previewMeterPct = await evaluate(`(() => {const bar=document.querySelector('[data-dts-part="preview-seat-think"] .dts-seat__meter');
+    return bar.firstElementChild.getBoundingClientRect().height / bar.getBoundingClientRect().height;})()`);
+  assert.ok(Math.abs(previewMeterPct-0.37)<0.02, '预览指示条高度应连续跟随滑杆位置');
+  await mouse('mouseReleased', previewX, previewRect.y, 0);
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal(await evaluate(`document.querySelector('[data-dts-part="preview-slider"]').hasAttribute('data-dts-following')`), false, '预览松手应结束跟随');
+  assert.equal(await evaluate(`document.querySelector('[data-dts-part="slider"]').hasAttribute('data-dts-following')`), false, '未保存草稿不改变会话');
+  await evaluate(`document.querySelector('.dts-card__save').click()`);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  const sessionX = rect.left + 14 + (rect.right - rect.left - 28) * 0.37;
+  await mouse('mouseMoved', sessionX, rect.y, 0);
+  await mouse('mousePressed', sessionX, rect.y, 1);
+  await mouse('mouseMoved', sessionX, rect.y, 1);
+  const follow = await evaluate(`(() => {const root=document.querySelector('[data-dts-part="slider"]');
+    const thumb=root.querySelector('.dts-slider__thumb').getBoundingClientRect();
+    const track=root.querySelector('.dts-slider__track').getBoundingClientRect();
+    const fill=root.querySelector('.dts-slider__fill').getBoundingClientRect();
+    return {following:root.dataset.dtsFollowing,center:thumb.left+thumb.width/2,fillEnd:fill.right,trackLeft:track.left,calls:window.fixture.calls.length};})()`);
+  assert.equal(follow.following, 'true', '保存后会话应采用跟随模式');
+  assert.ok(Math.abs(follow.center-sessionX)<1 && Math.abs(follow.fillEnd-sessionX)<1, '圆钮和填充应连续跟随指针');
+  const meterPct = await evaluate(`(() => {const bar=document.querySelector('#seat .dts-seat__meter');
+    return bar.firstElementChild.getBoundingClientRect().height / bar.getBoundingClientRect().height;})()`);
+  assert.ok(Math.abs(meterPct-0.37)<0.02, '会话指示条应连续跟随滑杆比例');
+  const nearbyX = sessionX + 8;
+  await mouse('mouseMoved', nearbyX, rect.y, 1);
+  assert.ok(Math.abs(await evaluate(`(() => {const t=document.querySelector('[data-dts-part="slider"] .dts-slider__thumb').getBoundingClientRect();return t.left+t.width/2;})()`) - nearbyX)<1,
+    '不跨档移动时圆钮仍应跟随指针');
+  await mouse('mouseReleased', nearbyX, rect.y, 0);
+  await new Promise(resolve => setTimeout(resolve, 170));
+  const snapped = await evaluate(`(() => {const root=document.querySelector('[data-dts-part="slider"]');
+    const thumb=root.querySelector('.dts-slider__thumb').getBoundingClientRect();return {following:root.hasAttribute('data-dts-following'), center:thumb.left+thumb.width/2,calls:window.fixture.calls.length};})()`);
+  assert.equal(snapped.following, false, '松手应结束跟随');
+  assert.ok(Math.abs(snapped.center-(rect.left+(rect.right-rect.left)/2))<1, '松手应吸附到最近档位');
+  assert.ok(snapped.calls-follow.calls <= 1, '松手最多提交一次');
+  assert.ok(Math.abs(await evaluate(`(() => {const bar=document.querySelector('#seat .dts-seat__meter');
+    return bar.firstElementChild.getBoundingClientRect().height / bar.getBoundingClientRect().height;})()`) - 0.5)<0.02,
+    '松手后指示条应与中档的 50% 位置一致');
+  const callsBeforeCancel = snapped.calls;
+  await mouse('mousePressed', rect.left+15, rect.y, 1);
+  await mouse('mouseMoved', rect.right-15, rect.y, 1);
+  await evaluate(`document.querySelector('.dts-range').dispatchEvent(new PointerEvent('pointercancel', {bubbles:true,pointerId:1}))`);
+  await mouse('mouseReleased', rect.right-15, rect.y, 0);
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal(await evaluate('window.fixture.calls.length'), callsBeforeCancel, '跟随模式取消拖动不得提交');
+  assert.equal(await evaluate(`document.querySelector('[data-dts-part="slider"]').hasAttribute('data-dts-following')`), false, '取消应清除连续位置');
+  assert.ok(Math.abs(await evaluate(`(() => {const bar=document.querySelector('#seat .dts-seat__meter');
+    return bar.firstElementChild.getBoundingClientRect().height / bar.getBoundingClientRect().height;})()`) - 0.5)<0.02,
+    '取消拖动后指示条应恢复原档位高度');
+  // 没有 Off 的目录中，最低和最高档也与滑杆两端一致。
+  await evaluate('document.querySelector(".dts-range").focus()');
+  await call('Input.dispatchKeyEvent', { type:'rawKeyDown', key:'Home', code:'Home', windowsVirtualKeyCode:36 });
+  await call('Input.dispatchKeyEvent', { type:'keyUp', key:'Home', code:'Home', windowsVirtualKeyCode:36 });
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal(await evaluate(`document.querySelector('#seat .dts-seat__meterFill').getBoundingClientRect().height`), 0,
+    '只有思考档的模型在最低档时，指示条应为 0%');
+  await evaluate('window.fixture.setIndicator(false)');
+  await new Promise(resolve => setTimeout(resolve, 40));
+  const beforeHiddenDrag = await evaluate('window.fixture.calls.length');
+  await mouse('mousePressed', sessionX, rect.y, 1);
+  await mouse('mouseMoved', nearbyX, rect.y, 1);
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('#seat .dts-seat')).display`), 'none', '关闭指示条后拖动不应重新显示');
+  await mouse('mouseReleased', nearbyX, rect.y, 0);
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal(await evaluate('window.fixture.calls.length'), beforeHiddenDrag + 1, '关闭指示条不影响滑杆提交');
+  await evaluate('window.fixture.setIndicator(true)');
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.ok(Math.abs(await evaluate(`(() => {const bar=document.querySelector('#seat .dts-seat__meter');
+    return bar.firstElementChild.getBoundingClientRect().height / bar.getBoundingClientRect().height;})()`) - 0.5)<0.02,
+    '重新开启指示条后应显示当前档位');
   if (process.argv.includes('--profile')) {
     await call('Performance.enable');
     const metrics = async () => Object.fromEntries((await call('Performance.getMetrics')).metrics.map(item => [item.name, item.value]));

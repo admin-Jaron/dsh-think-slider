@@ -18,7 +18,7 @@ function isNoThoughtLevel(level) {
 }
 
 /**
- * 档位指示条进度（ZCode：只数「会思考」的档位，关闭档 = 0%）。
+ * 档位指示条与滑杆使用相同的档位位置；关闭档和未知档显示为零。
  * 返回 { label, meterPct, sliderPct, filled, fraction }。
  */
 function thoughtDisplay(levels, valueId) {
@@ -27,16 +27,13 @@ function thoughtDisplay(levels, valueId) {
   var thinking = [];
   for (var i = 0; i < levels.length; i += 1) if (!isNoThoughtLevel(levels[i])) thinking.push(levels[i]);
   var filled = current !== null && !isNoThoughtLevel(current);
-  var meterPct = 0;
-  if (filled && thinking.length > 0) {
-    meterPct = ((thinking.indexOf(current) + 1) / thinking.length) * 100;
-  }
+  var position = index >= 0 ? sliderFraction(index, levels.length) * 100 : 0;
+  var meterPct = filled ? position : 0;
   return {
     label: current !== null ? current.name : "—",
     levelCount: levels.length,
     meterPct: meterPct,
-    // 动效位置使用完整滑杆位置，不受竖条只统计思考档的高度影响。
-    sliderPct: index >= 0 ? sliderFraction(index, levels.length) * 100 : 0,
+    sliderPct: position,
     filled: filled,
     // 思考档线性分数 0..1（off/未填充 = 0；单思考档 = 1）：竖条/文字/胶囊采样共用的一把尺
     fraction: filled ? (thinking.length > 1 ? thinking.indexOf(current) / (thinking.length - 1) : 1) : 0,
@@ -73,7 +70,7 @@ function menuEffortTextColor(vc, display) {
 
 /** 席位（模型选择器）Think 视觉的共享模型：会话（桥下发）与详情页预览（JSX）同一份——
  *  开关 → 字段/属性的映射只此一份，两条渲染路径不再各自枚举（防「预览有、会话没有」
- *  的静默漂移；data-on 最小高度兜底也经这里下发）。visible 不含档位数判定
+ *  的静默漂移）。visible 不含档位数判定
  *  （会话侧按需再 && levelCount > 0）；labelOverride 是会话专属的拖动草稿通道，不进模型。 */
 function seatVisualModel(vc, display) {
   var colors = seatThinkColors(vc, display);
@@ -81,7 +78,6 @@ function seatVisualModel(vc, display) {
     visible: vc.seatThink === true || vc.seatTextColor === true || vc.seatBorderOn === true || vc.seatGlowOn === true,
     meter: vc.seatThink === true,
     pct: display.meterPct,
-    on: display.meterPct > 0,
     border: vc.seatBorderOn === true,
     glow: vc.seatGlowOn === true,
     color: vc.seatThink === true ? colors.background : "",
@@ -130,11 +126,17 @@ function thumbLeftCss(fraction) {
   return "calc((100% - " + THUMB_W_PX + "px) * " + fraction + ")";
 }
 
+/** 指针位置映射到圆钮可移动区间；轨道没有可用宽度时返回 null。 */
+function fractionFromClientX(rect, clientX) {
+  var trackWidth = rect.width - THUMB_W_PX;
+  return trackWidth > 0 && Number.isFinite(clientX)
+    ? clampNumber((clientX - rect.left - STOP_INSET_PX) / trackWidth, 0, 1) : null;
+}
+
 /** 指针 x → 最近档位下标（与上面同一套几何；认不出 = -1）。 */
 function indexFromClientX(rect, clientX, count) {
-  var trackWidth = rect.width - THUMB_W_PX;
-  if (!(trackWidth > 0)) return -1;
-  return clampNumber(Math.round(((clientX - rect.left - STOP_INSET_PX) / trackWidth) * (count - 1)), 0, count - 1);
+  var fraction = fractionFromClientX(rect, clientX);
+  return fraction === null ? -1 : Math.round(fraction * (count - 1));
 }
 
 /** 某档位圆心的页面 x（悬停命中判定：圆心 ±10px）。 */
@@ -344,4 +346,4 @@ function applyThemeVars(vc) {
   );
 }
 
-export { applyThemeVars, bubblesFor, effortPresentation, fillWidthCss, hoveredStopIndex, indexFromClientX, maxPairOf, menuEffortTextColor, meterBackgroundFor, mixColor, particlePaletteFrom, scopedThemeVarsCss, seatVisualModel, sliderBubblesOn, sliderFraction, themeVarDecls, thoughtDisplay, thumbLeftCss, visualForAppearance };
+export { applyThemeVars, bubblesFor, effortPresentation, fillWidthCss, fractionFromClientX, hoveredStopIndex, indexFromClientX, isNoThoughtLevel, maxPairOf, menuEffortTextColor, meterBackgroundFor, mixColor, particlePaletteFrom, scopedThemeVarsCss, seatVisualModel, sliderBubblesOn, sliderFraction, themeVarDecls, thoughtDisplay, thumbLeftCss, visualForAppearance };

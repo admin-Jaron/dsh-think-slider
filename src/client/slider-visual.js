@@ -1,6 +1,6 @@
 import { clampNumber } from "./validation.js";
 import * as React from "react";
-import { sliderFraction, sliderBubblesOn, bubblesFor, fillWidthCss, maxPairOf, mixColor, thumbLeftCss } from "./algorithms.js";
+import { sliderFraction, sliderBubblesOn, bubblesFor, fillWidthCss, fractionFromClientX, maxPairOf, mixColor, thumbLeftCss } from "./algorithms.js";
 
 /* ════════ 共享渲染：菜单滑杆的可视层（菜单与详情页预览共用）════════ */
 
@@ -112,4 +112,33 @@ function sliderVisualNodes(options) {
   );
 }
 
-export { sliderVisualNodes };
+/** 连续拖动只修改视觉层的 CSS 变量，不触发会话组件逐像素重渲染。 */
+function moveSliderVisual(root, rect, clientX, firstFilled) {
+  var fraction = fractionFromClientX(rect, clientX);
+  if (!root || fraction === null) return;
+  root.style.setProperty("--dts-drag-left", thumbLeftCss(fraction));
+  root.style.setProperty("--dts-drag-width", fraction > 0 || firstFilled ? fillWidthCss(fraction) : "0px");
+  root.setAttribute("data-dts-following", "true");
+  return fraction;
+}
+
+function endSliderVisual(root) {
+  if (!root || typeof root.removeAttribute !== "function") return;
+  root.removeAttribute("data-dts-following");
+  root.style.removeProperty("--dts-drag-left");
+  root.style.removeProperty("--dts-drag-width");
+}
+
+/** 跟随期间保留原档位高度，结束后由正常渲染恢复，避免影响其他设置。 */
+function setMeterDragFraction(fill, fraction) {
+  if (!fill || !fill.style || typeof fill.style.setProperty !== "function") return;
+  if (fraction === null) {
+    fill.removeAttribute("data-dts-following");
+    fill.style.removeProperty("--dts-meter-drag-height");
+  } else {
+    fill.style.setProperty("--dts-meter-drag-height", (fraction * 100) + "%");
+    fill.setAttribute("data-dts-following", "true");
+  }
+}
+
+export { endSliderVisual, moveSliderVisual, setMeterDragFraction, sliderVisualNodes };
