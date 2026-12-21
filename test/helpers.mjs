@@ -14,12 +14,12 @@ import React from "react";
 
 /** 官方基元的接口桩：离线测试验证调用约定，实际样式由 DSH 提供。 */
 export const UI_PRIMITIVES = {
-  Button: ({ variant, size, children, ...props }) => React.createElement("button", props, children),
+  Button: React.forwardRef(({ variant, size, children, ...props }, ref) => React.createElement("button", { ...props, ref }, children)),
   Switch: ({ checked, onChange, label }) => React.createElement("button", {
     type: "button", role: "switch", "aria-checked": checked, "aria-label": label,
     onClick: () => onChange(!checked),
   }),
-  MenuSurface: ({ children, ...props }) => React.createElement("div", props, children),
+  MenuSurface: React.forwardRef(({ children, ...props }, ref) => React.createElement("div", { ...props, ref }, children)),
   Input: ({ className, icon, ...props }) => React.createElement("span", { className }, icon && React.createElement("span", null, icon), React.createElement("input", props)),
 };
 

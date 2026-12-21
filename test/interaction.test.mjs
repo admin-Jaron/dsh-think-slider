@@ -443,17 +443,19 @@ section('两个预设的档位文字与选框样式');
   const save = () => card.root.findByProps({ className: 'dts-card__save' }).props.onClick();
   const enabled = key => card.root.findByProps({ 'data-dts-key': key }).findByProps({ role: 'switch' }).props['aria-checked'];
   const previewText = () => card.root.findByProps({ 'data-dts-part': 'preview-menu-value' }).props.style.color;
-  for (const [id, expectedText] of [['preset:zcode', 'rgb(43, 127, 255)'], ['preset:highspeed', 'rgb(173, 70, 255)']]) {
+  for (const [id, expectedText, ambience] of [['preset:zcode', 'rgb(43, 127, 255)', false], ['preset:highspeed', 'rgb(173, 70, 255)', true]]) {
     TestRenderer.act(() => s.lib.writeSettings({ menuTextColor: false, theme: { seat: { borderOn: true, glowOn: true } } }));
     TestRenderer.act(() => choose(id));
-    check(id + ' 草稿启用跟随档位文字并关闭选框描边与辉光', enabled('menuTextColor') === true &&
-      !enabled('theme.seat.borderOn') && !enabled('theme.seat.glowOn') && previewText() === expectedText &&
+    check(id + ' 草稿中选框描边与辉光跟随输入框预设', enabled('menuTextColor') === true &&
+      enabled('theme.seat.borderOn') === ambience && enabled('theme.seat.glowOn') === ambience &&
+      enabled('theme.composer.borderOn') === ambience && enabled('theme.composer.glowOn') === ambience && previewText() === expectedText &&
       s.lib.readSettings().menuTextColor === false && s.seat.getAttribute('data-dts-seat') === '1');
     TestRenderer.act(save);
-    check(id + ' 保存后会话同步文字颜色并关闭选框描边与辉光', s.lib.readSettings().menuTextColor === true &&
+    check(id + ' 保存后会话同步文字颜色和预设描边辉光', s.lib.readSettings().menuTextColor === true &&
       s.lib.readSettings().theme.menuText.mode === 'follow' && !!s.rowValue.style.color &&
-      s.rowValue.style.color === s.seatValue.style.color && s.seat.getAttribute('data-dts-seat') === null &&
-      s.seat.getAttribute('data-dts-seat-glow') === null);
+      s.rowValue.style.color === s.seatValue.style.color && (s.seat.getAttribute('data-dts-seat') === '1') === ambience &&
+      (s.seat.getAttribute('data-dts-seat-glow') === '1') === ambience &&
+      ['borderLight', 'borderDark', 'glowLight', 'glowDark'].every(key => s.lib.readSettings().theme.seat[key] === s.lib.readSettings().theme.composer[key]));
   }
   TestRenderer.act(() => card.root.findByProps({ 'data-dts-key': 'menuTextColor' }).findByProps({ role: 'switch' }).props.onClick());
   TestRenderer.act(save);
@@ -598,7 +600,7 @@ section('设置保存后同步已打开的会话');
   TestRenderer.act(save);
   check('保存后竖条、文字和档位动效开关独立生效', s.seatMeter().style.display === 'none' && s.seatValue.style.color === '' && s.renderer.root.findAllByProps({ className: 'dts-slider__bubble' }).length === 0);
   TestRenderer.act(() => card.root.findAllByType('button').find(node => node.children.includes('恢复默认')).props.onClick());
-  check('恢复默认立即同步会话开关与配色', s.seat.getAttribute('data-dts-seat-glow') === null && s.seatMeter().style.display === '' && s.seatValue.style.color !== '' && s.doc.getElementById('dts-theme-vars').textContent.includes('--dts-success:#2b7fff;'));
+  check('恢复默认立即同步会话开关与配色', s.seat.getAttribute('data-dts-seat-glow') === '1' && s.seatMeter().style.display === '' && s.seatValue.style.color !== '' && s.doc.getElementById('dts-theme-vars').textContent.includes('--dts-success:#2b7fff;'));
   TestRenderer.act(() => toggle('sliderOn'));
   TestRenderer.act(save);
   check('保存关闭档位滑杆后会话滑杆卸载', s.renderer.root.findAllByProps({ 'data-dts-part': 'range' }).length === 0);
@@ -621,8 +623,6 @@ section('独立描边和辉光颜色');
   const sessionCss = () => s.doc.getElementById('dts-theme-vars').textContent;
   check('高速默认输入框深色描边和辉光分别对齐官方', s.lib.readSettings().theme.composer.borderDark === '#6041ff' &&
     s.lib.readSettings().theme.composer.glowDark === '#a888f2' && sessionCss().includes('--dts-composer-glow:#a888f2;'));
-  TestRenderer.act(() => card.root.findByProps({ 'data-dts-key': 'theme.seat.borderOn' }).findByProps({ role: 'switch' }).props.onClick());
-  TestRenderer.act(() => card.root.findByProps({ 'data-dts-key': 'theme.seat.glowOn' }).findByProps({ role: 'switch' }).props.onClick());
   edit('模型选框 描边 浅色', '#112233');
   edit('模型选框 辉光 浅色', '#223344');
   edit('输入框 描边 深色', '#334455');

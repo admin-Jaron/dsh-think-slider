@@ -378,7 +378,7 @@ return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, vi
     full.theme.effort.from === "#2b7fff" && full.theme.effort.to === "#ad46ff" && full.theme.effort.mode === "solid" && full.theme.effort.space === "oklab" &&
     full.theme.maxGradient.follow === false &&
     full.theme.bubbles.count === 32 && full.theme.bubbles.speed === 1 && full.theme.bubbles.threshold === 100 &&
-    full.theme.meter.mode === "follow" && full.theme.seat.borderOn === false && full.theme.seat.glowOn === false &&
+    full.theme.meter.mode === "follow" && full.theme.seat.borderOn === true && full.theme.seat.glowOn === true &&
     full.theme.composer.borderOn === true && full.theme.composer.glowOn === true && full.theme.composer.particlesOn === true &&
     full.theme.composer.borderLight === "#6041ff" && full.theme.composer.particlesLight === "#7453b0");
   check("主题是唯一事实源：themeToFlat(HighSpeed 预设) 与 visualDefaults 逐值相等（渲染投影零偏差）",
@@ -503,7 +503,7 @@ section("CSS");
   check("辉光组合变量在使用元素计算，跟随暗色和预览局部颜色（宿主清单经 :is() 收口为单一来源）",
     !/:root\{[^}]*--dts-(?:z|seat)-glow-shadow:/.test(css) &&
     css.includes(":is(button,.dts-preview__seat)[data-dts-seat-glow='1']{--dts-seat-glow-shadow:") &&
-    css.includes(":is([data-composer-card],.dts-preview__stage)[data-dts-glow='1']{--dts-z-glow-shadow:"));
+    css.includes(":is([data-composer-card],.dts-preview__composer)[data-dts-glow='1']{--dts-z-glow-shadow:"));
   check("输入框内层辉光跟随独立辉光色（innerGlow 单一来源，会话/预览同一条规则）",
     (css.match(/inset 0 0 24px color-mix\(in srgb,var\(--dts-composer-glow,#6041ff\) 3%,transparent\)/g) || []).length === 1);
   // 孤儿 ( ) { } 不会报错,只会让声明乃至后续规则静默失效——竖条 transition 就这样

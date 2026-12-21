@@ -5,6 +5,10 @@ import { PACKAGE_ID } from "./prologue.js";
 var LOCALE_NS = PACKAGE_ID;
 
 var DICT_EN = {
+  "输入框占位": "Message or create a task, / for commands, @ for files or conversations",
+  "添加文件或调用指令": "Add files or use commands",
+  "发送消息": "Send message",
+  "模型加载中": "Loading model",
   "样式预设": "Style preset",
   "模型选框": "Model selector",
   "颜色": "Colors",
@@ -360,8 +364,11 @@ var DICTS = {
 
 // 优先使用 DSH 词典；插件有对应翻译时可作为回退，否则显示源词。
 var OFFICIAL_TERMS = {
+  "输入框占位": ["conversation", "placeholder.default"],
+  "添加文件或调用指令": ["conversation", "input.commands"],
+  "发送消息": ["conversation", "input.send"],
+  "模型加载中": ["model", "trigger.loading"],
   "保存": ["common", "save"],
-  "预览": ["trajectory", "tab.preview"],
   "恢复默认": ["settings.agentLoop", "reset"],
   "放弃": ["schedule.manager", "rule.cancel"],
   "已保存": ["fileActions", "menu.saved"],

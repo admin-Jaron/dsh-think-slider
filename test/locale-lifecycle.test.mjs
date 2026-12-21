@@ -37,7 +37,6 @@ assert.equal(plugin.__internals.translate("样式预设"), "样式预设", "re-e
 
 const official = {
   common: { save: "Official save" },
-  trajectory: { "tab.preview": "Official preview" },
   model: { "menu.effort": "Official effort", "effort.providerDefault": "Official default level", "trigger.fallback": "Official model prompt" },
   "settings.theme": { "appearance.title": "Official appearance", "appearance.light": "Official light", "appearance.dark": "Official dark", "appearance.system": "Official system", "fontFamily.placeholder": "Official default" },
   settings: { "developerTools.error": "Official save error" },
@@ -50,7 +49,7 @@ const disposers = [];
 plugin.apply({ locale, effect(setup) { const dispose = setup(); if (typeof dispose === "function") disposers.push(dispose); }, slots: { inject() {} } });
 const translate = plugin.__internals.translate;
 const expected = {
-  "保存": "Official save", "预览": "Official preview", "思考档位": "Official effort", "默认档位": "Official default level", "请选择模型": "Official model prompt",
+  "保存": "Official save", "思考档位": "Official effort", "默认档位": "Official default level", "请选择模型": "Official model prompt",
   "外观": "Official appearance", "浅色": "Official light", "深色": "Official dark", "跟随系统": "Official system", "默认": "Official default",
   "保存失败，请重试": "Official save error", "已保存": "Official saved", "放弃": "Official discard", "恢复默认": "Official reset",
 };
@@ -60,10 +59,6 @@ for (const dictionary of Object.values(registered.get("dsh-think-slider"))) {
   }
 }
 for (const [key, value] of Object.entries(expected)) assert.equal(translate(key), value, `${key} should use DSH vocabulary`);
-registered.delete("trajectory");
-assert.equal(translate("预览"), "预览", "missing trajectory dictionary falls back to the source label");
-registered.set("trajectory", { fr: { "tab.preview": "Official preview restored" } });
-assert.equal(translate("预览"), "Official preview restored", "late trajectory registration is used");
 registered.delete("settings.theme");
 assert.equal(translate("浅色"), "浅色", "missing theme dictionary falls back to the source label");
 assert.equal(translate("深色"), "深色", "missing theme dictionary falls back to the source label");
@@ -76,12 +71,11 @@ locale.active = "ja";
 registered.set("settings.theme", { ja: { "appearance.title": "公式の外観" } });
 assert.equal(translate("外观"), "公式の外観", "active locale is read on each translation");
 locale.active = "zh";
-registered.set("trajectory", { zh: { "tab.preview": "预览" } });
 registered.set("model", { zh: { "menu.effort": "推理等级", "trigger.fallback": "请选择模型" } });
 registered.set("settings.theme", { zh: { "appearance.title": "外观", "appearance.light": "浅色", "appearance.dark": "深色", "appearance.system": "跟随系统", "fontFamily.placeholder": "默认" } });
 const card = renderToString(React.createElement(plugin.__internals.PluginSettingsCard));
 assert.match(card, />推理等级</, "settings use the official reasoning label");
-assert.match(card, />预览</, "settings use the official preview label");
+assert.doesNotMatch(card, />预览</, "preview does not render a separate heading");
 assert.match(card, /aria-label="外观"/);
 assert.match(card, />浅色</);
 assert.match(card, />深色</);

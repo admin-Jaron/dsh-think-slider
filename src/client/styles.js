@@ -28,7 +28,7 @@ function fgTint(fallback, pct) {
  *  的选择器收口：三态规则、辉光变量声明、reduced-motion 清单都从这两串派生——
  *  加一种组合态或换宿主元素只改这里。 */
 var SEAT_HOSTS = ":is(button,.dts-preview__seat)";
-var AMBIENCE_HOSTS = ":is([data-composer-card],.dts-preview__stage)";
+var AMBIENCE_HOSTS = ":is([data-composer-card],.dts-preview__composer)";
 
 /** 预览舞台的变量作用域与暗色选择器：scopedThemeVarsCss 的预览调用（algorithms）
  *  与下面的舞台 fg 规则共用——data-dts-appearance 是组件↔CSS 的外观契约属性。 */
@@ -126,6 +126,7 @@ var CSS = [
   ".dts-card__grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;min-width:0}",
   ".dts-card__inlineGrid,.dts-card__colorGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px 12px;align-items:center;min-width:0}",
   ".dts-card__colorGrid .dts-card__field{gap:4px}",
+  ".dts-card__colorGrid--pairs{grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}",
   ".dts-card__field{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;min-width:0;font-size:12px;font-weight:400}",
   ".dts-card__field > span:first-child{color:var(--dsw-alias-label-secondary,#667085)}",
   ".dts-card__colorPair{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;min-width:0}",
@@ -153,10 +154,22 @@ var CSS = [
   ".dts-preview{position:sticky;top:0;z-index:6;display:flex;flex-direction:column;gap:10px;min-width:0;padding:14px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,0.22));border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-card-fill,var(--dsw-alias-bg-base,#fff));color:var(--dsw-alias-label-primary,#1b1c20)}",
   "@media (max-height:600px){.dts-preview{position:relative}}",
   ".dts-preview__layers{position:absolute;inset:0;z-index:-1;border-radius:inherit;overflow:hidden;pointer-events:none}",
-  ".dts-preview__stage{position:relative;isolation:isolate;display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:12px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,0.15))}",
-  ".dts-preview__tools{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;color:var(--dsw-alias-label-secondary,#81858c)}",
-  ".dts-preview__appearance{display:flex;align-items:center;flex-wrap:wrap;gap:2px;min-width:0}",
-  ".dts-preview__menu{min-width:0;width:100%;padding:10px;box-shadow:var(--dsw-elevation-prominent);color:var(--dsw-alias-label-primary,#1b1c20)}",
+  ".dts-preview__stage{display:flex;flex-direction:column;min-width:0;color:var(--dsw-alias-label-primary)}",
+  ".dts-preview__menuWrap{position:relative;z-index:2;display:flex;align-items:flex-end;justify-content:flex-end;flex-wrap:wrap;gap:8px;box-sizing:border-box;min-width:0;padding-bottom:8px;pointer-events:none}",
+  ".dts-preview__menuWrap>*{pointer-events:auto}",
+  ".dts-preview__composer{position:relative;isolation:isolate}",
+  ".dts-preview__composer:not([data-dts-host-style]){display:flex;flex-direction:column;gap:12px;padding-top:8px;border-radius:var(--dsw-radius-panel,12px);background:var(--dsw-specific-input-major,var(--dsw-alias-bg-base,#fff));box-shadow:var(--dsw-elevation-soft)}",
+  ".dts-preview__grow{position:relative}.dts-preview__input{min-height:36px;padding:4px 12px 0 14px}.dts-preview__placeholder{position:absolute;top:4px;left:14px;right:8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--dsw-alias-label-caption,#81858c)}",
+  ".dts-preview__composerRow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px 8px}.dts-preview__composerTools{display:flex;align-items:center;gap:8px;min-width:0}",
+  ".dts-preview__add,.dts-preview__send{width:32px;height:32px;border:0;border-radius:50%;color:inherit}.dts-preview__control{border:0;background:transparent;color:inherit}",
+  ".dts-preview__appearance{display:flex;align-items:center;flex-wrap:wrap;gap:2px;min-width:0;max-width:100%;margin-right:auto}",
+  ".dts-preview__appearance .dts-preview__appearanceChoice{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-module-platform);border:0.5px solid transparent}",
+  "@media (hover:hover){.dts-preview__appearance .dts-preview__appearanceChoice:hover:not([aria-pressed='true']){background:var(--dsw-alias-interactive-bg-hover)}}",
+  ".dts-preview__appearance .dts-preview__appearanceChoice[aria-pressed='true']{background:var(--dsw-alias-appearance-selected-fill);border-color:var(--dsw-alias-appearance-selected-border)}",
+  ".dts-preview__menu:not([data-dts-host-style]){min-width:0;width:100%;padding:10px;box-shadow:var(--dsw-elevation-prominent);color:var(--dsw-alias-label-primary,#1b1c20)}",
+  /* 官方菜单原本定位到会话按钮；预览内保留其宽度和外观，只解除弹层定位。 */
+  ".dts-preview__menu[data-dts-host-style]{position:relative;inset:auto;flex-shrink:0;margin:0;min-width:0;max-width:100%;max-height:none}",
+  ".dts-preview__menu:not([data-dts-host-style]){position:relative;left:0}",
   ".dts-preview__menuLabel{display:flex;justify-content:space-between;gap:8px;min-width:0;padding:0 2px 6px;font-size:12px;color:var(--dsw-alias-label-secondary,#667085)}",
   ".dts-preview__seat{align-self:flex-start}",
   /* 预览舞台的自有变量作用域：舞台外观（data-dts-appearance）不跟随宿主 body 亮暗，

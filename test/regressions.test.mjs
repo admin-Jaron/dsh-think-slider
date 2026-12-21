@@ -2,6 +2,73 @@ import { check, section, finish, makeEl, makeSpan } from './helpers.mjs';
 import { createMenuBridge } from '../src/client/bridge.js';
 import { createDirectoryAccess } from '../src/client/directory.js';
 import { mixColor, menuEffortTextColor, seatVisualModel } from '../src/client/algorithms.js';
+import { modelPreviewClasses } from '../src/client/preview-host-styles.js';
+import React from 'react';
+import TestRenderer from 'react-test-renderer';
+import { usePreviewSession, OfficialSessionControl } from '../src/client/preview-session.js';
+
+section('官方模型菜单样式');
+{
+  const css = ['menu', 'settingsMenu', 'trigger', 'triggerLabel', 'cell', 'cellLabel', 'cellValue'].map(key => `.a_${key}{}`).join('');
+  const sheet = text => ({ textContent: text, getAttribute: () => 'src/client/ModelSelect.module.css' });
+  const doc = text => ({ querySelectorAll: () => [sheet(text)] });
+  check('从官方样式提取完整的 CSS Modules 类名', modelPreviewClasses(doc(css)).settingsMenu === 'a_settingsMenu');
+  check('缺失或存在多个候选时使用回退样式', modelPreviewClasses(doc('.a_menu{}')) === null &&
+    modelPreviewClasses(doc(css + css.replaceAll('.a_', '.b_'))) === null);
+}
+
+section('预览使用当前会话与官方控件');
+{
+  function source(initial) { let value = initial; const listeners = new Set(); return {
+    getSnapshot: () => value, subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    set(next) { value = next; for (const fn of listeners) fn(); },
+  }; }
+  const list = source({ byId: { a: { id:'a', retainedBy:{mainView:1} } } });
+  const plan = source({active:false,pending:false});
+  const permission = source({currentValue:'workspace-write'});
+  const catalog = source({value:{options:[{value:'workspace-write',name:'工作区内修改'}]}});
+  const directory = source({current:{provider:'p',model:'m'},groups:[{id:'p',models:[{id:'m',name:'实际模型'}]}]});
+  const binding = {session:{projections:{faceOf:key => key === 'plan' ? plan : permission}}};
+  let writes = 0;
+  const Permission = ({useProjection,usePermissionCatalog,select}) => {
+    const p=useProjection('permissions'), c=usePermissionCatalog(s=>s.value);
+    return p && c ? React.createElement('button', { onClick:()=>select('danger') }, c.options.find(x=>x.value===p.currentValue).name) : null;
+  };
+  const Plan = ({useProjection}) => { const p=useProjection('plan'); return p && (p.pending ? !p.active : p.active) ? React.createElement('span',null,'官方计划') : null; };
+  const entries = {
+    'conversation.input.permission':[{module:'@deepseek-ai/dsh-client-ui-permission-presets',locale:'permission.access',component:Permission,
+      inject:()=>({hooks:{permissionCatalog:catalog},select:()=>{writes++;}})}],
+    'conversation.input.plan':[{module:'@deepseek-ai/dsh-client-ui-plan',locale:'plan',component:Plan}],
+  };
+  let version = 0; const slotListeners = new Set();
+  const slots = {entries:key=>entries[key]||[],getVersion:()=>version,subscribe:(_key,fn)=>{slotListeners.add(fn);return ()=>slotListeners.delete(fn);}};
+  const locale = source({active:'zh'}); locale.bind=()=>key=>key;
+  const ctx = {sessions:{list,binding:id=>id==='a'?binding:null},modelDirectories:{directoryFor:()=>({store:directory})},
+    slots,locale};
+  function notifySlots() { version++; for (const fn of slotListeners) fn(); }
+  function Fixture() { const info=usePreviewSession(ctx); return React.createElement('div',null,
+    React.createElement('b',null,info.modelName||'无模型'), React.createElement('i',null,locale.getSnapshot().active),
+    React.createElement(OfficialSessionControl,{ctx,session:info,slot:'conversation.input.permission',module:'@deepseek-ai/dsh-client-ui-permission-presets'}),
+    React.createElement(OfficialSessionControl,{ctx,session:info,slot:'conversation.input.plan',module:'@deepseek-ai/dsh-client-ui-plan'})); }
+  let tree; TestRenderer.act(()=>{tree=TestRenderer.create(React.createElement(Fixture));});
+  check('模型、权限来自主会话，关闭计划时不显示计划按钮', tree.root.findByType('b').children[0]==='实际模型' &&
+    tree.root.findByType('button').children[0]==='工作区内修改' && tree.root.findAllByType('span').every(node=>!node.children.includes('官方计划')));
+  TestRenderer.act(()=>locale.set({active:'en'}));
+  check('语言变化时预览重新读取宿主翻译', tree.root.findByType('i').children[0]==='en');
+  TestRenderer.act(()=>plan.set({active:true,pending:false}));
+  check('官方计划组件随投影决定是否展示', tree.root.findAllByType('span').some(node=>node.children.includes('官方计划')));
+  TestRenderer.act(()=>{ tree.root.findByType('button').props.onClick(); });
+  check('预览不使用官方权限写入回调', writes===0);
+  const originalPermission = entries['conversation.input.permission'];
+  TestRenderer.act(()=>{ entries['conversation.input.permission']=[]; notifySlots(); });
+  check('官方控件卸载后及时移除预览', tree.root.findAllByType('button').length===0);
+  TestRenderer.act(()=>{ entries['conversation.input.permission']=originalPermission; notifySlots(); });
+  check('官方控件重新注册后恢复预览', tree.root.findAllByType('button').length===1);
+  TestRenderer.act(()=>list.set({byId:{}}));
+  check('主会话释放后不沿用模型或权限', tree.root.findByType('b').children[0]==='无模型' && tree.root.findAllByType('button').length===0);
+  TestRenderer.act(()=>tree.unmount());
+  check('卸载预览后解除官方插槽订阅', slotListeners.size===0);
+}
 
 section('模型名与档位名重合');
 function seatWorld({ modelName = 'High', effortName = 'Low' } = {}) {

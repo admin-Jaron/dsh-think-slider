@@ -11,6 +11,7 @@
 | `src/client/model-data.js`、`directory.js`、`commit.js` | 模型数据、目录访问和提交管道 |
 | `src/client/algorithms.js`、`bridge.js` | 视觉算法和宿主 DOM 桥 |
 | `src/client/components.js`、`preview-card.js`、`slider-visual.js` | 会话、设置预览及滑杆组件 |
+| `src/client/preview-session.js`、`preview-host-styles.js` | 预览中的只读会话数据、宿主控件及样式识别 |
 | `src/client/prologue.js`、`i18n.js`、`styles.js`、`particles.js` | 共享常量、翻译、样式和粒子 |
 | `lib/client.js` | 已提交的生成产物，DSH 本地目录安装直接读取 |
 | `test/` | 产物契约、React 渲染、提交、交互、粒子和 locale 生命周期测试，以及真实 Chromium DOM 交互测试 |

@@ -256,8 +256,8 @@ section("PluginSettingsCard 渲染");
     card.includes(">高速<") && card.includes(">默认<"));
   check("分区标题「样式预设」只渲染一次（曾因 rows 内 + section 包装双标题而重复）",
     (card.match(/样式预设/g) ?? []).length === 1);
-  check("文案规范化：实时预览 / 档位动效 / 悬停放大 / 渐变色彩空间 + OKLab·OKLCH·sRGB 正式选项名；自动切换文案已移除",
-    card.includes("预览") && !card.includes("不连宿主") &&
+  check("文案规范化：档位动效 / 悬停放大 / 渐变色彩空间 + OKLab·OKLCH·sRGB 正式选项名；自动切换文案已移除",
+    !card.includes("不连宿主") &&
     card.includes("档位动效") && !card.includes("MAX 气泡") && card.includes("悬停放大") && !card.includes("圆点悬停放大") &&
     card.includes("渐变色彩空间") && card.includes(">OKLab<") && card.includes(">OKLCH<") && card.includes(">sRGB<") &&
     !card.includes("HighSpeed 模型自动切换") && !card.includes("GLM HighSpeed/FlashX"));
@@ -385,8 +385,6 @@ section("设置卡交互");
   const switchAt = key => renderer.root.findByProps({ "data-dts-key": key }).findByProps({ role: "switch" });
   const colorAt = label => renderer.root.findAllByType("input").find(node => node.props["aria-label"] === label);
   const gradientSwitch = () => switchAt("theme.maxGradient.follow");
-  TestRenderer.act(() => switchAt("theme.seat.borderOn").props.onClick());
-  TestRenderer.act(() => switchAt("theme.seat.glowOn").props.onClick());
   const gradientGroup = renderer.root.findByProps({ "data-dts-key": "theme.maxGradient.follow" }).parent;
   check("自定义渐变开关和色对位于同一个独立边框组", gradientGroup.props.className === "dts-card__group" &&
     gradientGroup.findAllByProps({ "aria-label": "动效配色 起始色" }).length === 1 &&

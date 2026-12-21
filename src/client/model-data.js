@@ -7,7 +7,7 @@ var EMPTY_SNAPSHOT = Object.freeze({
 });
 
 /** 当前模型身份键（provider + "\u0000" + model；目录未就绪 = null）。
- *  全库唯一格式：levels 缓存键（95）与提交管道的模型切换判定（65）共用。 */
+ *  全库唯一格式：档位缓存键与提交管道的模型切换判定共用。 */
 function modelKeyOf(state) {
   var current = state && state.current;
   if (!current || typeof current.provider !== "string" || typeof current.model !== "string") return null;
@@ -87,4 +87,4 @@ function indexOfLevel(levels, id) {
   return -1;
 }
 
-export { EMPTY_SNAPSHOT, effectiveEffortId, indexOfLevel, levelsOf, modelKeyOf, resolveLevels };
+export { EMPTY_SNAPSHOT, effectiveEffortId, indexOfLevel, levelsOf, modelKeyOf, modelOf, resolveLevels };

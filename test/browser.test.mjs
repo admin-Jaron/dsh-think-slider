@@ -14,17 +14,40 @@ let processHandle;
 let socket;
 try {
   const output = await build({ entryPoints: ['test/browser-fixture.js'], bundle: true, write: false,
-    format: 'iife', platform: 'browser', target: 'chrome120', logLevel: 'silent' });
+    format: 'iife', platform: 'browser', target: 'chrome120', logLevel: 'silent', plugins: [{ name:'ui-stub', setup(builder) {
+    builder.onResolve({ filter:/^@deepseek-ai\/dsh-client-ui-primitives$/ }, () => ({path:'ui', namespace:'stub'}));
+    builder.onLoad({filter:/.*/,namespace:'stub'}, () => ({loader:'js',resolveDir:process.cwd(),contents:`
+      import React from 'react';
+      export const Button=React.forwardRef(({variant,size,children,...p},ref)=>React.createElement('button',{...p,ref},children));
+      export const MenuSurface=React.forwardRef(({children,...p},ref)=>React.createElement('div',{...p,ref},children));
+      export const IconLightOutlineMedium=p=>React.createElement('svg',{...p,width:p.size || 16,height:p.size || 16,'data-icon':'light'});
+      export const IconDarkOutlineMedium=p=>React.createElement('svg',{...p,width:p.size || 16,height:p.size || 16,'data-icon':'dark'});
+      export const IconFollowsystemOutlineMedium=p=>React.createElement('svg',{...p,width:p.size || 16,height:p.size || 16,'data-icon':'system'});
+      export const Tag=({children,tone,...p})=>React.createElement('span',{...p,'data-tone':tone},children);
+      export const Input=({icon,...p})=>React.createElement('span',null,icon,React.createElement('input',p));
+      export const Switch=({checked,onChange,label})=>React.createElement('button',{role:'switch','aria-label':label,'aria-checked':checked,onClick:()=>onChange(!checked)});
+    `}));
+  }}] });
   const html = `<!doctype html><html><head><meta charset="utf-8"><style>
     [data-composer-card]{width:320px;margin:30px;padding:8px}
     #seat,#row{display:flex;align-items:center;gap:5px;width:300px}
     #menu{width:320px}
+    </style><style data-plugin="@deepseek-ai/dsh-client-ui-model-selection" data-path="src/client/ModelSelect.module.css">
+    @scope ([data-plugin="@deepseek-ai/dsh-client-ui-model-selection"]) to ([data-plugin]:not([data-plugin="@deepseek-ai/dsh-client-ui-model-selection"])) {
+    .x_badgedName{display:inline-flex}.x_badgedNameText{}.x_badge{}.x_chevron{}.x_chevronOpen{transform:rotate(180deg)}.x_menu{box-sizing:border-box;position:fixed;padding:4px}.x_settingsMenu{width:240px}.x_trigger{}.x_triggerLabel{}
+    .x_cell{box-sizing:border-box;display:flex;align-items:center;gap:6px;min-width:100%;height:34px;padding:0 8px}.x_cellLabel{color:rgb(1,2,3)}.x_cellValue{flex:1;text-align:right}
+    }
+    </style><style data-plugin="@deepseek-ai/dsh-client-ui-conversation" data-path="src/client/skeleton/InputBar.module.css">
+    @scope ([data-plugin="@deepseek-ai/dsh-client-ui-conversation"]) to ([data-plugin]:not([data-plugin="@deepseek-ai/dsh-client-ui-conversation"])) {
+    .c_card{background:rgb(3,4,5)}.c_scroll{}.c_grow{}.c_input{}.c_placeholder{}
+    .c_row{display:flex;justify-content:space-between}.c_tools{display:flex}.c_modes{}.c_trailing{display:flex}.c_add{}.c_primary{}
+    }
     </style></head><body><div data-composer-card>
     <button id="other" aria-haspopup="menu"><span>Other</span><span>Low</span></button>
     <button id="seat" aria-haspopup="menu" aria-expanded="true" aria-controls="menu">
       <span><span data-provider-id="p" data-model-id="m">High</span></span><span id="effort">Low</span>
     </button><div id="plugin"></div></div>
-    <div id="menu" data-model-menu><button id="row" role="menuitem"><span>推理等级</span><span id="row-value">Low</span></button></div>
+    <div id="menu" data-model-menu><button id="row" role="menuitem"><span>推理等级</span><span id="row-value">Low</span></button></div><div id="preview"></div>
     <script>${output.outputFiles[0].text.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
   const page = join(temp, 'fixture.html');
   await writeFile(page, html);
@@ -235,6 +258,122 @@ try {
   assert.ok(colors.every(value => value.supported && value.computed), '浏览器必须能解析三种插值空间');
   assert.notEqual(colors[0].computed, colors[1].computed);
   assert.notEqual(colors[1].computed, colors[2].computed);
+  await new Promise(resolve => setTimeout(resolve, 200));
+  const hostPreview = await evaluate(`(() => {const menu=document.querySelector('[data-dts-part="preview-menu"]');
+    const label=menu.querySelector('.x_cellLabel'); return { width:menu.getBoundingClientRect().width,
+      padding:getComputedStyle(menu).paddingTop, position:getComputedStyle(menu).position,
+      color:label&&getComputedStyle(label).color }; })()`);
+  assert.deepEqual(hostPreview, {width:240,padding:'4px',position:'relative',color:'rgb(1, 2, 3)'},
+    '预览应复用官方菜单宽度、内边距和文字行样式，并留在预览内');
+  const layout = await evaluate(`(() => { const row=document.querySelector('[data-dts-part="preview-effort-row"]');
+    const host=row.querySelector('.dts-inline'), slider=host&&host.querySelector('[data-dts-part="preview-slider"]');
+    const card=document.querySelector('[data-dts-part="preview-composer"]');
+    const seat=document.querySelector('[data-dts-part="preview-seat"]');
+    return { nested:!!slider, top:getComputedStyle(row).paddingTop, bottom:getComputedStyle(row).paddingBottom,
+      inset:Math.round(row.getBoundingClientRect().width-slider.getBoundingClientRect().width),
+      card:card.classList.contains('c_card'), background:getComputedStyle(card).backgroundColor, seat:seat.classList.contains('x_trigger') }; })()`);
+  assert.deepEqual(layout, {nested:true,top:'10px',bottom:'10px',inset:20,card:true,background:'rgb(3, 4, 5)',seat:true},
+    '预览滑杆应嵌在档位行内，和会话使用相同边距，并复用官方输入框与模型按钮样式');
+  const anchored = await evaluate(`(() => {const stage=document.querySelector('[data-dts-part="preview-stage"]').getBoundingClientRect();
+    const menu=document.querySelector('[data-dts-part="preview-menu"]').getBoundingClientRect();
+    const seat=document.querySelector('[data-dts-part="preview-seat"]').getBoundingClientRect();
+    return {gap:seat.top-menu.bottom,right:menu.right-seat.right,limited:Math.max(0,stage.left+menu.width-seat.right)}; })()`);
+  assert.ok(Math.abs(anchored.gap-8)<1 && Math.abs(anchored.right-anchored.limited)<1,
+    '菜单应悬浮在模型按钮上方，空间不足时保持在预览内：'+JSON.stringify(anchored));
+  assert.equal(await evaluate(`document.querySelector('[data-dts-part="preview-seat"]').textContent.includes('High')`), true,
+    '预览模型名称来自当前会话的官方目录');
+  assert.equal(await evaluate(`document.querySelector('[data-test="official-permission"]').textContent`), 'Workspace Write',
+    '权限由官方注册组件读取会话及官方目录');
+  assert.equal(await evaluate(`!!document.querySelector('[data-test="official-plan"]')`), false, '计划关闭时不显示官方计划组件');
+  await evaluate(`window.fixture.setPlan({active:true,pending:false})`);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(await evaluate(`!!document.querySelector('[data-test="official-plan"]')`), true, '计划开启时由官方组件显示');
+  await evaluate(`window.fixture.setPlan({active:false,pending:false})`);
+  const beforePreviewInteraction = await evaluate('window.fixture.calls.length');
+  assert.deepEqual(await evaluate(`(() => { const p=document.querySelector('[data-test="official-permission"]');
+    p.click(); return { title:p.title, inert:!!p.closest('[inert]'), pointer:getComputedStyle(p).pointerEvents }; })()`),
+    {title:'Permission help',inert:false,pointer:'auto'}, '权限可悬浮显示官方提示，但点击不可执行');
+  assert.equal(await evaluate(`document.querySelector('[data-dts-part="preview-seat"] .x_badge')?.textContent`), 'Test badge', '模型徽章使用官方 Tag 和样式');
+  assert.equal(await evaluate(`document.querySelector('[data-dts-part="preview-send"]').disabled`), true);
+  await evaluate(`(() => {const input=document.querySelector('[data-dts-part="preview-input"]'); input.innerText='预览文字'; input.dispatchEvent(new InputEvent('input',{bubbles:true}));})()`);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(await evaluate(`({disabled:document.querySelector('[data-dts-part="preview-send"]').disabled, placeholder:!!document.querySelector('.c_placeholder')})`),
+    {disabled:false,placeholder:false}, '输入文字后启用发送样式并隐藏占位');
+  await evaluate(`document.querySelector('[data-dts-part="preview-send"]').click()`);
+  await evaluate(`(() => {const input=document.querySelector('[data-dts-part="preview-input"]'); input.innerText=' '; input.dispatchEvent(new InputEvent('input',{bubbles:true}));})()`);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(await evaluate(`document.querySelector('[data-dts-part="preview-send"]').disabled`), true, '空白文字不可发送');
+  assert.equal(await evaluate('window.fixture.calls.length'), beforePreviewInteraction, '预览权限和发送按钮不得修改会话');
+  const callCount = await evaluate('window.fixture.calls.length');
+  await evaluate(`document.querySelector('#preview').style.width='700px'`);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(await evaluate(`(() => {function row(label) {return document.querySelector('input[aria-label="'+label+' HEX"]').closest('.dts-card__field').getBoundingClientRect();}
+    const base=[row('颜色区间 起始色'),row('颜色区间 深色 起始色')], effect=[row('动效配色 起始色'),row('动效配色 深色 起始色')];
+    return {base:Math.abs(base[0].top-base[1].top)<1,effect:Math.abs(effect[0].top-effect[1].top)<1};})()`),
+    {base:true,effect:true}, '空间足够时基础色与动效色的浅深配置应分别同行');
+
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(await evaluate(`(() => {const a=document.querySelector('.dts-preview__appearance').getBoundingClientRect();
+    const m=document.querySelector('[data-dts-part="preview-menu"]').getBoundingClientRect(); return a.right <= m.left && a.top < m.bottom && a.bottom > m.top;})()`), true,
+    '空间足够时外观切换应位于菜单左侧');
+  await evaluate(`(() => {const node=document.querySelector('.dts-preview__appearance');
+    node.style.setProperty('--dsw-alias-bg-module-platform','rgb(10, 20, 30)');
+    node.style.setProperty('--dsw-alias-appearance-selected-fill','rgb(40, 50, 60)');
+    node.style.setProperty('--dsw-alias-appearance-selected-border','rgb(70, 80, 90)');})()`);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.dts-preview__appearance button'), button => ({
+    selected:button.getAttribute('aria-pressed'), background:getComputedStyle(button).backgroundColor }))`),
+    [{selected:'false',background:'rgb(10, 20, 30)'},{selected:'false',background:'rgb(10, 20, 30)'},
+      {selected:'true',background:'rgb(40, 50, 60)'}], '外观选项应使用官方普通和选中配色');
+  await evaluate(`document.querySelector('.dts-preview__appearance button').click()`);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.dts-preview__appearance button')).backgroundColor`), 'rgb(40, 50, 60)',
+    '切换外观后选中配色应同步移动');
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.dts-preview__appearance button svg'), icon => icon.dataset.icon)`),
+    ['light','dark','system'], '外观切换应使用对应的官方图标');
+  assert.deepEqual(await evaluate(`(() => {const a=document.querySelector('.dts-preview__appearance');
+    const buttons=[...a.querySelectorAll('button')].map(b=>b.getBoundingClientRect());
+    const card=document.querySelector('[data-dts-part="preview-composer"]').getBoundingClientRect();
+    return {horizontal:buttons.every(b=>Math.abs(b.top-buttons[0].top)<1), aboveCard:a.getBoundingClientRect().bottom<=card.top};})()`),
+    {horizontal:true,aboveCard:true}, '外观选项应横向排列且不得覆盖输入框');
+  await evaluate(`document.querySelector('#preview').style.width=''`);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(await evaluate(`document.querySelector('.dts-preview__appearance').getBoundingClientRect().bottom <= document.querySelector('[data-dts-part="preview-composer"]').getBoundingClientRect().top`), true,
+    '窄屏换行时外观选项也不能遮挡输入框');
+  const initialHeight = await evaluate(`document.querySelector('[data-dts-part="preview"]').getBoundingClientRect().height`);
+  await evaluate(`document.querySelector('[data-dts-part="preview-seat"]').click()`);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('[data-dts-part="preview-menu"]')).visibility`), 'hidden', '点击预览模型按钮应收起菜单');
+  assert.equal(await evaluate(`document.querySelector('[data-dts-part="preview"]').getBoundingClientRect().height`), initialHeight, '菜单展开和收起不得改变预览高度');
+  await evaluate(`document.querySelector('[data-dts-part="preview-seat"]').click()`);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(await evaluate(`!!document.querySelector('[data-dts-part="preview-range"]')`), true, '再次点击应恢复滑杆');
+  assert.equal(await evaluate('window.fixture.calls.length'), callCount, '预览操作不得修改会话');
+  await evaluate(`document.querySelector('[data-dts-key="sliderOn"] [role="switch"]').click()`);
+  await evaluate(`document.querySelector('[data-dts-key="menuTextColor"] [role="switch"]').click()`);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(await evaluate(`document.querySelector('[data-dts-part="preview-menu"]') === null`), true);
+  await evaluate(`document.querySelector('[data-dts-key="menuTextColor"] [role="switch"]').click()`);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  await evaluate(`document.querySelector('[data-dts-part="preview-menu"]').style.width='180px'`);
+  await new Promise(resolve => setTimeout(resolve, 80));
+  assert.equal(await evaluate(`(() => {const menu=document.querySelector('[data-dts-part="preview-menu"]').getBoundingClientRect();
+    const seat=document.querySelector('[data-dts-part="preview-seat"]').getBoundingClientRect();
+    const stage=document.querySelector('[data-dts-part="preview-stage"]').getBoundingClientRect();
+    return Math.abs(menu.right-seat.right-Math.max(0,stage.left+menu.width-seat.right))<1;})()`), true,
+    '菜单恢复后宽度变化仍应重新定位');
+  await evaluate(`document.querySelector('[data-dts-part="preview-menu"]').style.width=''`);
+  await evaluate(`document.querySelector('[data-dts-key="sliderOn"] [role="switch"]').click()`);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  await evaluate(`document.querySelector('style[data-path$="ModelSelect.module.css"]').textContent =
+    '.y_menu{box-sizing:border-box;padding:7px}.y_settingsMenu{width:190px}.y_trigger{}.y_triggerLabel{}.y_cell{display:flex}.y_cellLabel{}.y_cellValue{}'`);
+  await new Promise(resolve => setTimeout(resolve, 250));
+  assert.deepEqual(await evaluate(`(() => {const m=document.querySelector('[data-dts-part="preview-menu"]');
+    return {width:m.getBoundingClientRect().width,padding:getComputedStyle(m).paddingTop,updated:m.classList.contains('y_menu')}; })()`),
+    {width:190,padding:'7px',updated:true}, '官方样式更新后应重新识别并应用');
+  await evaluate(`document.querySelector('style[data-path$="ModelSelect.module.css"]').textContent = '.broken_menu{}'`);
+  await new Promise(resolve => setTimeout(resolve, 250));
+  assert.equal(await evaluate(`document.querySelector('[data-dts-part="preview-menu"]').hasAttribute('data-dts-host-style')`), false,
+    '官方样式结构无法识别时应退回插件的预览样式');
   if (process.argv.includes('--profile')) {
     await call('Performance.enable');
     const metrics = async () => Object.fromEntries((await call('Performance.getMetrics')).metrics.map(item => [item.name, item.value]));

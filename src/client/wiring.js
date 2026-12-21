@@ -40,7 +40,7 @@ function apply(ctx) {
     ctx.slots.inject("plugins.bundle.config", function () {
       return ctx.slots.register(
         { name: "plugins.bundle.config", key: PACKAGE_ID, locale: LOCALE_NS },
-        PluginSettingsCard,
+        function SettingsCard(slotProps) { return React.createElement(PluginSettingsCard, Object.assign({}, slotProps, { __ctx: ctx })); },
       );
     });
   } catch (error) {

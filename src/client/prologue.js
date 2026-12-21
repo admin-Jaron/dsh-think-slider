@@ -30,7 +30,7 @@ var EFFORT_ROW_LABELS = ["推理等级", "Effort", "強度", "推論の強さ", 
 var COMMIT_DEADLINE_MS = 10000;
 /** 目录解析失败时的退避重试序列（毫秒；之后保持末尾间隔）。 */
 var RETRY_DELAYS = [60, 240, 540, 960, 1500, 3000];
-/* ── 跨 JS/CSS 共享的视觉常量（定义在首模块，styles 拼接 CSS 与
+/* ── 跨 JS/CSS 共享的视觉常量（styles 拼接 CSS 与
    algorithms 的几何计算都引用这里——两侧天然同源，改一处全局生效）── */
 /** 滑杆 thumb 直径（styles 的 thumb/range-thumb 宽高与 algorithms 的行进区宽度同源）。 */
 var THUMB_W_PX = 28;
@@ -45,7 +45,7 @@ var AMBIENCE_MS = 1040;
 var AMBIENCE_EASE = AMBIENCE_MS + "ms ease";
 var AMBIENCE_BEZIER = AMBIENCE_MS + "ms cubic-bezier(0.45,0,0.55,1)";
 /** 宿主暗色标记属性（body 上的布尔属性）：styles 的 CSS 暗块、algorithms 的
- *  暗选择器组合、particles/components 的暗色读取、96-preview 的官方 token
+ *  暗选择器组合、particles/components 的暗色读取、预览的官方 token
  *  收集五处同源——宿主改暗色机制（属性名/判定语义）只改这里。 */
 var HOST_DARK_ATTR = "data-ds-dark-theme";
 

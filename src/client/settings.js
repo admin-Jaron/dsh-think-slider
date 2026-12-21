@@ -54,7 +54,7 @@ var PRESET_THEMES = {
     meter: { mode: "follow", from: "#2b7fff", to: "#ad46ff" },
     text: { mode: "follow", color: "#ad46ff" },
     menuText: { mode: "follow", color: "#ad46ff" },
-    seat: { borderOn: false, borderLight: "#6041ff", borderDark: "#b392ff", glowOn: false, glowLight: "#6041ff", glowDark: "#b392ff" },
+    seat: { borderOn: true, borderLight: "#6041ff", borderDark: "#6041ff", glowOn: true, glowLight: "#6041ff", glowDark: "#a888f2" },
     composer: { borderOn: true, borderLight: "#6041ff", borderDark: "#6041ff", glowOn: true, glowLight: "#6041ff", glowDark: "#a888f2",
       particlesOn: true, particlesLight: "#7453b0", particlesDark: "#b392ff" },
   },

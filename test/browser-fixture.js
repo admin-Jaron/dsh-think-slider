@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { HighSpeedPanel } from '../src/client/components.js';
 import { installStyles } from '../src/client/styles.js';
 import { writeSettings } from '../src/client/settings.js';
+import { PluginSettingsCard } from '../src/client/preview-card.js';
 
 // DSH rc.1/rc.4 的模型按钮与菜单结构；数据和保存由可控目录替代。
 const composer = document.querySelector('[data-composer-card]');
@@ -10,12 +11,20 @@ const seat = document.querySelector('#seat');
 const menu = document.querySelector('#menu');
 let snapshot = {
   status: 'ready', current: { provider: 'p', model: 'm', reasoningEffort: 'low' }, pending: null,
-  groups: [{ id: 'p', models: [{ id: 'm', name: 'High', reasoning: { efforts: [
+  groups: [{ id: 'p', models: [{ id: 'm', name: 'High', badge: { text: 'Test badge', tone: 'info' }, reasoning: { efforts: [
     { id: 'low', name: 'Low' }, { id: 'high', name: 'High' }, { id: 'max', name: 'Max' },
   ] } }] }],
 };
 const listeners = new Set();
 const calls = [];
+function source(value) { const listeners = new Set(); return { getSnapshot: () => value,
+  subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+  set(next) { value = next; for (const fn of listeners) fn(); } }; }
+const plan = source({ active:false, pending:false });
+const permissions = source({ currentValue:'workspace-write' });
+const permissionCatalog = source({ value:{ options:[{ value:'workspace-write', name:'Workspace Write' }] } });
+const session = { projections:{ faceOf: key => key === 'plan' ? plan : permissions } };
+const list = source({ byId:{ 'browser-test': { id:'browser-test', retainedBy:{mainView:1} } } });
 const directory = {
   store: { getSnapshot: () => snapshot, subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); } },
   load() { return Promise.resolve(); },
@@ -34,7 +43,25 @@ const root = createRoot(document.querySelector('#plugin'));
 root.render(React.createElement(HighSpeedPanel, {
   sessionId: 'browser-test', __ctx: { modelDirectories: { directoryFor: () => directory } },
 }));
+const previewRoot = createRoot(document.querySelector('#preview'));
+const controls = {
+  'conversation.input.permission': [{ module:'@deepseek-ai/dsh-client-ui-permission-presets', locale:'permission.access',
+    inject:() => ({hooks:{permissionCatalog},select:() => { calls.push('unexpected-permission-write'); }}),
+    component: ({useProjection,usePermissionCatalog,select}) => {
+      const current=useProjection('permissions'), catalog=usePermissionCatalog(s=>s.value);
+      return current && catalog ? React.createElement('button',{'data-test':'official-permission',title:'Permission help',onClick:()=>select('other')},catalog.options.find(x=>x.value===current.currentValue)?.name) : null;
+    } }],
+  'conversation.input.plan': [{ module:'@deepseek-ai/dsh-client-ui-plan',locale:'plan',
+    component: ({useProjection}) => { const value=useProjection('plan'); return value && (value.pending ? !value.active : value.active)
+      ? React.createElement('button',{'data-test':'official-plan'},'Official plan') : null; } }],
+};
+const previewCtx = { sessions:{list,binding:id => id === 'browser-test' ? {session} : null},
+  modelDirectories:{directoryFor:()=>directory}, slots:{entries:key=>controls[key]||[]}, locale:{bind:()=>key=>key,resolveText:text=>text} };
+const binding = { session };
+previewCtx.sessions.binding = id => id === 'browser-test' ? binding : null;
+previewRoot.render(React.createElement(PluginSettingsCard,{__ctx:previewCtx}));
 window.fixture = { composer, seat, menu, calls,
+  setPlan: value => plan.set(value), clearSession: () => list.set({byId:{}}),
   setColorSpace(space) { writeSettings({ sliderBubbles: false, theme: { effort: {
     mode: 'gradient', space, from: '#ff0000', to: '#00ff00',
   } } }); },
@@ -49,5 +76,5 @@ window.fixture = { composer, seat, menu, calls,
     effort: { mode: 'gradient', space: 'srgb', from: '#ff0000', to: '#00ff00' },
     meter: { mode, from: '#ff0000', to: '#00ff00' },
   } }); },
-  destroy: () => root.unmount(),
+  destroy: () => { previewRoot.unmount(); root.unmount(); },
 };
