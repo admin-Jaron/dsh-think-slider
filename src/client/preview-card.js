@@ -541,7 +541,7 @@ function PluginSettingsCard() {
   /* 颜色：滑杆胶囊/档位名文字/竖条（跟随态）共用同一把采样尺（主题 effort 段） */
   var colorRows = [];
   colorRows.push(themeFieldRow(t("配色"), segmentedControl(t("颜色区间"), th.effort.mode, [
-    { value: "solid", label: t("固定") }, { value: "gradient", label: t("渐变") },
+    { value: "level", label: t("逐档变色") }, { value: "solid", label: t("固定") }, { value: "gradient", label: t("渐变") },
   ], function (value) { patchTheme({ effort: { mode: value } }); }), "effort-mode", "div"));
   if (th.effort.mode === "solid") {
     colorRows.push(themeColorRow("effort", "from", "浅色", "effort", "颜色区间"));
@@ -563,16 +563,16 @@ function PluginSettingsCard() {
   )];
   if (th.maxGradient.follow === false) {
     customGradientRows.push(themeFieldRow(t("配色"), segmentedControl(t("动效配色"), th.maxGradient.mode, [
-      { value: "solid", label: t("固定") }, { value: "gradient", label: t("渐变") },
+      { value: "level", label: t("逐档变色") }, { value: "solid", label: t("固定") }, { value: "gradient", label: t("渐变") },
     ], function (value) { patchTheme({ maxGradient: { mode: value } }); }), "max-mode", "div"));
     if (th.maxGradient.mode === "solid") {
       customGradientRows.push(themeColorRow("maxGradient", "from", "浅色", "max", "动效配色"));
       customGradientRows.push(themeColorRow("maxGradient", "fromDark", "深色", "max-dark", t("动效配色") + " " + t("深色")));
     } else {
       customGradientRows.push(themeColorPairRow("maxGradient",
-        [{ field: "from", key: "max-from" }, { field: "to", key: "max-to" }], "浅色", "max", "渐变色对"));
+        [{ field: "from", key: "max-from" }, { field: "to", key: "max-to" }], "浅色", "max", "动效配色"));
       customGradientRows.push(themeColorPairRow("maxGradient",
-        [{ field: "fromDark", key: "max-from-dark" }, { field: "toDark", key: "max-to-dark" }], "深色", "max-dark", t("渐变色对") + " " + t("深色")));
+        [{ field: "fromDark", key: "max-from-dark" }, { field: "toDark", key: "max-to-dark" }], "深色", "max-dark", t("动效配色") + " " + t("深色")));
     }
   }
   colorRows.push(settingsGroup("custom-gradient-group", customGradientRows));

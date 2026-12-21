@@ -124,7 +124,7 @@ var THEME_VALIDATORS = {
   space: function (value, theme, section, field) { if (value === "oklab" || value === "oklch" || value === "srgb") theme[section][field] = value; },
   mode: function (value, theme, section, field) { if (value === "solid" || value === "custom") theme[section][field] = value; },
   textMode: function (value, theme, section, field) { if (value === "solid") theme[section][field] = value; },
-  colorMode: function (value, theme, section, field) { if (value === "gradient" || value === "solid") theme[section][field] = value; },
+  colorMode: function (value, theme, section, field) { if (value === "level" || value === "gradient" || value === "solid") theme[section][field] = value; },
   rhythm: function (value, theme, section, field) { if (value === "default" || value === "highspeed") theme[section][field] = value; },
   count: function (value, theme, section, field) { if (typeof value === "number") theme[section][field] = clampBubbleCount(value, BUBBLE_COUNT_MIN); },
   speed: function (value, theme, section, field) { if (typeof value === "number") theme[section][field] = clampBubbleSpeed(value, BUBBLE_SPEED_MIN); },

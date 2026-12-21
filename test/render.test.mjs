@@ -213,11 +213,12 @@ section("PluginSettingsCard 渲染");
   check("顶格演示完整：胶囊/文字 = maxTo 实色（2 处），能量竖条过阈值 = 渐变（跟随颜色区间），气泡在场",
     (card.match(/rgb\(173, 70, 255\)/g) ?? []).length >= 1 && card.includes("data-max=\"true\"") &&
     card.includes("linear-gradient(0deg in oklab, #2b7fff 0%, #ad46ff 100%)"));
-  check("默认预设使用独立动效渐变，可切换为跟随基础颜色", card.includes('aria-label="渐变色对 起始色"') && (() => {
+  check("预览竖条使用完整高度渐变并由填充裁剪", card.includes("100% 100cqh no-repeat"));
+  check("默认预设使用独立动效渐变，可切换为跟随基础颜色", card.includes('aria-label="动效配色 起始色"') && (() => {
     const libM = loadBundle();
     libM.__internals.writeSettings({ theme: { maxGradient: { follow: true } } });
     const cardM = renderToString(React.createElement(libM.__internals.PluginSettingsCard, {}));
-    return !cardM.includes('aria-label="渐变色对 起始色"');
+    return !cardM.includes('aria-label="动效配色 起始色"');
   })());
   check("数值行带实时值：标签+值同行、整行拖动条在下（阈值/数量/速度/动效出现位置/档位数 5 行；档位数上限 6）",
     (card.match(/dts-card__rowHead/g) ?? []).length >= 4 &&
@@ -388,10 +389,10 @@ section("设置卡交互");
   TestRenderer.act(() => switchAt("theme.seat.glowOn").props.onClick());
   const gradientGroup = renderer.root.findByProps({ "data-dts-key": "theme.maxGradient.follow" }).parent;
   check("自定义渐变开关和色对位于同一个独立边框组", gradientGroup.props.className === "dts-card__group" &&
-    gradientGroup.findAllByProps({ "aria-label": "渐变色对 起始色" }).length === 1 &&
-    gradientGroup.findAllByProps({ "aria-label": "渐变色对 结束色" }).length === 1);
+    gradientGroup.findAllByProps({ "aria-label": "动效配色 起始色" }).length === 1 &&
+    gradientGroup.findAllByProps({ "aria-label": "动效配色 结束色" }).length === 1);
   TestRenderer.act(() => gradientSwitch().props.onClick());
-  check("关闭自定义渐变时色对隐藏", renderer.root.findAllByProps({ "aria-label": "渐变色对 起始色" }).length === 0);
+  check("关闭自定义渐变时色对隐藏", renderer.root.findAllByProps({ "aria-label": "动效配色 起始色" }).length === 0);
   const dotGroup = renderer.root.findByProps({ "data-dts-key": "sliderStops" }).parent.parent;
   check("档位圆点和悬停放大位于同一个独立边框组", dotGroup.props.className === "dts-card__group" &&
     dotGroup.findAllByProps({ "data-dts-key": "sliderStopsHoverGrow" }).length === 1);
@@ -561,7 +562,7 @@ section("设置卡交互");
   TestRenderer.act(() => edit("颜色区间 HEX", "#112233"));
   TestRenderer.act(() => edit("颜色区间 深色 HEX", "#445566"));
   TestRenderer.act(() => segment("动效配色", "固定").props.onClick());
-  check("自定义动效固定色可分别设置浅色和深色", !!input("动效配色 HEX") && !!input("动效配色 深色 HEX") && !input("渐变色对 起始色 HEX"));
+  check("自定义动效固定色可分别设置浅色和深色", !!input("动效配色 HEX") && !!input("动效配色 深色 HEX") && !input("动效配色 起始色 HEX"));
   TestRenderer.act(() => edit("动效配色 HEX", "#123456"));
   TestRenderer.act(() => edit("动效配色 深色 HEX", "#abcdef"));
   TestRenderer.act(() => root().findByProps({ className: "dts-card__save" }).props.onClick());
@@ -571,7 +572,7 @@ section("设置卡交互");
   TestRenderer.act(() => segment("颜色区间", "渐变").props.onClick());
   TestRenderer.act(() => segment("动效配色", "渐变").props.onClick());
   check("切回渐变恢复浅色和深色的色对", !!input("颜色区间 起始色 HEX") && !!input("颜色区间 深色 结束色 HEX") &&
-    !!input("渐变色对 起始色 HEX") && !!input("渐变色对 深色 结束色 HEX"));
+    !!input("动效配色 起始色 HEX") && !!input("动效配色 深色 结束色 HEX"));
   TestRenderer.act(() => renderer.unmount());
 }
 {
@@ -657,6 +658,8 @@ section("能量竖条颜色与动效配色");
   check("动效固定色直接显示固定值", f({ ...base, sliderGradientMode: "solid" }, { ...display, sliderPct: 100 }) === "#112233");
   check("独立固定或渐变竖条不受动效配色影响", f({ ...base, seatMeterMode: "solid", seatMeterFrom: "#ff0000" }, display) === "#ff0000" &&
     f({ ...base, seatMeterMode: "custom", seatMeterFrom: "#ff0000", seatMeterTo: "#00ff00" }, display).includes("#ff0000 0%, #00ff00 100%"));
+  check("跟随和独立竖条渐变按完整容器高度绘制", f(base, display).includes("100% 100cqh no-repeat") &&
+    f({ ...base, seatMeterMode: "custom", seatMeterFrom: "#ff0000", seatMeterTo: "#00ff00" }, display).includes("100% 100cqh no-repeat"));
 }
 
 finish("渲染冒烟");

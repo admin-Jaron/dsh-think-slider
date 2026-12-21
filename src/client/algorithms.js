@@ -61,14 +61,14 @@ function seatThinkColors(vc, display) {
   if (display.filled !== true) return { background: "", textColor: "" };
   return {
     background: meterBackgroundFor(vc, display),
-    textColor: vc.seatTextMode === "solid" ? vc.seatTextFixedColor : mixRgb(display.fraction, activeColorPair(vc, display).from, activeColorPair(vc, display).to),
+    textColor: vc.seatTextMode === "solid" ? vc.seatTextFixedColor : mixColor(display.fraction, activeColorPair(vc, display).from, activeColorPair(vc, display).to, vc.effortSpace),
   };
 }
 
 /** 菜单行文字与模型选框独立配置，关闭档继续使用官方颜色。 */
 function menuEffortTextColor(vc, display) {
   if (vc.menuTextColor !== true || display.filled !== true) return "";
-  return vc.menuTextMode === "solid" ? vc.menuTextFixedColor : mixRgb(display.fraction, activeColorPair(vc, display).from, activeColorPair(vc, display).to);
+  return vc.menuTextMode === "solid" ? vc.menuTextFixedColor : mixColor(display.fraction, activeColorPair(vc, display).from, activeColorPair(vc, display).to, vc.effortSpace);
 }
 
 /** 席位（模型选框）Think 视觉的共享模型：会话（桥下发）与详情页预览（JSX）同一份——
@@ -98,7 +98,7 @@ function effortPresentation(levels, effectiveId, optimistic, fallbackIndex, draf
     if (draftIndex >= 0) return { index: draftIndex, display: thoughtDisplay(levels, draftId), isDefault: false };
   }
   var id = optimistic !== null ? optimistic.id : effectiveId;
-  if (id === null) {
+  if (id === null || (typeof id === "string" && id.trim().toLowerCase() === "default")) {
     var offIndex = -1;
     for (var i = 0; i < levels.length; i += 1) {
       if (isNoThoughtLevel(levels[i])) { offIndex = i; break; }
@@ -152,7 +152,7 @@ function hoveredStopIndex(rect, clientX, pointerType, count) {
   return Math.abs(clientX - stopCenterX(rect, index, count)) <= 10 ? index : -1;
 }
 
-/** 采样混色（给定色对；竖条 custom 模式用）。 */
+/** sRGB 色对采样。 */
 function mixRgb(t, from, to) {
   var k = clampNumber(t, 0, 1);
   var a = hexToRgb(from);
@@ -160,6 +160,15 @@ function mixRgb(t, from, to) {
   return "rgb(" + Math.round(a[0] + (b[0] - a[0]) * k) + ", " +
     Math.round(a[1] + (b[1] - a[1]) * k) + ", " +
     Math.round(a[2] + (b[2] - a[2]) * k) + ")";
+}
+
+/** 跟随档位的单色与渐变使用相同的插值空间；端点沿用 RGB 值。 */
+function mixColor(t, from, to, space) {
+  var k = clampNumber(t, 0, 1);
+  var mode = spaceOf(space);
+  if (mode === "srgb" || k === 0 || k === 1 || from === to) return mixRgb(k, from, to);
+  var interpolation = mode === "oklch" ? "oklch shorter hue" : "oklab";
+  return "color-mix(in " + interpolation + ", " + from + " " + ((1 - k) * 100) + "%, " + to + ")";
 }
 
 /** 渐变插值空间归一（主题 effort.space 的三态收口）。 */
@@ -170,14 +179,21 @@ function spaceOf(space) {
 /** 固定和自定义竖条独立；跟随时使用当前基础或动效配色。 */
 function meterBackgroundFor(vc, display) {
   if (vc.seatMeterMode === "solid") return vc.seatMeterFrom;
-  if (vc.seatMeterMode === "custom") return gradientCss(vc.seatMeterFrom, vc.seatMeterTo, spaceOf(vc.effortSpace));
+  if (vc.seatMeterMode === "custom") return meterGradientCss(vc.seatMeterFrom, vc.seatMeterTo, vc.effortSpace);
   var pair = activeColorPair(vc, display);
   var custom = vc.sliderGradientFollow === false && sliderBubblesOn(vc, display);
   var mode = custom ? vc.sliderGradientMode : vc.effortMode;
-  return mode === "solid" ? pair.from : gradientCss(pair.from, pair.to, spaceOf(vc.effortSpace));
+  if (mode === "solid") return pair.from;
+  if (mode === "level") return mixColor(display.fraction, pair.from, pair.to, vc.effortSpace);
+  return meterGradientCss(pair.from, pair.to, vc.effortSpace);
 }
 
-/** 动效颜色：follow 为 true 时使用基础色，否则使用独立的固定色或渐变色对。 */
+/** 竖条渐变以完整竖条高度为尺度，由填充层裁剪；色谱从底部向上。 */
+function meterGradientCss(from, to, space) {
+  return gradientCss(from, to, spaceOf(space)) + " center bottom / 100% 100cqh no-repeat";
+}
+
+/** 动效颜色：follow 为 true 时使用基础色，否则使用独立配色。 */
 function maxPairOf(vc) {
   var from = vc.sliderGradientFollow === false ? vc.sliderGradientFrom : vc.effortFrom;
   var to = vc.sliderGradientFollow === false ? vc.sliderGradientTo : vc.effortTo;
@@ -328,4 +344,4 @@ function applyThemeVars(vc) {
   );
 }
 
-export { applyThemeVars, bubblesFor, effortPresentation, fillWidthCss, hoveredStopIndex, indexFromClientX, maxPairOf, menuEffortTextColor, meterBackgroundFor, mixRgb, particlePaletteFrom, scopedThemeVarsCss, seatVisualModel, sliderBubblesOn, sliderFraction, themeVarDecls, thoughtDisplay, thumbLeftCss, visualForAppearance };
+export { applyThemeVars, bubblesFor, effortPresentation, fillWidthCss, hoveredStopIndex, indexFromClientX, maxPairOf, menuEffortTextColor, meterBackgroundFor, mixColor, particlePaletteFrom, scopedThemeVarsCss, seatVisualModel, sliderBubblesOn, sliderFraction, themeVarDecls, thoughtDisplay, thumbLeftCss, visualForAppearance };

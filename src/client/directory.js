@@ -45,6 +45,8 @@ function createDirectoryAccess(ctx, sessionId, timers) {
       unsubscribe = null;
     }
     directory = fresh;
+    // 快照属于原绑定；切换或失效后不能向新绑定暴露旧快照。
+    last = EMPTY_SNAPSHOT;
     if (directory !== null) {
       retryIndex = 0;
       try {
@@ -93,7 +95,14 @@ function createDirectoryAccess(ctx, sessionId, timers) {
       };
     },
     directory: function () {
-      return resolve();   // resolve() 为 null 时 directory 必已为 null（closed 或未就绪）
+      var previous = directory;
+      var fresh = resolve();
+      if (!closed && fresh !== previous) {
+        if (fresh === null) scheduleRetry();
+        else if (retryTimer !== null) { timers.clear(retryTimer); retryTimer = null; }
+        notify();
+      }
+      return fresh;
     },
     dispose: function () {
       closed = true;

@@ -59,13 +59,15 @@ var CSS = [
   ".dts-slider[data-disabled='true']{opacity:0.5}",
   ".dts-slider:has(input:focus-visible){outline:2px solid var(--dsw-focus-ring-color,var(--dts-blue));outline-offset:2px}",
   ".dts-slider__visual{position:absolute;inset:0;pointer-events:none}",
-  ".dts-slider__track{position:absolute;left:0;right:0;top:4px;height:24px;border-radius:9999px;overflow:hidden;background:var(--dts-fg-10)}",
+  ".dts-slider__track{position:absolute;left:0;right:0;top:4px;height:24px;border-radius:9999px;overflow:hidden;background:var(--dts-fg-10);container-type:inline-size}",
   ".dts-slider__border{position:absolute;inset:0;border-radius:inherit;border:1px solid var(--dts-fg-10)}",
   /* 基础渐变与动效配色分层，通过透明度切换，避免跨档时直接跳色。 */
   ".dts-slider__fill{position:absolute;top:0;bottom:0;left:0;border-radius:9999px;overflow:hidden;background:var(--dts-success);transition:width 120ms ease-out,background-color 200ms ease-out}",
-  ".dts-slider__fill::before,.dts-slider__fill::after{content:\"\";position:absolute;inset:0;border-radius:inherit;opacity:0;transition:opacity 200ms ease-out}",
+  /* 渐变按轨道全宽绘制，填充层负责裁剪；切档时不会把整条色谱挤进短填充段。 */
+  ".dts-slider__fill::before,.dts-slider__fill::after{content:\"\";position:absolute;top:0;bottom:0;left:0;width:100cqw;opacity:0;transition:opacity 200ms ease-out,background-color 200ms ease-out}",
   ".dts-slider__fill::before{background:var(--dts-base-grad,linear-gradient(270deg in oklch shorter hue,#2b7fff 0%,#1e8a3e 100%))}",
   ".dts-slider__fill::after{background:var(--dts-max-grad,linear-gradient(270deg in oklab,#ad46ff 0%,#2b7fff 100%))}",
+  ".dts-slider__fill[data-effect-level='true']::after{background:var(--dts-effect-color)}",
   ".dts-slider__fill[data-overlay='true']::before,.dts-slider__fill[data-max='true']::after{opacity:1}",
   ".dts-slider__bubbles{position:absolute;inset:0;z-index:1}",
   ".dts-slider__bubble{position:absolute;left:0;right:0;opacity:0;animation:dts-bubble-flow linear infinite}",
@@ -88,7 +90,7 @@ var CSS = [
   ".dts-range::-moz-range-progress{background:transparent}",
   ".dts-error{margin-top:6px;font-size:11px;line-height:16px;color:var(--dsw-alias-state-error-primary,#e5484d)}",
   /* ── 席按钮迷你能量条（ComposerThoughtIndicator 的竖条）── */
-  ".dts-seat__meter{position:relative;display:inline-block;width:4px;height:16px;overflow:hidden;border-radius:9999px;background:color-mix(in srgb,currentColor 10%,transparent);flex-shrink:0;margin:0;vertical-align:middle}",
+  ".dts-seat__meter{position:relative;display:inline-block;width:4px;height:16px;overflow:hidden;border-radius:9999px;background:color-mix(in srgb,currentColor 10%,transparent);container-type:size;flex-shrink:0;margin:0;vertical-align:middle}",
   ".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success);transition:height 300ms cubic-bezier(0.34,1.56,0.64,1),background-color 200ms ease-out}",
   /* ── HS 输入框氛围（紫描边 + 四层辉光 + AMBIENCE_MS 的 cubic-bezier(0.45,0,0.55,1)；
       描边和辉光独立配色；底色跟宿主输入框自身背景，不覆盖）。

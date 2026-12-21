@@ -132,6 +132,24 @@ section('官方模型目录约束');
   const unknownCurrent = lib.effortPresentation([{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }], 'special', null, 0, null, 'Special');
   check('不在可选项的档位保留宿主名称', unknownCurrent.display.label === 'Special');
 }
+{
+  const snapshot = makeSnapshot({ provider: 'other', effort: 'default', levels: [
+    { id: 'default', name: 'Default' }, { id: 'off', name: 'Off' },
+    { id: 'low', name: 'Low' }, { id: 'high', name: 'High' },
+  ] });
+  const levels = lib.levelsOf(snapshot);
+  const view = lib.effortPresentation(levels, lib.effectiveEffortId(snapshot), null, 1);
+  check('目录中的 Default 不作为独立滑杆档位', levels.map(level => level.id).join(',') === 'off,low,high');
+  check('显式 Default 用默认读数和 Off 外观，不写入 Off', view.isDefault && view.index === 0 && !view.display.filled);
+  const calls = [];
+  const controller = lib.createCommitController({ getSnapshot: () => snapshot, directory: () => ({ select(value) {
+    calls.push(value.reasoningEffort); return new Promise(() => {});
+  } }) }, clock(), () => {});
+  check('显示 Default 不会主动写入', calls.length === 0);
+  controller.send({ id: 'off' });
+  check('用户选择 Off 后明确写入 off', calls.join(',') === 'off');
+  controller.dispose();
+}
 section('官方切换进行中');
 {
   const timers = clock(), calls = [];

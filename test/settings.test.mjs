@@ -83,4 +83,9 @@ const saved = JSON.parse(values.get(key));
 check('保存后写入当前格式并移除旧阈值', saved.menuTextColor === true && saved.theme.maxGradient.follow === false &&
   !Object.hasOwn(saved, 'sliderGradientThreshold') && !Object.hasOwn(saved.theme.maxGradient, 'threshold') &&
   saved.theme.effort.fromDark === '#123456' && typeof saved.theme.composer.glowDark === 'string');
+section('逐档变色存储');
+TestRenderer.act(() => a.writeSettings({ theme: { effort: { mode: 'level' }, maxGradient: { mode: 'level' } } }));
+const levelSaved = JSON.parse(values.get(key));
+check('基础和动效逐档模式写入当前配置', levelSaved.theme.effort.mode === 'level' && levelSaved.theme.maxGradient.mode === 'level');
+check('新的工厂实例重新读取后仍保留两种逐档模式', b.readSettings().theme.effort.mode === 'level' && b.readSettings().theme.maxGradient.mode === 'level');
 finish();

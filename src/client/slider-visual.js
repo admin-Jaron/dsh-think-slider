@@ -1,6 +1,6 @@
 import { clampNumber } from "./validation.js";
 import * as React from "react";
-import { sliderFraction, sliderBubblesOn, bubblesFor, fillWidthCss, mixRgb, thumbLeftCss } from "./algorithms.js";
+import { sliderFraction, sliderBubblesOn, bubblesFor, fillWidthCss, maxPairOf, mixColor, thumbLeftCss } from "./algorithms.js";
 
 /* ════════ 共享渲染：菜单滑杆的可视层（菜单与详情页预览共用）════════ */
 
@@ -28,6 +28,8 @@ function sliderVisualNodes(options) {
   var filled = display.filled === true;
   var colorT = display.fraction;
   var vc = options.vc;
+  var effectLevelColor = vc.sliderGradientFollow === false && vc.sliderGradientMode === "level";
+  var effectPair = effectLevelColor ? maxPairOf(vc) : null;
 
   var bubbles = null;
   if (options.disabled !== true && sliderBubblesOn(vc, display)) {
@@ -90,10 +92,12 @@ function sliderVisualNodes(options) {
           className: "dts-slider__fill",
           "data-dts-part": "fill",
           "data-max": sliderBubblesOn(vc, display) && vc.sliderGradientFollow === false ? "true" : undefined,
+          "data-effect-level": effectLevelColor ? "true" : undefined,
           "data-overlay": filled && vc.effortMode === "gradient" ? "true" : undefined,
           style: {
             width: filled ? fillWidthCss(fraction) : "0px",
-            background: filled ? mixRgb(colorT, vc.effortFrom, vc.effortTo) : undefined,
+            background: filled ? mixColor(colorT, vc.effortFrom, vc.effortTo, vc.effortSpace) : undefined,
+            "--dts-effect-color": effectPair ? mixColor(colorT, effectPair.from, effectPair.to, vc.effortSpace) : undefined,
           },
         },
         bubbles,

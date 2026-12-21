@@ -41,6 +41,8 @@ function levelsOf(state) {
   for (var i = 0; i < efforts.length; i += 1) {
     var effort = efforts[i];
     if (!effort || typeof effort.id !== "string" || effort.id.length === 0) continue;
+    // Default 表示模型决定的默认行为，不作为插件的独立强度档位。
+    if (effort.id.trim().toLowerCase() === "default") continue;
     // 与官方模型菜单一致：DeepSeek 的 Off 仅在它是模型默认档时可选。
     if (hidesOff && effort.id === "off" && defaultEffort !== "off") continue;
     out.push({

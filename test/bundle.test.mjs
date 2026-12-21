@@ -558,15 +558,15 @@ section("CSS");
     css.includes(".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success)") &&
     !css.includes(".dts-seat__meterFill[data-max") &&
     SOURCE.includes("background: meterBackgroundFor(vc, display)") &&
-    SOURCE.includes('setStyleIfChanged(fill.style, "background", typeof data.color === "string" ? data.color : "");') &&
+    SOURCE.includes('seatMeter.backgroundRecord = { requested: background, written: fill.style.background };') &&
     SOURCE.includes('setStyleIfChanged(fill.style, "height", clampNumber(data.pct, 0, 100) + "%");'));
   check("胶囊填充色同步颜色区间（用户设计）：非(MAX+渐变) = 采样纯色，思考档线性尺（与文字同源）",
-    SOURCE.includes("background: filled ? mixRgb(colorT, vc.effortFrom, vc.effortTo) : undefined") &&
+    SOURCE.includes("background: filled ? mixColor(colorT, vc.effortFrom, vc.effortTo, vc.effortSpace) : undefined") &&
     SOURCE.includes("var colorT = display.fraction;") &&
     css.includes("transition:width 120ms ease-out,background-color 200ms ease-out") &&
     (css.match(/background-color 200ms ease-out/g) ?? []).length >= 2);   // 滑杆 fill + 竖条 fill
   check("档位名文字换色：textColor 采样实色单独下发（独立开关 seatTextColor；渐变串绝不进 color）",
-    SOURCE.includes("textColor: vc.seatTextMode === \"solid\" ? vc.seatTextFixedColor : mixRgb(display.fraction, activeColorPair(vc, display).from, activeColorPair(vc, display).to)") &&
+    SOURCE.includes("textColor: vc.seatTextMode === \"solid\" ? vc.seatTextFixedColor : mixColor(display.fraction, activeColorPair(vc, display).from, activeColorPair(vc, display).to, vc.effortSpace)") &&
     SOURCE.includes('var color = typeof data.textColor === "string" ? data.textColor : "";') &&
     !SOURCE.includes("tStyle.color = data.color"));
   check("会话切换（DSH 原地换 sessionId 不重挂组件）：目录按 sid 重建、三条视效由桥创建期补发统一重放",

@@ -97,6 +97,18 @@ function setup({ captureFails = false, initial = 'high', defaultEffort, provider
 
 section('模型目录与官方菜单一致');
 {
+  const s = setup({ initial: 'default', levels: [
+    { id: 'default', name: 'Default' }, { id: 'off', name: 'Off' },
+    { id: 'low', name: 'Low' }, { id: 'high', name: 'High' },
+  ] });
+  check('目录有 Default 时滑杆只显示真实档位，并以 Off 外观展示默认态',
+    s.range().props.max === 2 && s.range().props.value === 0 &&
+    s.range().props['aria-valuetext'] === '默认档位' && s.fill().props.style.width === '0px' && s.calls.length === 0);
+  TestRenderer.act(() => { s.range().props.onPointerDown(s.event(14)); s.range().props.onPointerUp(s.event(14)); });
+  check('从 Default 点击 Off 才明确提交 Off', s.calls.length === 1 && s.calls[0].reasoningEffort === 'off');
+  s.close();
+}
+{
   const s = setup({ initial: null, defaultEffort: 'high' });
   check('模型声明 High 为默认档时，滑杆和宿主都显示 High', s.range().props.value === 2 && s.range().props['aria-valuetext'] === 'High' && s.seatValue.textContent === 'High' && s.calls.length === 0);
   TestRenderer.act(() => { s.range().props.onPointerDown(s.event(195)); s.range().props.onPointerUp(s.event(195)); });
@@ -367,6 +379,50 @@ section('动效触发后的自定义配色');
   check('动效渐变恢复单独的色对', s.fill().props['data-max'] === 'true' && s.seatFill().style.background.includes('#778899 0%, #ff0000 100%'));
   s.close(); s.finishParticleCleanup();
 }
+section('基础和动效逐档变色');
+{
+  const s = setup({ initial: 'low', settings: { sliderBubbles: false, theme: {
+    effort: { mode: 'solid', space: 'srgb', from: '#ff0000', to: '#00ff00', fromDark: '#0000ff', toDark: '#ffffff' },
+    bubbles: { threshold: 50 }, maxGradient: { follow: false, mode: 'solid', from: '#0000ff', to: '#ffffff', fromDark: '#ff0000', toDark: '#00ff00' },
+  } } });
+  let card;
+  TestRenderer.act(() => { card = TestRenderer.create(React.createElement(s.lib.PluginSettingsCard)); });
+  const options = label => card.root.findByProps({ role: 'group', 'aria-label': label }).findAllByType('button');
+  const preview = name => card.root.findByProps({ 'data-dts-part': name });
+  for (const label of ['颜色区间', '动效配色']) {
+    check(label + '选项顺序为逐档变色、固定、渐变', options(label).map(node => node.children.join('')).join('/') === '逐档变色/固定/渐变');
+    TestRenderer.act(() => segment(card.root, label, '逐档变色').props.onClick());
+  }
+  check('两个逐档模式都展示亮暗起始色与结束色输入',
+    ['颜色区间 起始色 HEX', '颜色区间 深色 结束色 HEX', '动效配色 起始色 HEX', '动效配色 深色 结束色 HEX']
+      .every(label => card.root.findAllByType('input').some(node => node.props['aria-label'] === label)));
+  TestRenderer.act(() => preview('preview-range').props.onChange({ currentTarget: { value: '3' } }));
+  check('未保存时预览基础逐档中间色，会话仍为原有固定色',
+    preview('fill').props.style.background === 'rgb(128, 128, 0)' &&
+    s.fill().props.style.background === 'rgb(255, 0, 0)' && s.lib.readSettings().theme.effort.mode === 'solid');
+  TestRenderer.act(() => card.root.findByProps({ className: 'dts-card__save' }).props.onClick());
+  TestRenderer.act(() => s.changeModel('p', 'm', 'high'));
+  check('保存后会话滑杆、跟随竖条和文字使用基础逐档颜色',
+    s.lib.readSettings().theme.effort.mode === 'level' && s.lib.readSettings().theme.maxGradient.mode === 'level' &&
+    s.fill().props.style.background === 'rgb(128, 128, 0)' && s.seatFill().style.background === 'rgb(128, 128, 0)' &&
+    s.seatValue.style.color === 'rgb(128, 128, 0)' && s.rowValue.style.color === 'rgb(128, 128, 0)');
+  TestRenderer.act(() => s.lib.writeSettings({ sliderBubbles: true }));
+  check('动效触发后滑杆覆盖色、竖条和文字同步使用动效逐档颜色',
+    s.fill().props['data-max'] === 'true' && s.fill().props['data-effect-level'] === 'true' &&
+    s.fill().props.style['--dts-effect-color'] === 'rgb(128, 128, 255)' &&
+    s.seatFill().style.background === 'rgb(128, 128, 255)' && s.rowValue.style.color === 'rgb(128, 128, 255)');
+  check('预览与会话动效逐档中间色一致', preview('fill').props['data-effect-level'] === 'true' &&
+    preview('fill').props.style['--dts-effect-color'] === 'rgb(128, 128, 255)');
+  TestRenderer.act(() => card.root.findByProps({ 'aria-label': '外观' }).findAllByType('button').find(node => node.children.includes('深色')).props.onClick());
+  check('深色预览使用独立的动效逐档色对', preview('fill').props.style['--dts-effect-color'] === 'rgb(128, 128, 0)');
+  TestRenderer.act(() => s.setReducedMotion(true));
+  check('开启减少动态效果后恢复基础逐档颜色', !s.fill().props['data-max'] && s.seatFill().style.background === 'rgb(128, 128, 0)');
+  TestRenderer.act(() => s.setReducedMotion(false));
+  TestRenderer.act(() => s.changeModel('p', 'm', 'low'));
+  check('低于动效位置时保持基础逐档颜色', !s.fill().props['data-max'] && s.seatFill().style.background === 'rgb(255, 0, 0)');
+  TestRenderer.act(() => card.unmount());
+  s.close();
+}
 {
   const s = setup({ initial: 'low', levels: [{ id: 'low', name: 'Low' }], settings: { theme: {
     effort: { mode: 'solid', from: '#112233' }, bubbles: { threshold: 0 },
@@ -524,7 +580,7 @@ section('设置保存后同步已打开的会话');
   TestRenderer.act(() => input('颜色区间 HEX').props.onChange({ currentTarget: { value: '#234567' } }));
   TestRenderer.act(() => input('模型选框 描边 浅色 HEX').props.onChange({ currentTarget: { value: '#345678' } }));
   TestRenderer.act(() => input('输入框 描边 深色 HEX').props.onChange({ currentTarget: { value: '#456789' } }));
-  TestRenderer.act(() => input('渐变色对 起始色 HEX').props.onChange({ currentTarget: { value: '#6789ab' } }));
+  TestRenderer.act(() => input('动效配色 起始色 HEX').props.onChange({ currentTarget: { value: '#6789ab' } }));
   TestRenderer.act(() => input('动效速度').props.onChange({ currentTarget: { value: '2' } }));
   TestRenderer.act(() => input('动效数量').props.onChange({ currentTarget: { value: '5' } }));
   TestRenderer.act(() => input('动效出现位置').props.onChange({ currentTarget: { value: '0' } }));

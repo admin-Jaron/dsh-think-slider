@@ -38,7 +38,8 @@ function firstSpanText(row) {
   return "";
 }
 
-/** 收起态模型席按钮里「档位名」那段文字：按文字认（官方用哈希 class）。 */
+/** 官方按钮的模型名和档位名是独立的直接子 span。跳过模型名以及带子元素的
+ *  图标/扩展内容，只在模型名后查找纯文字档位；结构不明确时不改宿主。 */
 function findSeatEffort(doc, composer, expectedLabels) {
   if (!doc || !composer || typeof composer.querySelectorAll !== "function") return null;
   var wanted = normalizedNames(expectedLabels);
@@ -46,11 +47,47 @@ function findSeatEffort(doc, composer, expectedLabels) {
   try {
     // 只扫 composer 子树（比全文档再 contains 过滤小几个数量级）
     var seats = composer.querySelectorAll('button[aria-haspopup="menu"]');
-    for (var i = 0; i < seats.length; i += 1) {
-      var spans = seats[i].querySelectorAll("span");
-      for (var j = 0; j < spans.length; j += 1) {
-        if (wanted.indexOf(compactText(spans[j].textContent)) >= 0) return spans[j];
+    var markedSeat = null;
+    for (var s = 0; s < seats.length; s += 1) {
+      if (seats[s].querySelector && seats[s].querySelector("[data-provider-id][data-model-id]")) {
+        markedSeat = seats[s];
+        break;
       }
+    }
+    // 模型目录暂不可用时标签没有 data 属性；展开的官方菜单仍可确定按钮。
+    if (!markedSeat && typeof doc.getElementById === "function") {
+      for (var q = 0; q < seats.length; q += 1) {
+        var menuId = seats[q].getAttribute && seats[q].getAttribute("aria-controls");
+        var menu = menuId ? doc.getElementById(menuId) : null;
+        if (menu && menu.getAttribute && menu.getAttribute("data-model-menu") !== null) { markedSeat = seats[q]; break; }
+      }
+    }
+    if (!markedSeat && seats.length > 1) return null;
+    for (var i = 0; i < seats.length; i += 1) {
+      if (markedSeat && seats[i] !== markedSeat) continue;
+      var children = seats[i].children;
+      var seenModel = false;
+      var match = null;
+      // 新旧官方按钮均为模型外层 span + 档位 span；优先使用官方模型标记，
+      // 避免团队图标或标签插槽内的文字被当作模型或档位。
+      var markedModel = null;
+      for (var m = 0; children && m < children.length; m += 1) {
+        var candidate = children[m];
+        if (String(candidate.tagName || "").toUpperCase() !== "SPAN") continue;
+        if (candidate.querySelector && candidate.querySelector("[data-provider-id][data-model-id]")) { markedModel = candidate; break; }
+      }
+      for (var j = 0; children && j < children.length; j += 1) {
+        var child = children[j];
+        if (String(child.tagName || "").toUpperCase() !== "SPAN") continue;
+        if (child.getAttribute && child.getAttribute("data-dts-part") === "seat-think") continue;
+        if (markedModel && !seenModel) { if (child === markedModel) seenModel = true; continue; }
+        if (!seenModel && child.querySelector && child.querySelector("svg")) continue;
+        var text = compactText(child.textContent);
+        if (!text) continue;
+        if (!seenModel) { seenModel = true; continue; }
+        if ((child.childElementCount || 0) === 0 && wanted.indexOf(text) >= 0) match = child;
+      }
+      if (match !== null) return match;
     }
   } catch (error) {
     return null;
@@ -394,8 +431,13 @@ function createMenuBridge(options) {
       setAttrIfChanged(fill, "data-on", data.on === true);
       // 高度/颜色都走「值没变不写」（scan 每帧重进，免付 CSSOM 解析）
       setStyleIfChanged(fill.style, "height", clampNumber(data.pct, 0, 100) + "%");
-      // 颜色 = 颜色区间在当前档位的采样色（随拖动实时变）
-      setStyleIfChanged(fill.style, "background", typeof data.color === "string" ? data.color : "");
+      // CSSOM 可能重排渐变简写；记录写入后的值，避免每次扫描都重写样式。
+      var background = typeof data.color === "string" ? data.color : "";
+      var bg = seatMeter.backgroundRecord;
+      if (!bg || bg.requested !== background || fill.style.background !== bg.written) {
+        fill.style.background = background;
+        seatMeter.backgroundRecord = { requested: background, written: fill.style.background };
+      }
     }
     if (seatMeter.textEl.style) {
       var textStyle = seatMeter.textEl.style;

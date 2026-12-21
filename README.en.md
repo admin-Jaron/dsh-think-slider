@@ -8,12 +8,12 @@ A reasoning-effort UI plugin for DeepSeek Harness (DSH). It adds a level slider 
 
 - **Level slider:** A slider appears in the model menu's reasoning-effort row. Drag to preview a level and release to submit; keyboard controls are also supported. Level dots, hover enlargement, and the level effect can be configured independently. The bubble effect supports Calm or Lively flow, with adjustable count, speed multiplier (0.2–4×), and start position.
 - **Menu level text:** Both presets enable coloring that follows the level. It can also be disabled or set to a fixed color, including when the slider is off.
-- **Model selector:** An energy meter appears beside the effort label. The label can follow the level color or use a fixed color. The meter and label coloring can be disabled independently.
+- **Model selector:** An energy meter appears beside the effort label. It can follow the active colors or use its own fixed color or gradient; gradients span the meter's full height. The label can follow the level color or use a fixed color. The meter and label coloring can be disabled independently.
 - **Composer:** Configure the border, glow, and floating particles independently. Border and glow each have light and dark colors; the model selector and composer have separate settings. Existing glow colors inherit their previous border colors.
-- **Colors and style presets:** Default and High speed provide base and effect colors as well as decorations; both presets disable the model selector border and glow. Base colors and custom effect colors can each be fixed or gradient, with separate light and dark values. Effect colors apply while the effect is visible; disabling the effect or enabling reduced motion restores the base colors. Colors can be selected or entered as HEX, with three-digit shorthand expanded on blur.
+- **Colors and style presets:** Default and High speed provide base and effect colors as well as decorations; both presets disable the model selector border and glow. Base and custom effect colors can each use a color sampled by level, a fixed color, or a gradient, with separate light and dark values. A slider gradient spans the whole track and is revealed up to the current level. Effect colors apply while the effect is visible; disabling the effect or enabling reduced motion restores the base colors. Colors can be selected or entered as HEX, with three-digit shorthand expanded on blur.
 - **Preview:** Edits enter a draft and appear in the preview immediately. Light, dark, and system appearance choices affect the preview only. Select **Save** to apply the draft to sessions, **Discard** to abandon it, or **Reset to defaults** to reset and save all settings immediately. The preview simulates 1–6 thinking levels; actual model levels come from DSH and are not limited by the preview.
 
-When no effort is selected, the display follows the model directory’s declared default. If none is declared, it uses the Off appearance. The plugin does not write a level automatically. If the host does not confirm a submitted level within 10 seconds, the plugin restores the display and reports a timeout; an already issued host request is not necessarily canceled.
+When no effort is selected, the display follows the model directory’s declared default. If none is declared, or the current level is Default, it uses the Off appearance. Default is not a slider level, and the plugin does not write Off automatically. If the host does not confirm a submitted level within 10 seconds, the plugin restores the display and reports a timeout; an already issued host request is not necessarily canceled.
 
 Existing colors are retained for both appearances. Selecting a preset loads its colors and other style parameters.
 
@@ -43,8 +43,11 @@ The following commands and the `src/`, `scripts/`, `test/`, and `docs/` director
 ```bash
 pnpm install    # install development and test dependencies
 npm test        # check the client bundle and run offline tests
+npm run test:browser # exercise real DOM interaction in local Chrome
 npm run build   # build the client bundle only
 ```
+
+Browser tests require Node.js 22.4 or later and use `google-chrome` by default; set `CHROME_BIN` to a Chrome or Chromium executable if needed. `npm run perf:browser` also measures a simulated page-update workload.
 
 The ES modules in `src/client/` are bundled by `scripts/build.mjs` into `lib/client.js`, a single-file `window.__ModuleLoader__.load` factory. Tests cover the generated bundle and source algorithms. See `docs/` for structure, design, and verification records.
 
