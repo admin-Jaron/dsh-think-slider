@@ -60,6 +60,40 @@ try {
   assert.equal(checked(0, 'seatThink'), false);
   assert.equal(checked(1, 'sliderStops'), false);
 
+  // A save can update storage before the second editor receives new props.
+  // Its later click in the same batch is a new explicit edit, not a no-op.
+  TestRenderer.act(() => reset(0));
+  TestRenderer.act(() => { toggle(0, 'sliderStops'); toggle(1, 'sliderStops'); });
+  TestRenderer.act(() => { save(0); toggle(1, 'sliderStops'); });
+  assert.equal(checked(1, 'sliderStops'), true, 'same-batch edits must use the latest stored value');
+  assert.equal(card(1).findByProps({ className:'dts-card__save' }).props.disabled, false);
+  TestRenderer.act(() => save(1));
+  assert.equal(readSettings().sliderStops, true, 'the later explicit edit must be saved');
+
+  // Theme fields follow the same rule: returning to the old saved value is an
+  // explicit edit when another editor has just saved a different value.
+  TestRenderer.act(() => reset(0));
+  TestRenderer.act(() => { changeRange(0, '档位动效 速度', 3); changeRange(1, '档位动效 速度', 2); });
+  TestRenderer.act(() => { save(0); changeRange(1, '档位动效 速度', 1); });
+  assert.equal(range(1, '档位动效 速度').props.value, 1, 'theme edits must use the latest stored value');
+  assert.equal(card(1).findByProps({ className:'dts-card__save' }).props.disabled, false);
+  TestRenderer.act(() => save(1));
+  assert.equal(readSettings().theme.bubbles.speed, 1, 'the explicit theme edit must be saved');
+
+  // Storage can change before its event arrives. An edit made meanwhile and
+  // equal to the stale saved value must survive the event and remain savable.
+  TestRenderer.act(() => reset(0));
+  TestRenderer.act(() => changeRange(1, '档位动效 速度', 2));
+  const externalSpeed = JSON.parse(JSON.stringify(readSettings()));
+  externalSpeed.theme.bubbles.speed = 3;
+  values.set('dsh-think-slider.settings', JSON.stringify(externalSpeed));
+  TestRenderer.act(() => changeRange(1, '档位动效 速度', 1));
+  TestRenderer.act(() => window.dispatchEvent({ type:'storage', key:'dsh-think-slider.settings' }));
+  assert.equal(range(1, '档位动效 速度').props.value, 1, 'an edit made before the storage event must survive it');
+  assert.equal(card(1).findByProps({ className:'dts-card__save' }).props.disabled, false);
+  TestRenderer.act(() => save(1));
+  assert.equal(readSettings().theme.bubbles.speed, 1, 'the edit made before the storage event must be saved');
+
   TestRenderer.act(() => reset(0));
   TestRenderer.act(() => { changeRange(0, '档位动效 数量', 21); changeRange(1, '档位动效 速度', 2); });
   TestRenderer.act(() => save(0));

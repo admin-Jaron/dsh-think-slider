@@ -249,7 +249,8 @@ function updateDraftPatch(current, patch, saved, force) {
   return reconcileDraft({ changes: next, preset: preset }, saved);
 }
 
-/** 保存回调接收合并后的草稿及字段补丁，宿主可用补丁合并最新存储。 */
+/** 保存回调接收合并后的草稿及字段补丁，宿主可用补丁合并最新存储。
+ *  getSettings 可选：提供时以它读到的最新存储判定草稿是否算新改动。 */
 function SettingsEditor(props) {
   useSource(props && props.__ctx && props.__ctx.locale, null);
   var saved = props.settings;
@@ -277,7 +278,10 @@ function SettingsEditor(props) {
   var draftJson = React.useMemo(function () { return !changes ? null : JSON.stringify(draft); }, [draft]);
   var dirty = draftJson !== null && draftJson !== savedJson;
   var patch = function (p, force) {
-    setDraft(function (current) { return updateDraftPatch(current, p, saved, force); });
+    // props 可能落后于存储（另一设置页刚保存、storage 事件未到）：是否算新改动以最新存储为准，
+    // 否则「改回旧已保存值」的显式编辑会被当成无变化而丢失。
+    var latest = typeof props.getSettings === "function" ? props.getSettings() : saved;
+    setDraft(function (current) { return updateDraftPatch(current, p, latest, force); });
   };
   var patchTheme = function (p) {
     patch({ theme: p });
