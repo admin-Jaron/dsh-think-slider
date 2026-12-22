@@ -706,7 +706,7 @@ section('独立描边和辉光颜色');
   TestRenderer.act(() => card.unmount());
   s.close();
 }
-section('桥重放与主实例切换');
+section('多个输入框与同一输入框的实例交接');
 {
   const first = setup({ settings: { theme: { seat: { borderOn: true } } } });
   const composer = makeEl('div'); composer.setAttribute('data-composer-card', '1');
@@ -731,12 +731,23 @@ section('桥重放与主实例切换');
   TestRenderer.act(() => { third = TestRenderer.create(React.createElement(first.lib.HighSpeedPanel, { sessionId: 's3', __ctx: ctx }), {
     createNodeMock: node => node.props['data-dts-part'] === 'anchor' ? otherAnchor : null,
   }); });
-  check('非主实例不会修改输入框样式', composer.getAttribute('data-dts-glow') === null);
+  check('不同输入框同时应用插件样式', first.composer.getAttribute('data-dts-glow') === '1' &&
+    composer.getAttribute('data-dts-glow') === '1' && otherComposer.getAttribute('data-dts-glow') === '1');
+  const duplicateAnchor = makeEl('span'); duplicateAnchor.parentNode = composer;
+  let duplicate;
+  TestRenderer.act(() => { duplicate = TestRenderer.create(React.createElement(first.lib.HighSpeedPanel, { sessionId: 's4', __ctx: ctx }), {
+    createNodeMock: node => node.props['data-dts-part'] === 'anchor' ? duplicateAnchor : null,
+  }); });
+  const indicators = () => seat.children.filter(node => node.className === 'dts-seat');
+  check('同一输入框的重复实例不会重复注入', indicators().length === 1);
   TestRenderer.act(() => first.renderer.unmount());
-  check('主实例卸载且剩余多个实例时选出一个接管', composer.getAttribute('data-dts-glow') === '1');
-  check('主实例卸载后幸存实例重新应用选框颜色和描边', value.style.color !== '' && seat.getAttribute('data-dts-seat') === '1');
+  check('其他输入框卸载不影响当前输入框', composer.getAttribute('data-dts-glow') === '1' && indicators().length === 1);
+  const oldIndicator = indicators()[0];
   TestRenderer.act(() => second.unmount());
-  check('新的主实例卸载后其余实例继续接管', otherComposer.getAttribute('data-dts-glow') === '1');
+  check('同一输入框的主实例卸载后由重复实例接管', composer.getAttribute('data-dts-glow') === '1' &&
+    value.style.color !== '' && seat.getAttribute('data-dts-seat') === '1' && indicators().length === 1 && indicators()[0] !== oldIndicator);
+  TestRenderer.act(() => duplicate.unmount());
+  check('独立输入框不受另一输入框卸载影响', otherComposer.getAttribute('data-dts-glow') === '1');
   TestRenderer.act(() => third.unmount());
   delete globalThis.document; delete globalThis.window;
 }

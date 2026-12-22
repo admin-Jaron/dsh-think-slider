@@ -146,6 +146,21 @@ try {
     const old=document.querySelector('#row'), row=old.cloneNode(false);
     row.innerHTML='<span>推理等级</span><span id="row-value">Low</span>'; old.replaceWith(row);})()`);
   await new Promise(resolve => setTimeout(resolve, 100));
+  await evaluate('window.fixture.mountSecondary()');
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal(await evaluate(`!!document.querySelector('#row [data-dts-part="range"]') &&
+    !!document.querySelector('#row2 [data-dts-part="range"]') && !!document.querySelector('#seat2 .dts-seat')`), true,
+    '两个独立会话输入框应同时注入滑杆和指示条');
+  await evaluate(`document.querySelector('#row2 [data-dts-part="range"]').focus()`);
+  await call('Input.dispatchKeyEvent', { type:'rawKeyDown', key:'End', code:'End', windowsVirtualKeyCode:35 });
+  await call('Input.dispatchKeyEvent', { type:'keyUp', key:'End', code:'End', windowsVirtualKeyCode:35 });
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.deepEqual(await evaluate(`({main:window.fixture.calls, secondary:window.fixture.secondaryCalls(), mainText:document.querySelector('#effort').textContent})`),
+    {main:[], secondary:['max'], mainText:'Low'}, '另一个会话的档位操作不得写入主会话');
+  await evaluate('window.fixture.unmountSecondary()');
+  await new Promise(resolve => setTimeout(resolve, 80));
+  assert.equal(await evaluate(`!!document.querySelector('#row [data-dts-part="range"]') && !!document.querySelector('#seat .dts-seat')`), true,
+    '关闭另一个会话不得移除当前会话的插件');
   const visualSeatOrder = selector => evaluate(`(() => [...document.querySelector('${selector}').querySelectorAll('[data-dts-seat-part]')]
     .filter(node => getComputedStyle(node).display !== 'none')
     .sort((a,b) => a.getBoundingClientRect().left-b.getBoundingClientRect().left)

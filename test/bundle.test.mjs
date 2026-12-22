@@ -587,12 +587,12 @@ section("CSS");
     !SOURCE.includes("vc.glowOn") && !SOURCE.includes("vc.glowLight") && !SOURCE.includes("vc.glowDark") &&
     !SOURCE.includes("vc.surfaceLight") && !SOURCE.includes("vc.surfaceDark") &&
     !SOURCE.includes("--dts-composer-surface"));
-  check("主实例在 effect 中选举，并由队列中的第一个幸存实例接管",
-    SOURCE.includes("var __dtsLivePanels = [];") &&
-    SOURCE.includes("__dtsLivePanels[0] && __dtsLivePanels[0].token === token") &&
-    !SOURCE.includes("__dtsInstanceSeq"));
+  check("每个输入框独立选主，同一输入框的重复实例可接管",
+    SOURCE.includes("var composerPanels = new WeakMap();") &&
+    SOURCE.includes("group[0].primary = true; group[0].setPrimary(true);") &&
+    !SOURCE.includes("__dtsLivePanels"));
   check("锚点恒渲染 + 非主实例在桥的 anchor 访问器被拦（return null 在 hooks 后会弄乱 hook 顺序）",
-    SOURCE.includes("return isPrimaryRef.current === true ? anchorRef.current : null;") &&
+    SOURCE.includes("claimPanel(panel, composerFromAnchor(anchor)) ? anchor : null") &&
     !SOURCE.includes("if (!isPrimary) return null;"));
   check("粒子画布：固定回退定位 + 壳内层级（-1/-2，波已删，粒子在内容之下）",
     css.includes(".dts-canvas{position:fixed;z-index:60;pointer-events:none}") &&
@@ -644,7 +644,7 @@ section("i18n 词典");
 section("共存守卫 + DOM 桥");
 {
   const bridgeFns = [
-    "stillInDoc", "compactText", "normalizedNames", "firstSpanText", "findSeatEffort", "findEffortRow", "warnRowAnchorLost", "foreignSliderIn", "createMenuBridge",
+    "stillInDoc", "composerFromAnchor", "compactText", "normalizedNames", "firstSpanText", "findSeatEffort", "findEffortRow", "warnRowAnchorLost", "foreignSliderIn", "createMenuBridge",
   ].map((name) => extractFunction(SOURCE, name)).join("\n\n");
   const paddingDecl = /var ROW_PADDING_BLOCK = ([^;]+);/.exec(SOURCE)?.[1]
     ?? (() => { throw new Error("产物里找不到 ROW_PADDING_BLOCK"); })();

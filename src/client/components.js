@@ -8,14 +8,41 @@ import { EMPTY_SNAPSHOT, levelsOf, modelKeyOf, resolveLevels, effectiveEffortId,
 import { effortPresentation, applyThemeVars } from "./algorithms.js";
 import { createDirectoryAccess } from "./directory.js";
 import { createCommitController } from "./commit.js";
-import { createMenuBridge } from "./bridge.js";
+import { composerFromAnchor, createMenuBridge } from "./bridge.js";
 import { useThinkVisual, useThinkSurface } from "./think-runtime.js";
 import { SliderControl } from "./slider-control.js";
 
 /* ════════════════════════════ 组件 ════════════════════════════ */
 
-/** 同一工厂中的面板选举主实例，避免同一输入框重复注入。 */
-var __dtsLivePanels = [];
+/** 每个输入框单独选主，防止重叠挂载时重复注入。 */
+var composerPanels = new WeakMap();
+function releasePanel(panel) {
+  var composer = panel.composer;
+  var group = composer && composerPanels.get(composer);
+  if (group) {
+    var index = group.indexOf(panel);
+    if (index >= 0) group.splice(index, 1);
+    if (group.length === 0) composerPanels.delete(composer);
+    else if (index === 0) { group[0].primary = true; group[0].setPrimary(true); }
+  }
+  panel.composer = null;
+  panel.primary = false;
+}
+function claimPanel(panel, composer) {
+  var wasPrimary = panel.primary;
+  if (panel.composer !== composer) {
+    releasePanel(panel);
+    if (composer) {
+      var group = composerPanels.get(composer);
+      if (!group) { group = []; composerPanels.set(composer, group); }
+      group.push(panel);
+      panel.composer = composer;
+      panel.primary = group[0] === panel;
+    }
+  }
+  if (wasPrimary !== panel.primary) panel.setPrimary(panel.primary);
+  return panel.primary;
+}
 
 function subscribeHostAppearance(listener) {
   if (typeof document === "undefined" || !document.body || typeof MutationObserver === "undefined") return function () {};
@@ -37,35 +64,17 @@ function HighSpeedPanelInner(props) {
   var ctx = props.__ctx;
   var sessionId = typeof props.sessionId === "string" ? props.sessionId : null;
 
-  /* 在 effect 中选举主实例；卸载后将控制权交给队列中的第一个幸存实例。 */
+  /* 生命周期归属以输入框为单位，避免多个会话互相抢占。 */
   var isPrimaryState = React.useState(false);
   var isPrimary = isPrimaryState[0];
   var setIsPrimary = isPrimaryState[1];
-  var panelTokenRef = React.useRef(null);
-  // 主实例镜像 ref：桥的 anchor 访问器用它拦非主实例（不重建桥即可生效/失效）
-  var isPrimaryRef = React.useRef(false);
-  isPrimaryRef.current = isPrimary;
+  var panelRef = React.useRef(null);
   React.useEffect(function () {
-    var token = {};
-    var entry = {
-      token: token,
-      recheck: function () {
-        if (__dtsLivePanels[0] && __dtsLivePanels[0].token === token && panelTokenRef.current !== null) {
-          setIsPrimary(true);
-        }
-      },
-    };
-    panelTokenRef.current = token;
-    __dtsLivePanels.push(entry);
-    if (__dtsLivePanels.length === 1) setIsPrimary(true);
+    var panel = { composer: null, primary: false, setPrimary: setIsPrimary };
+    panelRef.current = panel;
     return function () {
-      panelTokenRef.current = null;
-      for (var i = 0; i < __dtsLivePanels.length; i += 1) {
-        if (__dtsLivePanels[i].token === token) { __dtsLivePanels.splice(i, 1); break; }
-      }
-      for (var j = 0; j < __dtsLivePanels.length; j += 1) {
-        try { __dtsLivePanels[j].recheck(); } catch (error) { /* 单个失活不拖累其它 */ }
-      }
+      panelRef.current = null;
+      releasePanel(panel);
     };
   }, []);
 
@@ -160,7 +169,10 @@ function HighSpeedPanelInner(props) {
     var bridge = createMenuBridge({
       doc: typeof document === "undefined" ? null : document,
       win: typeof window === "undefined" ? null : window,
-      anchor: function () { return isPrimaryRef.current === true ? anchorRef.current : null; },
+      anchor: function () {
+        var panel = panelRef.current, anchor = anchorRef.current;
+        return panel && claimPanel(panel, composerFromAnchor(anchor)) ? anchor : null;
+      },
       active: function () { return menuActiveRef.current === true; },
       onChange: function (next) {
         if (next === null && interaction.isDragging()) cancelDragAndPending();
@@ -186,8 +198,7 @@ function HighSpeedPanelInner(props) {
     };
   }, [ctx, sessionId]);
 
-  /** 档位是后到的（目录 load 完才有 efforts），MO 不一定响 → 主动重扫。
-      选为主实例也要扫一次：锚点门（isPrimaryRef）刚开，桥还没找到 composer。 */
+  /** 目录就绪或当前实例接管输入框时，主动重扫宿主。 */
   React.useEffect(function () {
     if (bridgeRef.current !== null) bridgeRef.current.scan();
   }, [levelCount, vc.sliderOn, isPrimary]);
@@ -317,12 +328,7 @@ function HighSpeedPanelInner(props) {
     applyThemeVars(baseVc);
   }, [baseVc]);   // 变量串由多键拼成（采样/渐变对/色彩空间/描边色）——按对象整体跟，漏键 = 保存后样式不生效
 
-  /* HS 输入框描边 / 辉光：两个独立开关、同一套「composer 壳挂布尔 data 属性」机制
-     （1040ms 过渡；摘掉即还原；桥的 setComposerAmbience 一次下发，deps 变化即重新下发）。
-     卸载时的还原由 bridge.dispose 统一承担（清册遍历 composerFlagHosts 摘全部标记），
-     组件层不重复兜底——桥 effect 的 cleanup 先把 bridgeRef 置 null，任何「卸载再下发」
-     的兜底 effect 都必然拿不到桥。非主实例不手工 AND：桥的锚点门让 composerOf() 恒
-     null、setComposerFlag 自然 no-op——主实例判定只收敛在锚点门单一机制。 */
+  /* 输入框描边和辉光分别下发；桥负责节点替换和卸载时的清理。 */
   var ambienceData = {
     backdrop: vc.composerBorderOn === true,
     glow: vc.composerGlowOn === true,
@@ -337,9 +343,7 @@ function HighSpeedPanelInner(props) {
   }, [vc.composerBorderOn, vc.composerGlowOn]);
 
 
-  /* 非「主实例」不 return null：锚点恒渲染（隐形无副作用），
-     失效下沉到桥的 anchor 访问器（isPrimaryRef）——return null 在 hooks 之后
-     会让 isPrimary 翻转时 hook 数量变化（Rules of Hooks 违规）。 */
+  /* 重复实例仍保留锚点，以便当前输入框的主实例卸载后接管。 */
 
   /* 会话适配：将通用滑杆的草稿和提交接入 DSH。 */
   function cancelDragAndPending() {

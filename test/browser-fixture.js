@@ -66,6 +66,7 @@ const previewCtx = { sessions:{list,binding:id => id === 'browser-test' ? {sessi
 const binding = { session };
 previewCtx.sessions.binding = id => id === 'browser-test' ? binding : null;
 previewRoot.render(React.createElement(PluginSettingsCard,{__ctx:previewCtx}));
+let secondary = null;
 window.fixture = { composer, seat, menu, calls,
   setIndicator: value => writeSettings({ seatThink: value }),
   setEffortLabel(value) { effortLabel = value; },
@@ -76,6 +77,35 @@ window.fixture = { composer, seat, menu, calls,
     document.querySelector('#row-value').textContent = label;
     for (const fn of listeners) fn();
   },
+  mountSecondary() {
+    const container = document.createElement('div');
+    container.innerHTML = `<div data-composer-card style="width:320px;margin:30px;padding:8px">
+      <button id="seat2" aria-haspopup="menu" aria-expanded="true" aria-controls="menu2">
+        <span><span data-provider-id="p" data-model-id="m">High</span></span><span id="effort2">Low</span>
+      </button><div id="plugin2"></div></div>
+      <div id="menu2" data-model-menu><button id="row2" role="menuitem"><span>推理等级</span><span id="row-value2">Low</span></button></div>`;
+    document.body.appendChild(container);
+    let local = { ...snapshot, current: { ...snapshot.current, reasoningEffort:'low' } };
+    const subscribers = new Set(), localCalls = [];
+    const localDirectory = {
+      store:{ getSnapshot:()=>local, subscribe(fn) { subscribers.add(fn); return ()=>subscribers.delete(fn); } },
+      load:()=>Promise.resolve(),
+      select(selection) {
+        localCalls.push(selection.reasoningEffort);
+        local = { ...local, current:selection };
+        const label = { low:'Low', high:'High', max:'Max' }[selection.reasoningEffort];
+        document.querySelector('#effort2').textContent = label;
+        document.querySelector('#row-value2').textContent = label;
+        for (const fn of subscribers) fn();
+        return Promise.resolve({ok:true});
+      },
+    };
+    const localRoot = createRoot(document.querySelector('#plugin2'));
+    localRoot.render(React.createElement(HighSpeedPanel, { sessionId:'secondary', __ctx:{ modelDirectories:{directoryFor:()=>localDirectory} } }));
+    secondary = { root:localRoot, container, calls:localCalls };
+  },
+  secondaryCalls: () => secondary.calls,
+  unmountSecondary() { secondary.root.unmount(); secondary.container.remove(); secondary = null; },
   setSeatOrder: value => writeSettings({ seatOrder: value }),
   setSeatDecorations: value => writeSettings({ seatThink: value, seatTextColor: value,
     theme: { seat: { borderOn: value, glowOn: value } } }),

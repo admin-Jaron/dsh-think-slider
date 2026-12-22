@@ -13,6 +13,16 @@ function stillInDoc(doc, el) {
   try { return !!(doc && doc.documentElement && doc.documentElement.contains(el)); } catch (error) { return false; }
 }
 
+/** 根据插槽锚点找到所属输入框。 */
+function composerFromAnchor(node) {
+  var el = node;
+  while (el && el.nodeType === 1) {
+    if (typeof el.getAttribute === "function" && el.getAttribute("data-composer-card") !== null) return el;
+    el = el.parentNode;
+  }
+  return null;
+}
+
 /** 档位名空白归一（官方渲染可能在名里加空格，按归一后文字认）。 */
 function compactText(value) {
   return typeof value === "string" ? value.replace(/\s+/g, "") : "";
@@ -211,14 +221,7 @@ function createMenuBridge(options) {
 
   /** 本会话的 composer 容器：从锚点向上找官方标记。 */
   function composerOf() {
-    var node = anchor();
-    if (!node) return null;
-    var el = node;
-    while (el && el.nodeType === 1) {
-      if (typeof el.getAttribute === "function" && el.getAttribute("data-composer-card") !== null) return el;
-      el = el.parentNode;
-    }
-    return null;
+    return composerFromAnchor(anchor());
   }
 
   /** 临时预览只覆盖已识别的文字；恢复时尊重宿主期间写入的新值。 */
@@ -669,4 +672,4 @@ function createMenuBridge(options) {
   };
 }
 
-export { createMenuBridge };
+export { composerFromAnchor, createMenuBridge };
