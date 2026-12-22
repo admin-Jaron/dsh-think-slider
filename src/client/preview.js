@@ -9,6 +9,7 @@ import { SEAT_CLASS, SEAT_METER_FILL_CLASS, SEAT_METER_HTML } from "./seat-indic
 import { setMeterDragFraction } from "./slider-visual.js";
 import { SliderControl } from "./slider-control.js";
 import { modelPreviewClasses, composerPreviewClasses } from "./preview-host-styles.js";
+import { observeHostStyles } from "./host-style-observer.js";
 import { usePreviewSession, OfficialSessionControl } from "./preview-session.js";
 import { useThinkVisual, useThinkSurface } from "./think-runtime.js";
 import { themeSliderRow } from "./settings-row.js";
@@ -101,19 +102,7 @@ function usePreviewAppearance(mode) {
       stylesState[1]({ model: modelPreviewClasses(document), composer: composerPreviewClasses(document) });
     };
     update();
-    if (typeof MutationObserver === "undefined" || !document.head) return undefined;
-    // head 的写入（宿主/其它插件注 style、本插件原地更新变量层）往往成串发生：
-    // 收敛成一次 trailing 去抖的全量重收，不为每次突变各付一遍 O(全部规则)。
-    var timer = null;
-    var observer = new MutationObserver(function () {
-      if (timer !== null) clearTimeout(timer);
-      timer = setTimeout(function () { timer = null; update(); }, 150);
-    });
-    observer.observe(document.head, { childList: true, subtree: true, characterData: true });
-    return function () {
-      observer.disconnect();
-      if (timer !== null) clearTimeout(timer);
-    };
+    return observeHostStyles(document, update);
   }, [dark]);
   return { dark: dark, tokens: tokenState[0], hostStyles: stylesState[0] };
 }
@@ -155,10 +144,6 @@ function SliderPreview(props) {
     setMeterDragFraction(fill, fraction);
   }, []);
   var levels = React.useMemo(function () { return makePreviewLevels(count); }, [count]);
-  // 外观暗色的 ref 镜像：粒子 getDark 闭包读 ref（不捕获渲染期值），明暗切换
-  // 由 particles 的 resize 轮询无重启换色——不必把 dark 编进启停钥匙。
-  var darkRef = React.useRef(appearance.dark);
-  darkRef.current = appearance.dark;
   var presentPreview = React.useCallback(function (draft) {
     var shown = draft === null ? index : draft;
     return { index: shown, display: thoughtDisplay(levels, levels[shown].id) };
@@ -171,7 +156,7 @@ function SliderPreview(props) {
       onFraction: onSliderFraction,
     },
     effects: { sliderRef: previewSliderRef, sliderActive: vc.sliderOn === true && menuOpen,
-      particleActive: true, scopeKey: "preview", getDark: function () { return darkRef.current; },
+      particleActive: true, scopeKey: "preview", getDark: function () { return appearance.dark; },
       getRect: function () {
         var stage = stageRef.current;
         if (!stage || typeof stage.getBoundingClientRect !== "function") return null;
@@ -203,6 +188,7 @@ function SliderPreview(props) {
   var display = surface.presentation.display;
   var seatModel = surface.seat;
   var modelLabel = session.modelName || t(session.modelLoading ? "模型加载中" : "请选择模型");
+  var placeholder = t(session.planActive ? "计划输入框占位" : "输入框占位");
   var badge = session.model && session.model.badge;
   var badgeText = "";
   try { if (badge) badgeText = props.ctx.locale.resolveText(badge.text); } catch (error) { /* host locale unavailable */ }
@@ -267,8 +253,8 @@ function SliderPreview(props) {
       React.createElement("div", { className: "dts-preview__layers", "data-dts-part": "preview-layers", "aria-hidden": "true", ref: layerRef }),
       React.createElement("div", { className: composerStyles ? composerStyles.scroll : undefined },
         React.createElement("div", { className: composerStyles ? composerStyles.grow : "dts-preview__grow" },
-          React.createElement("div", { className: composerStyles ? composerStyles.input : "dts-preview__input", contentEditable: "plaintext-only", role: "textbox", "aria-multiline": "true", "aria-label": t("输入框占位"), "data-dts-part": "preview-input", onInput: function (event) { draftState[1](event.currentTarget.innerText || ""); } }),
-          !draftState[0] ? React.createElement("div", { className: composerStyles ? composerStyles.placeholder : "dts-preview__placeholder", "aria-hidden": "true" }, t("输入框占位")) : null)),
+          React.createElement("div", { className: composerStyles ? composerStyles.input : "dts-preview__input", contentEditable: "plaintext-only", role: "textbox", "aria-multiline": "true", "aria-label": placeholder, "data-dts-part": "preview-input", onInput: function (event) { draftState[1](event.currentTarget.innerText || ""); } }),
+          !draftState[0] ? React.createElement("div", { className: composerStyles ? composerStyles.placeholder : "dts-preview__placeholder", "aria-hidden": "true" }, placeholder) : null)),
       React.createElement("div", { className: composerStyles ? composerStyles.row : "dts-preview__composerRow" },
       React.createElement("div", { className: composerStyles ? composerStyles.tools : "dts-preview__composerTools" },
         React.createElement("button", { type: "button", className: composerStyles ? composerStyles.add : "dts-preview__add", tabIndex: -1, "aria-disabled": true, "aria-label": t("添加文件或调用指令") },

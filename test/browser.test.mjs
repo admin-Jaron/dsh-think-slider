@@ -508,11 +508,35 @@ try {
     '预览模型名称来自当前会话的官方目录');
   assert.equal(await evaluate(`document.querySelector('[data-test="official-permission"]').textContent`), 'Workspace Write',
     '权限由官方注册组件读取会话及官方目录');
+  const previewPlaceholder = () => evaluate(`(() => ({ text:document.querySelector('.c_placeholder')?.textContent,
+    label:document.querySelector('[data-dts-part="preview-input"]').getAttribute('aria-label') }))()`);
+  assert.deepEqual(await previewPlaceholder(), {text:'输入框占位',label:'输入框占位'}, '普通模式应使用官方普通占位文案');
   assert.equal(await evaluate(`!!document.querySelector('[data-test="official-plan"]')`), false, '计划关闭时不显示官方计划组件');
+  await evaluate(`(() => { window.planPreviewInput=document.querySelector('[data-dts-part="preview-input"]'); })()`);
   await evaluate(`window.fixture.setPlan({active:true,pending:false})`);
   await new Promise(resolve => setTimeout(resolve, 50));
   assert.equal(await evaluate(`!!document.querySelector('[data-test="official-plan"]')`), true, '计划开启时由官方组件显示');
+  assert.deepEqual(await previewPlaceholder(), {text:'计划输入框占位',label:'计划输入框占位'}, '计划模式应使用官方计划占位文案');
+  await evaluate(`window.fixture.setPlan({active:false,pending:true})`);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(await previewPlaceholder(), {text:'计划输入框占位',label:'计划输入框占位'}, '计划待开启时使用计划占位');
+  await evaluate(`window.fixture.setPlan({active:true,pending:true})`);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(await previewPlaceholder(), {text:'输入框占位',label:'输入框占位'}, '计划待关闭时使用普通占位');
+  await evaluate(`window.fixture.setPlan(undefined)`);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(await previewPlaceholder(), {text:'输入框占位',label:'输入框占位'}, '计划投影尚不可用时使用普通占位');
+  await evaluate(`window.fixture.setPlan({active:true,pending:false})`);
+  await evaluate('window.fixture.clearSession()');
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(await previewPlaceholder(), {text:'输入框占位',label:'输入框占位'}, '主会话释放后不沿用旧计划模式');
+  await evaluate('window.fixture.restoreSession()');
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.deepEqual(await previewPlaceholder(), {text:'计划输入框占位',label:'计划输入框占位'}, '恢复主会话后读取当前计划模式');
+  assert.equal(await evaluate(`window.planPreviewInput===document.querySelector('[data-dts-part="preview-input"]')`), true,
+    '计划变化及会话释放恢复不得重建预览输入框');
   await evaluate(`window.fixture.setPlan({active:false,pending:false})`);
+  await new Promise(resolve => setTimeout(resolve, 30));
   const beforePreviewInteraction = await evaluate('window.fixture.calls.length');
   assert.deepEqual(await evaluate(`(() => { const p=document.querySelector('[data-test="official-permission"]');
     p.click(); return { title:p.title, inert:!!p.closest('[inert]'), pointer:getComputedStyle(p).pointerEvents }; })()`),

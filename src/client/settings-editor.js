@@ -4,6 +4,7 @@ import * as UI from "@deepseek-ai/dsh-client-ui-primitives";
 import { t } from "./i18n.js";
 import { mergeThemePatch, effectiveVisual, SETTINGS_SCHEMA, PRESET_ZCODE_ID, PRESET_HS_ID, presetTheme } from "./settings.js";
 import { modelOrderClasses } from "./preview-host-styles.js";
+import { observeHostStyles } from "./host-style-observer.js";
 import { useSource } from "./observable.js";
 import { themeSliderRow } from "./settings-row.js";
 
@@ -87,14 +88,7 @@ function useModelOrderStyles() {
     if (typeof document === "undefined") return undefined;
     var update = function () { state[1](modelOrderClasses(document)); };
     update();
-    if (typeof MutationObserver === "undefined" || !document.head) return undefined;
-    var timer = null;
-    var observer = new MutationObserver(function () {
-      if (timer !== null) clearTimeout(timer);
-      timer = setTimeout(function () { timer = null; update(); }, 150);
-    });
-    observer.observe(document.head, { childList: true, subtree: true, characterData: true });
-    return function () { observer.disconnect(); if (timer !== null) clearTimeout(timer); };
+    return observeHostStyles(document, update);
   }, []);
   return state[0];
 }
@@ -195,27 +189,98 @@ function SeatOrderControl(props) {
     }));
 }
 
-/** 设置、保存、重置和可选预览由外部提供；编辑器只维护未保存的草稿。 */
+/** 已被其他设置页保存的普通字段不再覆盖后续更新。预设作为一整套意图保留。 */
+function reconcileDraft(current, saved) {
+  if (!current) return null;
+  var changes = current.changes;
+  var preset = current.preset === true;
+  if (preset) {
+    var themeMatches = Object.keys(changes.theme).every(function (section) {
+      return Object.keys(changes.theme[section]).every(function (field) {
+        return changes.theme[section][field] === saved.theme[section][field];
+      });
+    });
+    preset = !themeMatches || changes.activeThemeId !== saved.activeThemeId || changes.menuTextColor !== saved.menuTextColor;
+  }
+  var next = {};
+  Object.keys(changes).forEach(function (key) {
+    if (key !== "theme") {
+      if ((preset && (key === "activeThemeId" || key === "menuTextColor")) || changes[key] !== saved[key]) next[key] = changes[key];
+      return;
+    }
+    var theme = {};
+    Object.keys(changes.theme).forEach(function (section) {
+      var fields = {};
+      Object.keys(changes.theme[section]).forEach(function (field) {
+        if (preset || changes.theme[section][field] !== saved.theme[section][field]) fields[field] = changes.theme[section][field];
+      });
+      if (Object.keys(fields).length) theme[section] = fields;
+    });
+    if (Object.keys(theme).length) next.theme = theme;
+  });
+  if (!Object.keys(next).length) return null;
+  return { changes: next, preset: preset };
+}
+
+/** 按字段记录草稿，选择预设时将整套主题视为一次修改。 */
+function updateDraftPatch(current, patch, saved, force) {
+  current = reconcileDraft(current, saved);
+  var next = Object.assign({}, current && current.changes);
+  var preset = force === true || !!(current && current.preset);
+  Object.keys(patch).forEach(function (key) {
+    if (key !== "theme") {
+      if (!preset && patch[key] === saved[key]) delete next[key];
+      else next[key] = patch[key];
+      return;
+    }
+    var theme = Object.assign({}, next.theme);
+    Object.keys(patch.theme).forEach(function (section) {
+      var fields = Object.assign({}, theme[section]);
+      Object.keys(patch.theme[section]).forEach(function (field) {
+        if (!preset && patch.theme[section][field] === saved.theme[section][field]) delete fields[field];
+        else fields[field] = patch.theme[section][field];
+      });
+      if (Object.keys(fields).length) theme[section] = fields;
+      else delete theme[section];
+    });
+    if (Object.keys(theme).length) next.theme = theme;
+    else delete next.theme;
+  });
+  return reconcileDraft({ changes: next, preset: preset }, saved);
+}
+
+/** 保存回调接收合并后的草稿及字段补丁，宿主可用补丁合并最新存储。 */
 function SettingsEditor(props) {
   useSource(props && props.__ctx && props.__ctx.locale, null);
   var saved = props.settings;
   var draftState = React.useState(null);
-  var draft = draftState[0] || saved;
+  var pending = draftState[0];
   var setDraft = draftState[1];
+  var reconciled = React.useMemo(function () { return reconcileDraft(pending, saved); }, [pending, saved]);
+  var changes = reconciled && reconciled.changes;
+  React.useEffect(function () {
+    setDraft(function (current) { return reconcileDraft(current, saved); });
+  }, [saved]);
   var errorState = React.useState(false);
   var saveError = errorState[0];
   var setSaveError = errorState[1];
-  // 两侧序列化都按引用缓存（settingsCache / patch 各自稳定引用）：
-  // 编辑期每个 input tick 的重渲染不再重复 JSON.stringify。
+  React.useEffect(function () {
+    if (saveError === "save" && pending && !reconciled) setSaveError(false);
+  }, [saveError, pending, reconciled]);
+  var draft = React.useMemo(function () {
+    if (!changes) return saved;
+    var merged = Object.assign({}, saved, changes);
+    if (changes.theme) merged.theme = mergeThemePatch(saved.theme, changes.theme);
+    return merged;
+  }, [saved, changes]);
   var savedJson = React.useMemo(function () { return JSON.stringify(saved); }, [saved]);
-  var draftJson = React.useMemo(function () { return draftState[0] === null ? null : JSON.stringify(draft); }, [draft]);
+  var draftJson = React.useMemo(function () { return !changes ? null : JSON.stringify(draft); }, [draft]);
   var dirty = draftJson !== null && draftJson !== savedJson;
-  var patch = function (p) {
-    var next = Object.assign({}, draft, p);
-    setDraft(JSON.stringify(next) === savedJson ? null : next);
+  var patch = function (p, force) {
+    setDraft(function (current) { return updateDraftPatch(current, p, saved, force); });
   };
   var patchTheme = function (p) {
-    setDraft(Object.assign({}, draft, { theme: mergeThemePatch(draft.theme, p) }));
+    patch({ theme: p });
   };
   var vc = effectiveVisual(draft);   // 草稿的扁平投影（开关 + 主题）供预览与行条件
   var th = draft.theme;
@@ -304,7 +369,7 @@ function SettingsEditor(props) {
         "data-dts-preset": id,
         "aria-pressed": active,
         onClick: function () {
-          setDraft(Object.assign({}, draft, { activeThemeId: id, theme: presetTheme(id), menuTextColor: true }));
+          patch({ activeThemeId: id, theme: presetTheme(id), menuTextColor: true }, true);
         },
       }, t(id === PRESET_ZCODE_ID ? "默认" : "高速"));
     }),
@@ -483,7 +548,7 @@ function SettingsEditor(props) {
         // 恢复默认 = 立即重置已保存配置（写存储，界面即刻回出厂观感）；
         // 放弃 = 只丢草稿回到已保存值——两者语义不同，没保存过时结果才恰好一样。
         onClick: function () {
-          try { props.onReset(); setDraft(null); setSaveError(false); } catch (error) { setSaveError(true); }
+          try { props.onReset(); setDraft(null); setSaveError(false); } catch (error) { setSaveError("reset"); }
         },
       }, t("恢复默认")),
       dirty ? React.createElement(UI.Button, {
@@ -493,7 +558,7 @@ function SettingsEditor(props) {
       React.createElement(UI.Button, {
         type: "button", variant: "primary", size: "sm", className: "dts-card__save", disabled: dirty === false,
         onClick: function () {
-          try { props.onSave(draft); setDraft(null); setSaveError(false); } catch (error) { setSaveError(true); }
+          try { props.onSave(draft, changes); setDraft(null); setSaveError(false); } catch (error) { setSaveError("save"); }
         },
       }, t(dirty === true ? "保存" : "已保存")),
     );

@@ -3,7 +3,7 @@
  *
  * 参考 ZCode 推理档位 UI，为 DSH 提供可配置样式：
  *   1. 菜单滑杆（composer-thought-slider）：胶囊轨道 + 白色圆钮 + 档位圆点 +
- *      气泡动效（顶格冒泡；数量/速度/阈值可配）+ oklch/oklab 渐变填充；
+ *      气泡动效（数量/速度/阈值可配）+ 可配置的颜色填充；
  *   2. 模型选择器 Think 样式（ComposerThoughtIndicator）：档位指示条 + 档位名
  *      采样色换色，挂在官方模型按钮上；
  *   3. 样式全部走主题模型：Default / HighSpeed 两套预设起步，详情页逐项可调；

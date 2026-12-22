@@ -16,6 +16,7 @@ function usePreviewSession(ctx) {
   previous.current = id || null;
   var binding = null;
   try { if (id && ctx && ctx.sessions) binding = ctx.sessions.binding(id); } catch (error) { /* no active session */ }
+  // 官方目录以 binding 身份区分会话作用域；同一 ID 重新绑定时必须重新获取目录。
   var access = React.useMemo(function () {
     if (!binding || !id || !ctx || !ctx.modelDirectories) return null;
     return createDirectoryAccess(ctx, id, { set: function (fn, ms) { return setTimeout(fn, ms); }, clear: function (handle) { clearTimeout(handle); } });
@@ -27,7 +28,13 @@ function usePreviewSession(ctx) {
   }, [access]);
   var snapshot = useSource(access, null);
   var model = modelOf(snapshot);
-  return { id: id, session: binding && binding.session, model: model, providerId: snapshot && snapshot.current && snapshot.current.provider, modelName: model && model.name,
+  var session = binding && binding.session;
+  var planSource = null;
+  try { if (session && session.projections) planSource = session.projections.faceOf("plan"); } catch (error) { /* no projection */ }
+  var plan = useSource(planSource, undefined);
+  // 与官方输入框一致：pending 时展示将要进入的模式。
+  var planActive = !!(plan && (plan.pending ? !plan.active : plan.active));
+  return { id: id, session: session, planActive: planActive, model: model, providerId: snapshot && snapshot.current && snapshot.current.provider, modelName: model && model.name,
     modelLoading: !model && snapshot && snapshot.status === "loading" };
 }
 

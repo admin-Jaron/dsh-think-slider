@@ -1,6 +1,8 @@
 import * as React from "react";
 import { visualForAppearance, particlePaletteFrom, seatVisualModel, menuEffortTextColor } from "./algorithms.js";
 import { playFloatingParticles } from "./particles.js";
+import { readBodyDark } from "./prologue.js";
+import { useCommittedRef } from "./react-commit.js";
 import { useSliderInteraction } from "./slider-control.js";
 
 /** 气泡的 animationDuration 是一轮播放时长，不存在独立的 CSS 流速属性。
@@ -32,9 +34,10 @@ function useBubbleDistanceDuration(ref, active, visualKey, host) {
   }, [ref, active, visualKey, host]);
 }
 
-/** 粒子随开关、作用域、宿主节点或配色变化重启；减少动态效果时停止。 */
+/** 粒子随开关、作用域、宿主标识或配色变化重启；回调更新不重启动画。 */
 function useFloatingParticles(enabled, getRect, getHost, palette, scopeKey, getDark, hostKey) {
   var paletteKey = palette.light.color + "\u0000" + palette.dark.color;
+  var callbacks = useCommittedRef({ getRect: getRect, getHost: getHost, getDark: getDark });
   React.useEffect(function () {
     if (enabled !== true || typeof document === "undefined") return undefined;
     var media = typeof window !== "undefined" && window.matchMedia
@@ -51,7 +54,14 @@ function useFloatingParticles(enabled, getRect, getHost, palette, scopeKey, getD
       if (media && media.matches) {
         stopParticles();
       } else if (stop === null) {
-        stop = playFloatingParticles(document, window, getRect, getHost(), palette, getDark);
+        var host = callbacks.current.getHost;
+        stop = playFloatingParticles(document, window, function () {
+          var current = callbacks.current.getRect;
+          return current();
+        }, host(), palette, function () {
+          var current = callbacks.current.getDark;
+          return typeof current === "function" ? current() : readBodyDark(document);
+        });
       }
     }
     syncMotion();
@@ -102,7 +112,8 @@ function useThinkEffects(options) {
 /**
  * 共享运行入口。visual 是已解析的外观配置；present 将拖动草稿映射为显示状态，
  * 返回 { index, display }。slider 注入档位、档位列表身份 levelKey、拖动身份校验和提交/取消回调；
- * effects 注入宿主节点、几何和作用域。适配器负责选择这些值和处理持久化。
+ * effects 注入宿主节点、几何和作用域；宿主节点变化时 hostKey 也必须变化。
+ * 适配器负责选择这些值和处理持久化。
  */
 function useThinkSurface(options) {
   var interaction = useSliderInteraction(options.slider);

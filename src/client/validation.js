@@ -13,7 +13,7 @@ function clampBubbleCount(value, fallback) {
   return typeof value === "number" && value > 0 ? clampNumber(Math.round(value), BUBBLE_COUNT_MIN, BUBBLE_COUNT_MAX) : fallback;
 }
 function clampBubbleSpeed(value, fallback) {
-  if (typeof value !== "number" || value <= 0) return fallback;
+  if (typeof value !== "number" || Number.isNaN(value) || value <= 0) return fallback;
   var bounded = clampNumber(value, BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX);
   return Number((Math.round(bounded / BUBBLE_SPEED_STEP) * BUBBLE_SPEED_STEP).toFixed(2));
 }

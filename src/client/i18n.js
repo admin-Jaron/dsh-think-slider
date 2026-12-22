@@ -326,6 +326,7 @@ var DICTS = {
 // 官方概念只读取 DSH 词典；不可用时暴露官方键，便于发现适配问题。
 var OFFICIAL_TERMS = {
   "输入框占位": ["conversation", "placeholder.default"],
+  "计划输入框占位": ["conversation", "placeholder.plan"],
   "添加文件或调用指令": ["conversation", "input.commands"],
   "发送消息": ["conversation", "input.send"],
   "模型加载中": ["model", "trigger.loading"],

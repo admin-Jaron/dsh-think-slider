@@ -29,6 +29,12 @@ section('预览使用当前会话与官方控件');
   const catalog = source({value:{options:[{value:'workspace-write',name:'工作区内修改'}]}});
   const replacementCatalog = source({value:{options:[{value:'workspace-write',name:'新会话权限'}]}});
   const directory = source({current:{provider:'p',model:'m'},groups:[{id:'p',models:[{id:'m',name:'实际模型'}]}]});
+  let directorySubscriptions = 0, directoryUnsubscriptions = 0, directoryLoads = 0;
+  const modelDirectory = { store: { getSnapshot: directory.getSnapshot, subscribe(fn) {
+    directorySubscriptions++;
+    const unsubscribe = directory.subscribe(fn);
+    return () => { directoryUnsubscriptions++; unsubscribe(); };
+  } }, load() { directoryLoads++; } };
   let binding = {session:{projections:{faceOf:key => key === 'plan' ? plan : permission}}};
   let writes = 0, mounts = 0, unmounts = 0, currentCatalog = catalog;
   const Permission = ({useProjection,usePermissionCatalog,select}) => {
@@ -45,7 +51,7 @@ section('预览使用当前会话与官方控件');
   let version = 0; const slotListeners = new Set();
   const slots = {entries:key=>entries[key]||[],getVersion:()=>version,subscribe:(_key,fn)=>{slotListeners.add(fn);return ()=>slotListeners.delete(fn);}};
   const locale = { bind:()=>key=>key };
-  const ctx = {sessions:{list,binding:id=>id==='a'?binding:null},modelDirectories:{directoryFor:()=>({store:directory})},
+  const ctx = {sessions:{list,binding:id=>id==='a'?binding:null},modelDirectories:{directoryFor:()=>modelDirectory},
     slots,locale};
   function notifySlots() { version++; for (const fn of slotListeners) fn(); }
   function Fixture() { const info=usePreviewSession(ctx); return React.createElement('div',null,
@@ -55,6 +61,8 @@ section('预览使用当前会话与官方控件');
   let tree; TestRenderer.act(()=>{tree=TestRenderer.create(React.createElement(Fixture));});
   check('模型、权限来自主会话，关闭计划时不显示计划按钮', tree.root.findByType('b').children[0]==='实际模型' &&
     tree.root.findByType('button').children[0]==='工作区内修改' && tree.root.findAllByType('span').every(node=>!node.children.includes('官方计划')));
+  TestRenderer.act(()=>list.set({ byId: { a: { id:'a', retainedBy:{mainView:1} } } }));
+  check('同一会话绑定更新列表不重新加载模型或重建官方控件', directorySubscriptions===1 && directoryLoads===1 && mounts===1 && unmounts===0);
   TestRenderer.act(()=>plan.set({active:true,pending:false}));
   check('官方计划组件随投影决定是否展示', tree.root.findAllByType('span').some(node=>node.children.includes('官方计划')));
   TestRenderer.act(()=>{ tree.root.findByType('button').props.onClick(); });
@@ -74,11 +82,12 @@ section('预览使用当前会话与官方控件');
     binding = {session:{projections:{faceOf:key => key === 'plan' ? plan : permission}}};
     list.set({ byId: { a: { id:'a', retainedBy:{mainView:1} } } });
   });
-  check('相同会话 ID 的新绑定重新解析官方注入数据', tree.root.findByType('button').children[0]==='新会话权限');
+  check('相同会话 ID 的新绑定重新解析官方注入数据和模型目录', tree.root.findByType('button').children[0]==='新会话权限' &&
+    tree.root.findByType('b').children[0]==='实际模型' && directorySubscriptions===2 && directoryUnsubscriptions===1 && directoryLoads===2);
   TestRenderer.act(()=>list.set({byId:{}}));
   check('主会话释放后不沿用模型或权限', tree.root.findByType('b').children[0]==='无模型' && tree.root.findAllByType('button').length===0);
   TestRenderer.act(()=>tree.unmount());
-  check('卸载预览后解除官方插槽订阅', slotListeners.size===0);
+  check('卸载预览后解除官方插槽和模型目录订阅', slotListeners.size===0 && directoryUnsubscriptions===2);
 }
 
 section('模型名与档位名重合');

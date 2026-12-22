@@ -110,6 +110,7 @@ window.fixture = { composer, seat, menu, calls,
   setSeatDecorations: value => writeSettings({ seatThink: value, seatTextColor: value,
     theme: { seat: { borderOn: value, glowOn: value } } }),
   setPlan: value => plan.set(value), clearSession: () => list.set({byId:{}}),
+  restoreSession: () => list.set({byId:{ 'browser-test': { id:'browser-test', retainedBy:{mainView:1} } }}),
   setColorSpace(space) { writeSettings({ sliderBubbles: false, theme: { effort: {
     mode: 'gradient', space, from: '#ff0000', to: '#00ff00',
   } } }); },

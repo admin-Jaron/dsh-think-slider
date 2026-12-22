@@ -1,11 +1,11 @@
 import * as React from "react";
 import { hoveredStopIndex, isNoThoughtLevel } from "./algorithms.js";
 import { endSliderVisual, sliderDragPosition, sliderVisualNodes, trackSliderPointer } from "./slider-visual.js";
+import { useCommittedRef } from "./react-commit.js";
 
 /** 通用滑杆交互。数据、落点处理和宿主保护由调用方注入。 */
 function useSliderInteraction(options) {
-  var latest = React.useRef(options);
-  latest.current = options;
+  var latest = useCommittedRef(options);
   var activeRef = React.useRef(null);
   var indexState = React.useState(null);
   var hoverState = React.useState(-1);

@@ -115,7 +115,7 @@ var THEME_FIELDS = [
 
 /* 校验器（kind → 「校验通过才写」；不写 = 保持默认主题同名字段）：
  *  hex = #rrggbb 色串；bool = 布尔；pct = 百分比钳 0..100；space/mode = 枚举
- *  （非法值回落默认）；count/speed = 气泡数量/速度钳（algorithms 的
+ *  （非法值回落默认）；count/speed = 气泡数量/速度钳（validation 的
  *  clampBubbleCount/clampBubbleSpeed——与渲染侧同一把尺，非正值回落域下限）。 */
 var THEME_VALIDATORS = {
   hex: function (value, theme, section, field) { if (isValidHex(value)) theme[section][field] = value; },

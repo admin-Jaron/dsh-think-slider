@@ -39,11 +39,12 @@ assert.equal(plugin.__internals.translate("样式预设"), "stale translation");
 plugin.apply({ slots: { inject() {} } });
 assert.equal(plugin.__internals.translate("样式预设"), "样式预设", "re-enable without locale must not reuse the previous translator");
 assert.equal(plugin.__internals.translate("输入框占位"), "placeholder.default", "no locale service exposes the official key");
+assert.equal(plugin.__internals.translate("计划输入框占位"), "placeholder.plan", "no locale service exposes the official plan placeholder key");
 
 const official = {
   common: { save: "Official save" },
   "settings.models": { modelReasoningLevel: "Official level", modelName: "Official model name" },
-  conversation: { "placeholder.default": "Official placeholder", "input.commands": "Official commands", "input.send": "Official send" },
+  conversation: { "placeholder.default": "Official placeholder", "placeholder.plan": "Official plan placeholder", "input.commands": "Official commands", "input.send": "Official send" },
   model: { "menu.effort": "Official effort", "effort.providerDefault": "Official default level", "trigger.fallback": "Official model prompt", "trigger.loading": "Official loading" },
   "settings.theme": { "appearance.title": "Official appearance", "appearance.light": "Official light", "appearance.dark": "Official dark", "appearance.system": "Official system", "fontFamily.placeholder": "Official default" },
   settings: { "developerTools.error": "Official save error" },
@@ -56,7 +57,7 @@ const disposers = [];
 plugin.apply({ locale, effect(setup) { const dispose = setup(); if (typeof dispose === "function") disposers.push(dispose); }, slots: { inject() {} } });
 const translate = plugin.__internals.translate;
 const expected = {
-  "输入框占位": "Official placeholder", "添加文件或调用指令": "Official commands", "发送消息": "Official send", "模型加载中": "Official loading",
+  "输入框占位": "Official placeholder", "计划输入框占位": "Official plan placeholder", "添加文件或调用指令": "Official commands", "发送消息": "Official send", "模型加载中": "Official loading",
   "档位": "Official level", "模型名称": "Official model name", "保存": "Official save", "思考档位": "Official effort", "默认档位": "Official default level", "请选择模型": "Official model prompt",
   "浅色": "Official light", "深色": "Official dark", "跟随系统": "Official system",
   "保存失败，请重试": "Official save error", "已保存": "Official saved", "放弃": "Official discard", "恢复默认": "Official reset",
@@ -75,6 +76,7 @@ for (const [key, value] of Object.entries(expected)) assert.equal(translate(key)
 assert.equal(translate("默认"), "Par défaut", "style preset must not use the font default translation");
 registered.delete("conversation");
 assert.equal(translate("输入框占位"), "placeholder.default", "missing official placeholder is not replaced by plugin copy");
+assert.equal(translate("计划输入框占位"), "placeholder.plan", "missing official plan placeholder is not replaced by plugin copy");
 registered.set("conversation", { fr: official.conversation });
 assert.equal(translate("输入框占位"), "Official placeholder", "restored official dictionary takes effect");
 const originalBind = locale.bind;

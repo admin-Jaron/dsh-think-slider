@@ -30,7 +30,7 @@ section("包形状");
 {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   check("package.json: name = dsh-think-slider", pkg.name === "dsh-think-slider");
-  check("package.json: version 0.2.9", pkg.version === "0.2.9");
+  check("package.json: version 0.3.0", pkg.version === "0.3.0");
   check("package.json: 声明了 dsh.bundle.patch", pkg.dsh?.bundle?.patch === "./cordis.patch.yml");
   check("package.json: 声明了 web 客户端", pkg.dsh?.client?.platform === "web");
   check("package.json: inject 声明 locale 服务（官方 i18n 规范）",
@@ -241,6 +241,7 @@ section("气泡动效");
 check("原表 12 颗（缺省数量 = 原表条数）", lib.EFFORT_BUBBLES.length === 12 && lib.bubblesFor().length === 12);
 check("原表时长 2.6–3.6s（区间）", lib.EFFORT_BUBBLES.every((b) => b.duration >= 2.6 && b.duration <= 3.6));
 check("速度倍率范围 0.2–4×、步进 0.1×", C.BUBBLE_SPEED_MIN === 0.2 && C.BUBBLE_SPEED_MAX === 4 && C.BUBBLE_SPEED_STEP === 0.1);
+check("气泡速度为 NaN 时使用默认倍率", JSON.stringify(lib.bubblesFor({ speed: NaN })) === JSON.stringify(lib.bubblesFor()));
 {
   const highspeed = lib.bubblesFor({ rhythm: "highspeed", count: 32, speed: 1 });
   const fast = lib.bubblesFor({ rhythm: "highspeed", count: 32, speed: 4 });

@@ -47,7 +47,7 @@ The following commands and the `src/`, `scripts/`, `test/`, and `docs/` director
 ```bash
 pnpm install    # install development and test dependencies
 npm test        # check the client bundle and run offline tests
-npm run test:browser # exercise real DOM interaction in local Chrome
+npm run test:browser # test DOM interaction against a simulated host in local Chrome
 npm run build   # build the client bundle only
 ```
 
