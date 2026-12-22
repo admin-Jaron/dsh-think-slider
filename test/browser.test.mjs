@@ -564,7 +564,57 @@ try {
   assert.equal(await evaluate(`Number(document.querySelector('[data-dts-part="preview-range"]').value)`), previewInitial,
     '逐档吸附预览取消时应恢复原档位');
 
+  // 指针捕获丢失、窗口失焦和菜单关闭都必须取消草稿，后续拖动仍可用。
+  for (const interruption of ['lostpointercapture', 'blur', 'menu']) {
+    await mouse('mousePressed', previewOtherX, previewCancelRect.y, 1);
+    assert.notEqual(await evaluate(`Number(document.querySelector('[data-dts-part="preview-range"]').value)`), previewInitial);
+    if (interruption === 'lostpointercapture') {
+      await evaluate(`document.querySelector('[data-dts-part="preview-range"]').dispatchEvent(new PointerEvent('lostpointercapture',{bubbles:true,pointerId:1}))`);
+    } else if (interruption === 'blur') {
+      await evaluate(`window.dispatchEvent(new Event('blur'))`);
+    } else {
+      await evaluate(`document.querySelector('[data-dts-part="preview-seat"]').click()`);
+    }
+    await mouse('mouseReleased', previewOtherX, previewCancelRect.y, 0);
+    await new Promise(resolve => setTimeout(resolve, 30));
+    assert.equal(await evaluate(`Number(document.querySelector('[data-dts-part="preview-range"]').value)`), previewInitial,
+      `${interruption} 应恢复预览拖动前的档位`);
+    if (interruption === 'menu') await evaluate(`document.querySelector('[data-dts-part="preview-seat"]').click()`);
+  }
+  await mouse('mousePressed', previewOtherX, previewCancelRect.y, 1);
+  await mouse('mouseReleased', previewInitial === 0 ? previewCancelRect.left+15 : previewCancelRect.right-15, previewCancelRect.y, 0);
+  assert.equal(await evaluate(`Number(document.querySelector('[data-dts-part="preview-range"]').value)`), previewInitial,
+    '预览松手时应使用最终坐标');
+  await mouse('mousePressed', previewOtherX, previewCancelRect.y, 1);
+  await evaluate(`document.querySelector('[data-dts-key="sliderOn"] [role="switch"]').click()`);
+  await mouse('mouseReleased', previewOtherX, previewCancelRect.y, 0);
+  await evaluate(`document.querySelector('[data-dts-key="sliderOn"] [role="switch"]').click()`);
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(await evaluate(`Number(document.querySelector('[data-dts-part="preview-range"]').value)`), previewInitial,
+    '拖动中关闭并重新开启滑杆应恢复原档位');
+  await mouse('mousePressed', previewOtherX, previewCancelRect.y, 1);
+  await evaluate(`document.querySelector('[aria-label="档位滑杆 拖动方式"] button:last-child').click()`);
+  await mouse('mouseReleased', previewOtherX, previewCancelRect.y, 0);
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(await evaluate(`Number(document.querySelector('[data-dts-part="preview-range"]').value)`), previewInitial,
+    '拖动中切换方式应恢复原档位');
+  // 捕获失败时仍在窗口上接收移动与松手，且忽略其他指针。
+  await evaluate(`document.querySelector('[data-dts-part="preview-range"]').setPointerCapture=()=>{throw Error('unavailable')}`);
+  await mouse('mousePressed', previewOtherX, previewCancelRect.y, 1);
+  const previewMoved = await evaluate(`Number(document.querySelector('[data-dts-part="preview-range"]').value)`);
+  await evaluate(`window.dispatchEvent(new PointerEvent('pointermove',{pointerId:2,clientX:${previewCancelRect.right-15}}))`);
+  assert.equal(await evaluate(`Number(document.querySelector('[data-dts-part="preview-range"]').value)`), previewMoved,
+    '其他指针不得改变预览拖动');
+  await evaluate(`window.dispatchEvent(new PointerEvent('pointerup',{pointerId:1,clientX:${previewInitial === 0 ? previewCancelRect.left+15 : previewCancelRect.right-15}}))`);
+  await mouse('mouseReleased', previewOtherX, previewCancelRect.y, 0);
+  assert.equal(await evaluate(`Number(document.querySelector('[data-dts-part="preview-range"]').value)`), previewInitial,
+    '预览捕获失败时窗口松手应使用最终坐标');
+  await evaluate(`delete document.querySelector('[data-dts-part="preview-range"]').setPointerCapture`);
+
   // 预览草稿与会话保存分离，拖动中以像素验证圆钮和填充。
+  await evaluate(`(() => {window.previewBefore = {root:document.querySelector('[data-dts-part="preview"]'),
+    input:document.querySelector('[data-dts-part="preview-input"]')};
+    window.previewBefore.input.innerText='保留预览文字'; window.previewBefore.input.dispatchEvent(new InputEvent('input',{bubbles:true}));})()`);
   await evaluate(`document.querySelector('[aria-label="档位滑杆 拖动方式"] button:last-child').click()`);
   await new Promise(resolve => setTimeout(resolve, 40));
   await mouse('mousePressed', previewOtherX, previewCancelRect.y, 1);
@@ -593,6 +643,9 @@ try {
   assert.equal(await evaluate(`document.querySelector('[data-dts-part="slider"]').hasAttribute('data-dts-following')`), false, '未保存草稿不改变会话');
   await evaluate(`document.querySelector('.dts-card__save').click()`);
   await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(await evaluate(`window.previewBefore.root === document.querySelector('[data-dts-part="preview"]') &&
+    window.previewBefore.input === document.querySelector('[data-dts-part="preview-input"]') && window.previewBefore.input.innerText === '保留预览文字'`), true,
+    '修改并保存设置时应保留整个预览、输入节点和输入内容');
   const sessionX = rect.left + 14 + (rect.right - rect.left - 28) * 0.37;
   await mouse('mouseMoved', sessionX, rect.y, 0);
   await mouse('mousePressed', sessionX, rect.y, 1);

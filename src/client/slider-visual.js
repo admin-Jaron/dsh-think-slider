@@ -1,6 +1,6 @@
 import { clampNumber } from "./validation.js";
 import * as React from "react";
-import { sliderFraction, sliderBubblesOn, bubblesFor, fillWidthCss, fractionFromClientX, maxPairOf, mixColor, thumbLeftCss } from "./algorithms.js";
+import { sliderFraction, sliderBubblesOn, bubblesFor, fillWidthCss, fractionFromClientX, indexFromClientX, maxPairOf, mixColor, thumbLeftCss } from "./algorithms.js";
 
 /* ════════ 共享渲染：菜单滑杆的可视层（菜单与详情页预览共用）════════ */
 
@@ -122,6 +122,44 @@ function moveSliderVisual(root, rect, clientX, firstFilled) {
   return fraction;
 }
 
+/** 两处滑杆共用指针几何和连续跟随效果；离散档位仍由调用方保存。 */
+function sliderDragPosition(root, target, clientX, count, follow, firstFilled, onFraction) {
+  if (!target || typeof clientX !== "number") return -1;
+  var rect = target.getBoundingClientRect();
+  if (follow) {
+    var fraction = moveSliderVisual(root, rect, clientX, firstFilled);
+    if (fraction !== undefined) onFraction(fraction);
+  }
+  return indexFromClientX(rect, clientX, count);
+}
+
+/** 优先捕获指针；不可捕获时监听窗口，并在失焦时取消。 */
+function trackSliderPointer(target, pointerId, move, up, cancel) {
+  if (typeof window === "undefined" || typeof window.addEventListener !== "function") return function () {};
+  var captured = false;
+  if (target && target.setPointerCapture && pointerId !== null && pointerId !== undefined) {
+    try { target.setPointerCapture(pointerId); captured = true; } catch (error) { /* 使用窗口监听 */ }
+  }
+  if (!captured) {
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+  }
+  var blur = function () { cancel({}); };
+  window.addEventListener("blur", blur);
+  return function () {
+    if (!captured) {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+    }
+    window.removeEventListener("blur", blur);
+    if (captured && target.releasePointerCapture) {
+      try { target.releasePointerCapture(pointerId); } catch (error) { /* 捕获可能已丢失 */ }
+    }
+  };
+}
+
 function endSliderVisual(root) {
   if (!root || typeof root.removeAttribute !== "function") return;
   root.removeAttribute("data-dts-following");
@@ -141,4 +179,4 @@ function setMeterDragFraction(fill, fraction) {
   }
 }
 
-export { endSliderVisual, moveSliderVisual, setMeterDragFraction, sliderVisualNodes };
+export { endSliderVisual, setMeterDragFraction, sliderDragPosition, sliderVisualNodes, trackSliderPointer };

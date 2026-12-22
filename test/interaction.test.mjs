@@ -184,6 +184,16 @@ section('键盘提交');
 }
 section('拖动显示与结束');
 {
+  const s = setup({ captureFails: true });
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
+  TestRenderer.act(() => s.win.dispatch('blur', {}));
+  check('会话窗口失焦时取消拖动并恢复读数', s.calls.length === 0 && s.range().props.value === 2 && s.seatValue.textContent === 'High' && pointerListenersCleared(s.listeners));
+  TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
+  TestRenderer.act(() => s.lib.writeSettings({ sliderMotion: 'follow' }));
+  check('会话拖动方式改变时取消旧拖动', s.calls.length === 0 && s.range().props.value === 2 && s.seatValue.textContent === 'High' && pointerListenersCleared(s.listeners));
+  s.close();
+}
+{
   const s = setup();
   TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
   check('会话滑杆进入拖动状态', s.slider().props['data-dragging'] === 'true');

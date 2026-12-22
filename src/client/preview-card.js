@@ -7,7 +7,7 @@ import { CSS, PREVIEW_STAGE_SCOPE, PREVIEW_DARK_SCOPE } from "./styles.js";
 import { mergeThemePatch, effectiveVisual, SETTINGS_SCHEMA, PRESET_ZCODE_ID, PRESET_HS_ID, presetTheme, resetSettings, writeSettings } from "./settings.js";
 import { visualForAppearance, thoughtDisplay, seatVisualModel, scopedThemeVarsCss, themeVarDecls, particlePaletteFrom, menuEffortTextColor, hoveredStopIndex, } from "./algorithms.js";
 import { SEAT_CLASS, SEAT_METER_CLASS, SEAT_METER_FILL_CLASS } from "./bridge.js";
-import { endSliderVisual, moveSliderVisual, setMeterDragFraction, sliderVisualNodes } from "./slider-visual.js";
+import { endSliderVisual, setMeterDragFraction, sliderDragPosition, sliderVisualNodes, trackSliderPointer } from "./slider-visual.js";
 import { modelPreviewClasses, modelOrderClasses, composerPreviewClasses } from "./preview-host-styles.js";
 import { useSource, usePreviewSession, OfficialSessionControl } from "./preview-session.js";
 import { useReducedMotion, useBubbleDistanceDuration, useFloatingParticles, useSettings } from "./components.js";
@@ -133,6 +133,7 @@ function SliderPreview(props) {
   var countState = React.useState(5);
   var count = countState[0];
   var setShape = function (n) {
+    cancelPreviewDrag();
     var next = clampPreviewCount(n);
     countState[1](next);
     indexState[1](next);
@@ -154,45 +155,58 @@ function SliderPreview(props) {
   var geometryState = React.useState({ right: 0, overlap: 0 });
   var geometry = geometryState[0];
   var previewSliderRef = React.useRef(null);
-  var previewDragCleanup = React.useRef(null);
+  var previewDrag = React.useRef(null);
   React.useEffect(function () {
     return function () {
-      if (previewDragCleanup.current) previewDragCleanup.current();
-      endSliderVisual(previewSliderRef.current);
+      cancelPreviewDrag();
     };
   }, [vc.sliderMotion, menuOpen, vc.sliderOn]);
+  function clearPreviewDrag() {
+    var active = previewDrag.current;
+    if (!active) return;
+    previewDrag.current = null;
+    endSliderVisual(active.root);
+    var fill = seatRef.current && seatRef.current.querySelector("." + SEAT_METER_FILL_CLASS);
+    setMeterDragFraction(fill, null);
+    if (active.cleanup) active.cleanup();
+  }
+  function cancelPreviewDrag() {
+    var active = previewDrag.current;
+    if (!active) return;
+    clearPreviewDrag();
+    setIndex(active.originalIndex);
+    setHovered(-1);
+  }
+  function previewDragMove(event) {
+    var active = previewDrag.current;
+    if (!active || (event.pointerId !== undefined && event.pointerId !== active.pointerId)) return;
+    var next = sliderDragPosition(active.root, active.target, event.clientX, active.count,
+      active.follow, false, function (fraction) {
+        var fill = seatRef.current && seatRef.current.querySelector("." + SEAT_METER_FILL_CLASS);
+        setMeterDragFraction(fill, fraction);
+      });
+    if (next >= 0 && next !== active.index) {
+      active.index = next;
+      setIndex(next);
+    }
+  }
+  function finishPreviewDrag(event, commit) {
+    var active = previewDrag.current;
+    if (!active || (event.pointerId !== undefined && event.pointerId !== active.pointerId)) return;
+    if (!commit) { cancelPreviewDrag(); return; }
+    previewDragMove(event);
+    clearPreviewDrag();
+    setHovered(-1);
+  }
   function startPreviewDrag(event) {
-    if ((typeof event.button === "number" && event.button !== 0) || previewDragCleanup.current) return;
-    var target = event.currentTarget;
-    var pointerId = event.pointerId;
-    var originalIndex = index;
-    var root = previewSliderRef.current;
-    function matches(e) { return e.pointerId === pointerId; }
-    function move(e) {
-      if (!matches(e) || vc.sliderMotion !== "follow") return;
-      var fraction = moveSliderVisual(root, target.getBoundingClientRect(), e.clientX, false);
-      var fill = seatRef.current && seatRef.current.querySelector("." + SEAT_METER_FILL_CLASS);
-      if (fraction !== undefined) setMeterDragFraction(fill, fraction);
-    }
-    function finish(e) {
-      if (!matches(e)) return;
-      if (e.type === "pointercancel") setIndex(originalIndex);
-      cleanup();
-    }
-    function cleanup() {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", finish);
-      window.removeEventListener("pointercancel", finish);
-      endSliderVisual(root);
-      var fill = seatRef.current && seatRef.current.querySelector("." + SEAT_METER_FILL_CLASS);
-      setMeterDragFraction(fill, null);
-      previewDragCleanup.current = null;
-    }
-    previewDragCleanup.current = cleanup;
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", finish);
-    window.addEventListener("pointercancel", finish);
-    move(event);
+    if ((typeof event.button === "number" && event.button !== 0) || previewDrag.current) return;
+    event.preventDefault();
+    var active = { target: event.currentTarget, pointerId: event.pointerId, originalIndex: index, index: index,
+      root: previewSliderRef.current, count: count + 1, follow: vc.sliderMotion === "follow", cleanup: null };
+    previewDrag.current = active;
+    previewDragMove(event);
+    active.cleanup = trackSliderPointer(active.target, active.pointerId, previewDragMove,
+      function (e) { finishPreviewDrag(e, true); }, function (e) { finishPreviewDrag(e, false); });
   }
   // 外观暗色的 ref 镜像：粒子 getDark 闭包读 ref（不捕获渲染期值），明暗切换
   // 由 particles 的 resize 轮询无重启换色——不必把 dark 编进启停钥匙。
@@ -310,14 +324,17 @@ function SliderPreview(props) {
           step: 1,
           value: index,
           "aria-label": t("思考档位"),
-          // 受控 range 无 preventDefault：拖动/键盘的值变化都由 onChange 提交
-          onChange: function (event) { setIndex(Number(event.currentTarget.value)); },
+          onChange: function (event) { if (!previewDrag.current) setIndex(Number(event.currentTarget.value)); },
           onPointerDown: startPreviewDrag,
           onPointerMove: function (event) {
+            if (previewDrag.current) { previewDragMove(event); return; }
             // 几何或档位数可能变化，同坐标也要重新判定；命中不变时不重渲染。
             var next = hoveredStopIndex(event.currentTarget.getBoundingClientRect(), event.clientX, event.pointerType, levelCount);
             if (next !== hovered) setHovered(next);
           },
+          onPointerUp: function (event) { finishPreviewDrag(event, true); },
+          onPointerCancel: function (event) { finishPreviewDrag(event, false); },
+          onLostPointerCapture: function (event) { finishPreviewDrag(event, false); },
           onPointerLeave: function () { setHovered(-1); },
         }),
         )) : null),

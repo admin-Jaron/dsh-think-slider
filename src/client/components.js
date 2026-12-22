@@ -4,12 +4,12 @@ import { HOST_DARK_ATTR, readBodyDark } from "./prologue.js";
 import { t } from "./i18n.js";
 import { SETTINGS_KEY, SETTINGS_EVENT, readSettings, effectiveVisual } from "./settings.js";
 import { EMPTY_SNAPSHOT, levelsOf, modelKeyOf, resolveLevels, effectiveEffortId, indexOfLevel } from "./model-data.js";
-import { visualForAppearance, effortPresentation, menuEffortTextColor, seatVisualModel, applyThemeVars, particlePaletteFrom, indexFromClientX, hoveredStopIndex, isNoThoughtLevel } from "./algorithms.js";
+import { visualForAppearance, effortPresentation, menuEffortTextColor, seatVisualModel, applyThemeVars, particlePaletteFrom, hoveredStopIndex, isNoThoughtLevel } from "./algorithms.js";
 import { createDirectoryAccess } from "./directory.js";
 import { createCommitController } from "./commit.js";
 import { createMenuBridge } from "./bridge.js";
 import { playFloatingParticles } from "./particles.js";
-import { endSliderVisual, moveSliderVisual, sliderVisualNodes } from "./slider-visual.js";
+import { endSliderVisual, sliderDragPosition, sliderVisualNodes, trackSliderPointer } from "./slider-visual.js";
 
 /* ════════════════════════════ 组件 ════════════════════════════ */
 
@@ -279,7 +279,7 @@ function HighSpeedPanelInner(props) {
       anchor: function () { return isPrimaryRef.current === true ? anchorRef.current : null; },
       active: function () { return menuActiveRef.current === true; },
       onChange: function (next) {
-        if (next === null && draggingRef.current) cancelDragOnModelSwitch();
+        if (next === null && draggingRef.current) cancelDragAndPending();
         setHost(next);
       },
       onComposerChange: function (next) { setComposerHost(next); },
@@ -315,7 +315,7 @@ function HighSpeedPanelInner(props) {
     });
   }, [access, timers]);
   React.useEffect(function () {
-    commitController.start(cancelDragOnModelSwitch);
+    commitController.start(cancelDragAndPending);
     return function () { commitController.dispose(); };
   }, [commitController]);
   var commitIndex = React.useCallback(function (index) {
@@ -350,7 +350,7 @@ function HighSpeedPanelInner(props) {
   var dragPointerRef = React.useRef(null);
   var dragModelRef = React.useRef(null);
   var dragTargetRef = React.useRef(null);
-  var dragFallbackRef = React.useRef(null);
+  var dragTrackingRef = React.useRef(null);
   var disabledRef = React.useRef(false);
   // 提交中只禁止交互，维持当前视觉与气泡，避免松手后短暂变暗和重启动画。
   var sliderUnavailable = levelCount < 2;
@@ -465,15 +465,13 @@ function HighSpeedPanelInner(props) {
   function matchesDragPointer(event) {
     return dragPointerRef.current === null || event.pointerId === undefined || event.pointerId === dragPointerRef.current;
   }
-  function removeDragFallback() {
-    if (dragFallbackRef.current !== null) {
-      dragFallbackRef.current();
-      dragFallbackRef.current = null;
+  function removeDragTracking() {
+    if (dragTrackingRef.current !== null) {
+      dragTrackingRef.current();
+      dragTrackingRef.current = null;
     }
   }
   function clearDragResources() {
-    var target = dragTargetRef.current;
-    var pointerId = dragPointerRef.current;
     draggingRef.current = false;
     endSliderVisual(menuSliderRef.current);
     if (bridgeRef.current !== null) bridgeRef.current.setSeatDragFraction(null);
@@ -481,12 +479,9 @@ function HighSpeedPanelInner(props) {
     dragPointerRef.current = null;
     dragModelRef.current = null;
     dragTargetRef.current = null;
-    removeDragFallback();
-    if (target && target.releasePointerCapture && pointerId !== null) {
-      try { target.releasePointerCapture(pointerId); } catch (error) { /* 捕获可能已丢失 */ }
-    }
+    removeDragTracking();
   }
-  function cancelDragOnModelSwitch() {
+  function cancelDragAndPending() {
     if (draggingRef.current) {
       if (bridgeRef.current !== null) bridgeRef.current.clearDraftText();
       clearDragResources();
@@ -506,7 +501,7 @@ function HighSpeedPanelInner(props) {
   /** 拖动 move 的统一守卫链（React 事件与窗口兜底两条路径共用）：模型没换才落点，
    *  换了即取消；stop = 是否拦官方菜单行的事件传播（窗口兜底不拦）。 */
   function dragMove(event, stop) {
-    if (!dragModelStillCurrent()) { cancelDragOnModelSwitch(); return; }
+    if (!dragModelStillCurrent()) { cancelDragAndPending(); return; }
     if (stop && typeof event.stopPropagation === "function") event.stopPropagation();
     updateDragPosition(event);
   }
@@ -514,17 +509,18 @@ function HighSpeedPanelInner(props) {
   React.useEffect(function () {
     return function () { clearDragResources(); };
   }, [host]);
+  React.useEffect(function () {
+    if (draggingRef.current) cancelDragAndPending();
+  }, [vc.sliderMotion]);
 
   function updateDragPosition(event) {
     var target = dragTargetRef.current;
     if (!target || typeof event.clientX !== "number") return;
-    var rect = target.getBoundingClientRect();
-    if (vc.sliderMotion === "follow") {
-      var first = levelsRef.current[0];
-      var fraction = moveSliderVisual(menuSliderRef.current, rect, event.clientX, first && !isNoThoughtLevel(first));
-      if (fraction !== undefined && bridgeRef.current !== null) bridgeRef.current.setSeatDragFraction(fraction);
-    }
-    var index = indexFromClientX(rect, event.clientX, levelsRef.current.length);
+    var first = levelsRef.current[0];
+    var index = sliderDragPosition(menuSliderRef.current, target, event.clientX, levelsRef.current.length,
+      vc.sliderMotion === "follow", first && !isNoThoughtLevel(first), function (fraction) {
+        if (bridgeRef.current !== null) bridgeRef.current.setSeatDragFraction(fraction);
+      });
     if (index < 0) return;
     // 档位没变就不做任何事：高采样指针下两次跨档之间的行程占绝大多数，
     // 跳过它就跳过了行扫描/席位写入/重渲染整条链。
@@ -536,7 +532,7 @@ function HighSpeedPanelInner(props) {
   }
   function finishDrag(event, commit) {
     if (!draggingRef.current || !matchesDragPointer(event)) return;
-    if (!dragModelStillCurrent()) { cancelDragOnModelSwitch(); return; }
+    if (!dragModelStillCurrent()) { cancelDragAndPending(); return; }
     if (typeof event.stopPropagation === "function") event.stopPropagation();
     if (commit) updateDragPosition(event);
     var index = dragIndexRef.current;
@@ -555,21 +551,13 @@ function HighSpeedPanelInner(props) {
     setHoveredStop(-1);
     if (level) commitIndex(index);
   }
-  function installDragFallback() {
-    if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+  function installDragTracking() {
     var move = function (event) {
       if (draggingRef.current && matchesDragPointer(event)) dragMove(event);
     };
     var up = function (event) { finishDrag(event, true); };
     var cancel = function (event) { finishDrag(event, false); };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", cancel);
-    dragFallbackRef.current = function () {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", cancel);
-    };
+    dragTrackingRef.current = trackSliderPointer(dragTargetRef.current, dragPointerRef.current, move, up, cancel);
   }
 
   var menuUi = null;
@@ -591,11 +579,7 @@ function HighSpeedPanelInner(props) {
       dragPointerRef.current = event.pointerId === undefined ? null : event.pointerId;
       dragTargetRef.current = event.currentTarget;
       updateDragPosition(event);
-      var captured = false;
-      if (event.currentTarget.setPointerCapture && event.pointerId !== undefined) {
-        try { event.currentTarget.setPointerCapture(event.pointerId); captured = true; } catch (error) { /* 使用窗口监听 */ }
-      }
-      if (!captured) installDragFallback();
+      installDragTracking();
     };
     var handlePointerMove = function (event) {
       if (draggingRef.current === true) {

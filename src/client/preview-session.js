@@ -53,18 +53,21 @@ class ControlBoundary extends React.Component {
   static getDerivedStateFromError() { return { failed: true }; }
   render() { return this.state.failed ? null : this.props.children; }
 }
+var controlEpoch = 0;
 
 /** Render the host's registered component, with its own read-only observable
  * state and locale. Allow hover while blocking activation and replacing writes. */
 function OfficialSessionControl(props) {
   var ctx = props.ctx, info = props.session;
   var slots = ctx && ctx.slots;
-  var slotVersion = React.useSyncExternalStore(
+  React.useSyncExternalStore(
     React.useCallback(function (fn) { return slots && typeof slots.subscribe === "function" ? slots.subscribe(props.slot, fn) : function () {}; }, [slots, props.slot]),
     React.useCallback(function () { return slots && typeof slots.getVersion === "function" ? slots.getVersion(props.slot) : 0; }, [slots, props.slot]),
     function () { return 0; },
   );
   var entry = officialEntry(ctx, props.slot, props.module);
+  // 只有实际注册项或会话绑定变化才重建控件；同一插槽的其他注册变化只触发重新查询。
+  var identity = React.useMemo(function () { controlEpoch += 1; return controlEpoch; }, [entry, info.id, info.session]);
   var injected = React.useMemo(function () {
     try { return entry && typeof entry.inject === "function" && info.id ? entry.inject(info.id) : null; }
     catch (error) { return null; }
@@ -84,7 +87,7 @@ function OfficialSessionControl(props) {
     return typeof selector === "function" ? selector(value) : value;
   }
   var Component = entry.component;
-  return React.createElement(ControlBoundary, { key: props.module + ":" + info.id + ":" + slotVersion }, React.createElement("span", { "data-plugin": props.module, onClickCapture: function (event) { event.preventDefault(); event.stopPropagation(); },
+  return React.createElement(ControlBoundary, { key: identity }, React.createElement("span", { "data-plugin": props.module, onClickCapture: function (event) { event.preventDefault(); event.stopPropagation(); },
     onKeyDownCapture: function (event) { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); } } },
     React.createElement(Component, { locked: false, useProjection: useProjection, usePermissionCatalog: usePermissionCatalog,
       t: t, select: function () { return Promise.resolve(false); }, exitPlanMode: function () { return Promise.resolve(null); } })));
