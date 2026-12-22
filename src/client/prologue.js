@@ -24,8 +24,6 @@ var ENTRY_ID = PACKAGE_ID;
 var ENTRY_ORDER = 46;
 /** 「加高那一行的上下内距」，让滑杆折行到第二行并铺满整行宽度。 */
 var ROW_PADDING_BLOCK = "10px";
-/** 官方那一行的行标签（多语言形状锚点；认不出就不注入，绝不猜）。 */
-var EFFORT_ROW_LABELS = ["推理等级", "Effort", "強度", "推論の強さ", "Esfuerzo", "Effort de raisonnement", "Aufwand", "Усилие", "Интенсивность рассуждений", "Esforço"];
 /** 提交后等宿主真实回报的上限；超时回滚并提示，不假装已生效。 */
 var COMMIT_DEADLINE_MS = 10000;
 /** 目录解析失败时的退避重试序列（毫秒；之后保持末尾间隔）。 */
@@ -58,4 +56,4 @@ function readBodyDark(doc) {
   } catch (error) { return false; }
 }
 
-export { AMBIENCE_BEZIER, AMBIENCE_EASE, COMMIT_DEADLINE_MS, EFFORT_ROW_LABELS, ENTRY_ID, ENTRY_ORDER, HOST_DARK_ATTR, PACKAGE_ID, PARTICLE_FADE_MS, RETRY_DELAYS, ROW_PADDING_BLOCK, SLOT_NAME, STOP_INSET_PX, THUMB_W_PX, readBodyDark };
+export { AMBIENCE_BEZIER, AMBIENCE_EASE, COMMIT_DEADLINE_MS, ENTRY_ID, ENTRY_ORDER, HOST_DARK_ATTR, PACKAGE_ID, PARTICLE_FADE_MS, RETRY_DELAYS, ROW_PADDING_BLOCK, SLOT_NAME, STOP_INSET_PX, THUMB_W_PX, readBodyDark };

@@ -1,6 +1,7 @@
+import { SEAT_CLASS, SEAT_METER_HTML } from "./seat-indicator.js";
 import { setMeterDragFraction } from "./slider-visual.js";
 import { clampNumber } from "./validation.js";
-import { PACKAGE_ID, EFFORT_ROW_LABELS, ROW_PADDING_BLOCK } from "./prologue.js";
+import { PACKAGE_ID, ROW_PADDING_BLOCK } from "./prologue.js";
 
 /* ════════ 官方菜单那一行的 DOM 桥（只动那一行；fail-open；共存让位）════════ */
 
@@ -96,8 +97,7 @@ function findSeatEffort(doc, composer, expectedLabels) {
   return null;
 }
 
-/** 行锚点失联告警：菜单开着、行却一条都认不出时提醒一次（每个菜单元素一次，
- *  重扫不刷屏）。锚点文案表过期会让滑杆静默让行——没有这条，排查无从下手。 */
+/** 菜单中无法识别官方档位行时，每个菜单告警一次。 */
 var warnedRowMenus = typeof WeakSet === "function" ? new WeakSet() : null;
 function warnRowAnchorLost(menu, seenLabels) {
   if (warnedRowMenus !== null) {
@@ -106,25 +106,18 @@ function warnRowAnchorLost(menu, seenLabels) {
   }
   try {
     console.warn(
-      "[" + PACKAGE_ID + "] 菜单已展开但没认出「推理等级」行（锚点文案表可能过期，滑杆不注入）。" +
+      "[" + PACKAGE_ID + "] 菜单已展开但没认出推理等级行（官方文案或结构可能变化，滑杆不注入）。" +
         "菜单现有行文案：" + (seenLabels || "—") +
-        "。若菜单确有档位行，请反馈以上文案以便更新 EFFORT_ROW_LABELS。"
+        "。请检查官方模型菜单及词典。"
     );
   } catch (error) { /* 控制台不可用就算了 */ }
 }
 
-/** 在自己所属的 composer 里找「打开的那颗席」对应的菜单，再找推理等级那一行。
- *  菜单里有行却一条不认识 → warnRowAnchorLost 提醒一次（绝不静默）。
- *  knownSeat = 桥缓存的席按钮（syncSeatMeter 建立时捕获）：命中时以一次
- *  getAttribute 判定菜单开关，免去 composer 全子树查询（菜单关闭的稳态下
- *  MO 每帧都进这里，全子树遍历是纯常驻开销）。 */
-/** 行标签的预归一表：compactText 是本模块的函数声明（提升可用），表在模块求值期
- *  算一次——行重建期（菜单刚开/官方换节点/失联重试）不再对每个 menuitem × 10 个
- *  标签现场跑正则归一，内层只剩比较。 */
-var EFFORT_ROW_LABELS_COMPACT = EFFORT_ROW_LABELS.map(compactText);
-
-function findEffortRow(doc, composer, knownSeat) {
+/** 在当前输入框对应的菜单里，使用官方词典定位推理等级行。 */
+function findEffortRow(doc, composer, knownSeat, effortLabel) {
   if (!doc || !composer || typeof composer.querySelectorAll !== "function") return null;
+  var expected = compactText(effortLabel);
+  if (!expected || expected === "menu.effort") return null;
   var seat;
   if (knownSeat) {
     if (knownSeat.getAttribute("aria-expanded") !== "true") return null;
@@ -147,7 +140,7 @@ function findEffortRow(doc, composer, knownSeat) {
     // 出现双空格/NBSP 也不失联（fail-open 锚点是全插件最不能静默让位的一环）。
     var label = compactText(raw);
     if (raw !== "" && seen.length < 8) seen.push(raw);
-    if (label !== "" && EFFORT_ROW_LABELS_COMPACT.indexOf(label) >= 0) return items[j];
+    if (label === expected) return items[j];
   }
   if (seen.length > 0) warnRowAnchorLost(menu, seen.join(" / "));
   return null;
@@ -174,21 +167,13 @@ function foreignSliderIn(row) {
 /** 本插件挂进行的容器类名。 */
 var INLINE_CLASS = "dts-inline";
 
-/** 席位 Think 竖条的 DOM 契约：桥（会话，innerHTML 直挂）与详情页预览（JSX）同一份
- *  类名/结构；styles 的选择器与测试桩的匹配串是同一契约的消费面——改结构四处联动，
- *  改类名先改这里。 */
-var SEAT_CLASS = "dts-seat";
-var SEAT_METER_CLASS = "dts-seat__meter";
-var SEAT_METER_FILL_CLASS = "dts-seat__meterFill";
-var SEAT_METER_HTML =
-  '<span class="' + SEAT_METER_CLASS + '" aria-hidden="true"><span class="' + SEAT_METER_FILL_CLASS + '"></span></span>';
-
 /**
  * 监听文档，把滑杆容器挂进官方那一行。
  * @param options.anchor   () => 本会话在 composer 里的锚点元素
  * @param options.active   () => boolean（没档位或开关关闭就不注入）
  * @param options.onChange (host | null) => void
  * @param options.seatLabels () => string[]，全部已知档位名（席上找文字用）
+ * @param options.effortLabel () => string，官方词典中的档位行文案
  * @param options.onComposerChange (element | null) => void（宿主变化时迁移粒子）
  */
 function createMenuBridge(options) {
@@ -198,6 +183,7 @@ function createMenuBridge(options) {
   var active = options.active;
   var onChange = options.onChange;
   var seatLabels = options.seatLabels;
+  var effortLabel = options.effortLabel;
   var onComposerChange = options.onComposerChange;
   if (!doc || typeof doc.createElement !== "function") return null;
 
@@ -533,7 +519,7 @@ function createMenuBridge(options) {
       applySeatData(lastSeatData, composer);
       if (active() !== true) {
         detach();
-        syncMenuTextColor(menuTextColor ? findEffortRow(doc, composer, seatBtn !== null && seatBtn.isConnected === true ? seatBtn : null) : null);
+        syncMenuTextColor(menuTextColor ? findEffortRow(doc, composer, seatBtn !== null && seatBtn.isConnected === true ? seatBtn : null, effortLabel && effortLabel()) : null);
         return;
       }
 
@@ -547,7 +533,7 @@ function createMenuBridge(options) {
         !foreignSliderIn(current.row)
       ) { syncMenuTextColor(current.row); return; }
 
-      var row = findEffortRow(doc, composer, seatBtn !== null && seatBtn.isConnected === true ? seatBtn : null);
+      var row = findEffortRow(doc, composer, seatBtn !== null && seatBtn.isConnected === true ? seatBtn : null, effortLabel && effortLabel());
       if (row === null) { detach(); restoreMenuTextColor(); return; }
       if (foreignSliderIn(row)) { detach(); restoreMenuTextColor(); return; }
       // 复挂同一行只可能经上面的稳态快路径（findEffortRow 只会返回文档树内的行，
@@ -683,4 +669,4 @@ function createMenuBridge(options) {
   };
 }
 
-export { SEAT_CLASS, SEAT_METER_CLASS, SEAT_METER_FILL_CLASS, createMenuBridge };
+export { createMenuBridge };

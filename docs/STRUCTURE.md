@@ -7,11 +7,15 @@
 | `package.json`、`cordis.patch.yml` | npm 发布清单和 DSH 插件入口 |
 | `lib/contract.js` | 包身份和构建、宿主审计共用的产物标志 |
 | `src/client/entry.js`、`wiring.js` | 客户端入口、服务与插槽接线 |
-| `src/client/settings.js`、`validation.js` | 配置模型、规范化和输入校验 |
+| `src/client/settings.js`、`settings-store.js`、`validation.js` | 配置模型、持久化订阅和输入校验 |
 | `src/client/model-data.js`、`directory.js`、`commit.js` | 模型数据、目录访问和提交管道 |
-| `src/client/algorithms.js`、`bridge.js` | 视觉算法和宿主 DOM 桥 |
-| `src/client/components.js`、`preview-card.js`、`slider-visual.js` | 会话、设置预览及滑杆组件 |
+| `src/client/algorithms.js`、`think-runtime.js` | 视觉算法、共享视图状态和动效生命周期 |
+| `src/client/slider-control.js`、`slider-visual.js`、`seat-indicator.js` | 可注入的滑杆交互、滑杆和指示条结构 |
+| `src/client/bridge.js`、`components.js` | DSH DOM 桥与会话适配 |
+| `src/client/settings-editor.js`、`settings-card.js`、`settings-row.js` | 独立设置编辑器、存储接线和表单行 |
+| `src/client/preview.js` | 预览宿主和会话数据适配 |
 | `src/client/preview-session.js`、`preview-host-styles.js` | 预览中的只读会话数据、宿主控件及样式识别 |
+| `src/client/observable.js` | 外部状态订阅通用接缝 |
 | `src/client/prologue.js`、`i18n.js`、`styles.js`、`particles.js` | 共享常量、翻译、样式和粒子 |
 | `lib/client.js` | 已提交的生成产物，DSH 本地目录安装直接读取 |
 | `test/` | 产物契约、React 渲染、提交、交互、粒子和 locale 生命周期测试，以及真实 Chromium DOM 交互测试 |
@@ -20,11 +24,15 @@
 
 ## 修改与验证
 
+会话与预览向 `useThinkSurface` 注入配置投影、档位显示计算、滑杆事件回调和宿主节点能力；核心管理相同的交互及动效。`SliderControl` 渲染滑杆，指示条结构使用同一份模板。会话适配器负责连接官方目录和写入，预览适配器使用本地档位并保持只读。`SettingsEditor` 的设置值、保存、重置和预览组件均由外部传入。
+
+DSH 模型按钮和输入框仍由宿主拥有，会话端通过 DOM 桥接入，预览端组装宿主外壳并引用可识别的官方样式；官方结构变化仍可能需要调整适配。以上接口是仓库内的模块接缝，不作为 npm 对外稳定 API。
+
 1. 修改 `src/client/`，不要只修改生成的 `lib/client.js`。
 2. 运行 `npm run build` 打包并更新产物，再运行 `npm test` 检查产物一致性并执行测试。提交时一起提交更新后的 `lib/client.js`。
    修改 DOM 桥、拖动或颜色时运行 `npm run test:browser`；可用 `CHROME_BIN` 指定浏览器。
 3. 修改设置字段时同步预设、规范化、界面、翻译、文档和测试；旧设置迁移路径应保持可验证。
-4. 界面锚点依赖宿主语义属性和已知文案；识别失败时不注入滑杆。更新锚点应对照实际宿主 DOM，避免猜测。
+4. 界面锚点依赖宿主语义属性和官方词典中的档位文案；识别失败时不注入滑杆。更新锚点应对照实际宿主 DOM，避免猜测。
 5. 样式和 DOM 资源必须随插件卸载清理；配置保存后应同步已打开的会话。
 
 实机安装、外观和兼容性检查见 [VERIFY.md](VERIFY.md)。

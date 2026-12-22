@@ -6,7 +6,7 @@
  * （menuActiveRef 漏声明就是这一类：宿主日志里 slot.crashed，纯函数测试全绿）。
  *
  * 架构：插槽里只渲染**不可见锚点**；Think 样式（脑图标+档位指示条+HS 描边）由桥
- * 挂到官方模型选择器按钮上（DOM 命令式，不经过 React），思考档位 portal 进官方行。
+ * 挂到官方模型选择器按钮上（DOM 命令式，不经过 React），推理等级 portal 进官方行。
  * 单实例守卫按「每次 bundle 加载」隔离：每组断言用一次全新的工厂求值。
  */
 import { createRequire } from "node:module";
@@ -80,7 +80,7 @@ section("HighSpeedPanel 渲染（不可见锚点 + 桥不经过 React）");
   check("锚点在场（桥反查 composer 的立足点）", out.includes(html`data-dts-part="anchor"`));
   check("插槽里没有可见 UI（Think 样式走桥挂到官方模型选择器上，不在 React 树里）",
     !out.includes("dts-think") && !out.includes("dts-seat") && !out.includes(">High<"));
-  check("无 document（桥找不到行）→ 不注入思考档位容器", !out.includes("dts-inline"));
+  check("无 document（桥找不到行）→ 不注入推理等级容器", !out.includes("dts-inline"));
   check("同一加载里第二份实例只出隐形锚点（选举在 effect 期；桥的 anchor 访问器被 isPrimary 拦住）",
     (() => {
       const second = renderToString(React.createElement(lib.__internals.HighSpeedPanel, { sessionId: "s1", __ctx: makeCtx("GLM-5.3-Flash") }));
@@ -182,7 +182,7 @@ section("单档模型");
   const ctx = makeCtx("GLM-5.3-Flash", [{ id: "high", name: "High" }]);
   const out = renderToString(React.createElement(lib.__internals.HighSpeedPanel, { sessionId: "s1", __ctx: ctx }));
   check("单档模型渲染不抛错", out.includes(html`data-dts-part="anchor"`));
-  check("单档模型：思考档位不出现（ZCode 同款规则）", !out.includes("dts-slider"));
+  check("单档模型：推理等级不出现（ZCode 同款规则）", !out.includes("dts-slider"));
 }
 
 section("PluginSettingsCard 渲染");
@@ -248,14 +248,14 @@ section("PluginSettingsCard 渲染");
     card.includes(html`data-dts-key="theme.composer.glowOn"`) &&
     card.includes(html`data-dts-key="theme.composer.particlesOn"`) &&
     !card.includes("surfaceLight") && !card.includes("vc.glowOn"));
-  check("分组就近：样式预设组在最前（预设选择器），sliderOn/sliderStops/sliderBubbles 在思考档位组，seatThink/seatTextColor/theme.seat* 在模型选择器组；退役的 highSpeed/autoHs 键不再出现",
+  check("分组就近：样式预设组在最前（预设选择器），sliderOn/sliderStops/sliderBubbles 在推理等级组，seatThink/seatTextColor/theme.seat* 在模型选择器组；退役的 highSpeed/autoHs 键不再出现",
     card.indexOf("样式预设") < card.indexOf(html`data-dts-key="sliderOn"`) &&
     card.indexOf('>颜色</div>') > card.indexOf('>样式预设</div>') &&
-    card.indexOf('>颜色</div>') < card.indexOf('>思考档位</div>') &&
+    card.indexOf('>颜色</div>') < card.indexOf('>推理等级</div>') &&
     card.indexOf(html`data-dts-key="sliderOn"`) < card.indexOf(html`data-dts-key="seatThink"`) &&
     !card.includes(html`data-dts-key="highSpeed"`) && !card.includes(html`data-dts-key="autoHs"`));
   check("恢复默认按钮使用宿主词典", card.includes("恢复默认"));
-  check("分组标题齐全（样式预设/思考档位/颜色/模型选择器/输入框）", ["模型选择器", "思考档位", "颜色", "输入框", "样式预设"].every((g) => card.includes(g)));
+  check("分组标题齐全（样式预设/推理等级/颜色/模型选择器/输入框）", ["模型选择器", "推理等级", "颜色", "输入框", "样式预设"].every((g) => card.includes(g)));
   check("样式预设选择器在场：默认 / 高速两键，默认选中高速（唯一按下态的预设键）",
     card.includes(html`data-dts-preset="preset:zcode"`) && card.includes(html`data-dts-preset="preset:highspeed"`) &&
     (card.match(/data-dts-preset="preset:[a-z]+"[^>]*aria-pressed="true"/g) ?? []).length === 1 &&
@@ -271,7 +271,7 @@ section("PluginSettingsCard 渲染");
     !card.includes("渐变位置") && card.includes(">跟随档位<") && card.includes(">固定<") && card.includes(">渐变<") &&
     card.includes('aria-label="输入框 悬浮粒子 浅色"') && card.includes("档位动效 速度") &&
     card.includes('value="#2b7fff"') && card.includes('value="#ad46ff"'));
-  check("思考档位与档位动效文案清晰，位置数值显示百分比", card.includes("思考档位") &&
+  check("推理等级与档位动效文案清晰，位置数值显示百分比", card.includes("推理等级") &&
     card.includes("档位滑杆") && card.includes("档位动效") && card.includes("阈值") &&
     !card.includes("渐变位置") && card.includes(">100%<") && !card.includes("启用滑杆") && !card.includes("气泡动效"));
   const decoratedCard = renderCard({ theme: { seat: { borderOn: true, glowOn: true } } }).html;
@@ -303,7 +303,7 @@ section("PluginSettingsCard 渲染");
     cardSeatBorderOff.includes(html`data-dts-backdrop="1"`) &&
     cardSeatBorderOff.includes(html`data-dts-glow="1"`));
   const cardSliderOff = renderCard({ sliderOn: false }).html;
-  check("思考档位关：预览里滑杆消失（席位/舞台仍在）",
+  check("推理等级关：预览里滑杆消失（席位/舞台仍在）",
     !cardSliderOff.includes(html`data-dts-part="preview-slider"`) &&
     cardSliderOff.includes(html`data-dts-part="preview-seat"`));
   const cardStopsOff = renderCard({ sliderStops: false }).html;
@@ -352,8 +352,8 @@ section("档位文字 配色");
   TestRenderer.act(() => switchAt("menuTextColor").props.onClick());
   check("有未保存改动时放弃按钮位于实时预览中", preview.findAllByType("button").some(node => node.props.className === "dts-card__discard"));
   check("开启菜单档位文字后预览跟随档位", value().props.style.color === "rgb(173, 70, 255)");
-  TestRenderer.act(() => renderer.root.findByProps({ "aria-label": "思考档位 档位文字 配色" }).findAllByType("button").find(node => node.children.includes("固定")).props.onClick());
-  TestRenderer.act(() => renderer.root.findByProps({ "aria-label": "思考档位 档位文字 颜色", type: "text" }).props.onChange({ currentTarget: { value: "#123456" } }));
+  TestRenderer.act(() => renderer.root.findByProps({ "aria-label": "推理等级 档位文字 配色" }).findAllByType("button").find(node => node.children.includes("固定")).props.onClick());
+  TestRenderer.act(() => renderer.root.findByProps({ "aria-label": "推理等级 档位文字 颜色", type: "text" }).props.onChange({ currentTarget: { value: "#123456" } }));
   check("菜单文字固定色立即预览且不改选框文字", value().props.style.color === "#123456" && renderer.root.findByProps({ className: "dts-preview__seatEffort" }).props.style.color !== "#123456");
   TestRenderer.act(() => switchAt("sliderOn").props.onClick());
   check("滑杆关闭时仍可配置和预览菜单档位文字", value().props.style.color === "#123456" && renderer.root.findAllByProps({ "data-dts-part": "preview-slider" }).length === 0);
@@ -370,7 +370,7 @@ section("设置卡交互");
   const group = label => renderer.root.findByProps({ role: "group", "aria-label": label });
   const choose = (label, text) => group(label).findAllByType("button").find(node => node.children.includes(text));
   const toggle = key => renderer.root.findByProps({ "data-dts-key": key }).findByProps({ role: "switch" }).props.onClick();
-  const labels = ["思考档位 档位文字 配色", "档位动效 流动方式", "渐变色彩空间", "档位指示条 配色", "档位文字 配色"];
+  const labels = ["推理等级 档位文字 配色", "档位动效 流动方式", "渐变色彩空间", "档位指示条 配色", "档位文字 配色"];
   check("五处选项使用分组按钮且每组只有一个选中态", labels.every(label => {
     const buttons = group(label).findAllByType("button");
     return buttons.length >= 2 && buttons.every(node => node.props.type === "button") && buttons.filter(node => node.props["aria-pressed"] === true).length === 1;

@@ -173,6 +173,21 @@ section('拖动时容器消失');
   TestRenderer.act(() => s.range().props.onPointerCancel(s.event(286)));
   s.close();
 }
+{
+  const s = setup();
+  TestRenderer.act(() => { s.range().props.onPointerDown(s.event(286)); s.range().props.onPointerUp(s.event(286)); });
+  const getById = s.doc.getElementById;
+  s.doc.getElementById = id => id === 'menu-1' ? null : getById(id);
+  s.row.isConnected = false;
+  TestRenderer.act(() => s.scan());
+  s.doc.getElementById = getById;
+  s.row.isConnected = true;
+  TestRenderer.act(() => s.scan());
+  check('提交等待期间菜单重建仍保留待确认档位', s.calls.length===1 && s.seatValue.textContent==='Max' && s.range().props['aria-disabled']==='true');
+  TestRenderer.act(() => s.changeModel('p', 'm', 'max'));
+  check('菜单重建后宿主确认仍可完成同步', s.seatValue.textContent==='Max' && s.range().props['aria-valuetext']==='Max');
+  s.close();
+}
 section('键盘提交');
 {
   const s = setup();
@@ -190,7 +205,7 @@ section('拖动显示与结束');
   check('会话窗口失焦时取消拖动并恢复读数', s.calls.length === 0 && s.range().props.value === 2 && s.seatValue.textContent === 'High' && pointerListenersCleared(s.listeners));
   TestRenderer.act(() => s.range().props.onPointerDown(s.event(14)));
   TestRenderer.act(() => s.lib.writeSettings({ sliderMotion: 'follow' }));
-  check('会话拖动方式改变时取消旧拖动', s.calls.length === 0 && s.range().props.value === 2 && s.seatValue.textContent === 'High' && pointerListenersCleared(s.listeners));
+  check('会话拖动方式改变时取消旧拖动', s.calls.length === 0 && s.range().props.value === 2 && s.seatValue.textContent === 'High' && pointerListenersCleared(s.listeners), JSON.stringify({calls:s.calls.length, value:s.range().props.value, text:s.seatValue.textContent, cleared:pointerListenersCleared(s.listeners)}));
   s.close();
 }
 {
@@ -497,6 +512,26 @@ section('两个预设的档位文字与选框样式');
 }
 section('设置保存后同步已打开的会话');
 {
+  const s = setup();
+  const initial = s.lib.readSettings();
+  const saves = [];
+  let resets = 0, editor;
+  function IndependentEditor() {
+    const [settings, setSettings] = React.useState(initial);
+    return React.createElement(s.lib.SettingsEditor, { settings,
+      onSave: next => { saves.push(next); setSettings(next); },
+      onReset: () => { resets++; setSettings(initial); } });
+  }
+  TestRenderer.act(() => { editor = TestRenderer.create(React.createElement(IndependentEditor)); });
+  TestRenderer.act(() => editor.root.findByProps({ 'data-dts-key':'sliderOn' }).findByProps({ role:'switch' }).props.onClick());
+  TestRenderer.act(() => editor.root.findByProps({ className:'dts-card__save' }).props.onClick());
+  check('设置编辑器通过注入的读写能力独立工作', saves.length===1 && saves[0].sliderOn===false && s.lib.readSettings()===initial && s.lib.readSettings().sliderOn===true);
+  TestRenderer.act(() => editor.root.findAllByType('button').find(node=>node.children.includes('恢复默认')).props.onClick());
+  check('设置编辑器通过注入的重置能力恢复配置', resets===1 && editor.root.findByProps({ 'data-dts-key':'sliderOn' }).findByProps({role:'switch'}).props['aria-checked']===true);
+  TestRenderer.act(() => editor.unmount());
+  s.close();
+}
+{
   const s = setup({ initial: 'max' });
   let card;
   TestRenderer.act(() => { card = TestRenderer.create(React.createElement(s.lib.PluginSettingsCard)); });
@@ -553,8 +588,8 @@ section('设置保存后同步已打开的会话');
   TestRenderer.act(() => { card = TestRenderer.create(React.createElement(s.lib.PluginSettingsCard)); });
   const toggle = card.root.findByProps({ 'data-dts-key': 'menuTextColor' }).findByProps({ role: 'switch' });
   TestRenderer.act(() => toggle.props.onClick());
-  TestRenderer.act(() => segment(card.root, '思考档位 档位文字 配色', '固定').props.onClick());
-  TestRenderer.act(() => card.root.findByProps({ 'aria-label': '思考档位 档位文字 颜色', type: 'text' }).props.onChange({ currentTarget: { value: '#2468ac' } }));
+  TestRenderer.act(() => segment(card.root, '推理等级 档位文字 配色', '固定').props.onClick());
+  TestRenderer.act(() => card.root.findByProps({ 'aria-label': '推理等级 档位文字 颜色', type: 'text' }).props.onChange({ currentTarget: { value: '#2468ac' } }));
   check('菜单文字草稿保存前不改变会话', !s.rowValue.style.color);
   TestRenderer.act(() => card.root.findByProps({ className: 'dts-card__save' }).props.onClick());
   check('菜单文字草稿保存后实时应用到会话', s.rowValue.style.color === '#2468ac');
@@ -689,11 +724,20 @@ section('桥重放与主实例切换');
   TestRenderer.act(() => { second = TestRenderer.create(React.createElement(first.lib.HighSpeedPanel, { sessionId: 's2', __ctx: ctx }), {
     createNodeMock: node => node.props['data-dts-part'] === 'anchor' ? anchor : null,
   }); });
+  const otherComposer = makeEl('div'); otherComposer.setAttribute('data-composer-card', '1');
+  const otherAnchor = makeEl('span'); otherAnchor.parentNode = otherComposer;
+  otherComposer.querySelectorAll = () => [];
+  let third;
+  TestRenderer.act(() => { third = TestRenderer.create(React.createElement(first.lib.HighSpeedPanel, { sessionId: 's3', __ctx: ctx }), {
+    createNodeMock: node => node.props['data-dts-part'] === 'anchor' ? otherAnchor : null,
+  }); });
   check('非主实例不会修改输入框样式', composer.getAttribute('data-dts-glow') === null);
   TestRenderer.act(() => first.renderer.unmount());
-  check('主实例卸载后幸存实例重新应用输入框辉光', composer.getAttribute('data-dts-glow') === '1');
+  check('主实例卸载且剩余多个实例时选出一个接管', composer.getAttribute('data-dts-glow') === '1');
   check('主实例卸载后幸存实例重新应用选框颜色和描边', value.style.color !== '' && seat.getAttribute('data-dts-seat') === '1');
   TestRenderer.act(() => second.unmount());
+  check('新的主实例卸载后其余实例继续接管', otherComposer.getAttribute('data-dts-glow') === '1');
+  TestRenderer.act(() => third.unmount());
   delete globalThis.document; delete globalThis.window;
 }
 

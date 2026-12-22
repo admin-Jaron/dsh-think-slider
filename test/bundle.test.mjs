@@ -17,7 +17,7 @@ import { check, section, finish, BUNDLE, evaluateBundle, makeRequireShim, makeEl
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 // 旧的源码级断言以源码原文为输入；运行时行为由实际打包文件的集成测试覆盖。
-const sourceFiles = ["prologue", "i18n", "styles", "settings", "model-data", "validation", "algorithms", "directory", "commit", "bridge", "particles", "slider-visual", "components", "preview-card", "wiring"];
+const sourceFiles = ["prologue", "i18n", "styles", "settings", "settings-store", "model-data", "validation", "algorithms", "directory", "commit", "seat-indicator", "bridge", "particles", "slider-visual", "slider-control", "think-runtime", "components", "settings-row", "preview", "settings-editor", "settings-card", "wiring"];
 const SOURCE = sourceFiles.map(name => readFileSync(join(ROOT, "src/client", name + ".js"), "utf8")
   .replace(/^import .*;\n/gm, "").replace(/^export \{ .* \};\n/gm, "")
   .split("\n").map(line => line ? "    " + line : line).join("\n")).join("\n");
@@ -107,9 +107,9 @@ section("包形状");
   check("bundle: 不挂宿主事件（无 ctx.on）", !SOURCE.includes("ctx.on("));
   check("bundle: 拖拽自接管指针（preventDefault + setPointerCapture；原生 range 在官方菜单行里拖不动）",
     SOURCE.includes("setPointerCapture") && SOURCE.includes("preventDefault"));
-  check("bundle: 拖拽中本地草稿跟手、松手才提交（草稿经 effortPresentation 收口为显示意图）",
-    SOURCE.includes("draggingRef.current = true") && SOURCE.includes("draggingRef.current = false") &&
-    SOURCE.includes("draftLevel ? draftLevel.id : null"));
+  check("bundle: 会话和预览使用通用滑杆交互和渲染",
+    SOURCE.includes("function useSliderInteraction") && SOURCE.includes("function SliderControl") &&
+    SOURCE.includes("function useThinkSurface"));
 }
 
 /* ───────────────── 真求值抽取（测试的就是产物）───────────────── */
@@ -558,7 +558,7 @@ section("CSS");
     !css.includes("--dts-z-border") && !css.includes("--dts-accent"));
   check("席按钮迷你能量条在场", css.includes(".dts-seat__meter") && css.includes(".dts-seat__meterFill"));
   check("档位指示条 = 镜像滑杆填充（MAX 整条渐变 / 非 MAX 采样纯色；经内联背景下发；height/background 同 display/color 一样先比较再写）",
-    css.includes(".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success)") &&
+    css.includes(".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;height:var(--dts-meter-height,0%);background:var(--dts-meter-background,var(--dts-success))") &&
     !css.includes(".dts-seat__meterFill[data-max") &&
     SOURCE.includes("background: meterBackgroundFor(vc, display)") &&
     SOURCE.includes('seatMeter.backgroundRecord = { requested: background, written: fill.style.background };') &&
@@ -587,9 +587,9 @@ section("CSS");
     !SOURCE.includes("vc.glowOn") && !SOURCE.includes("vc.glowLight") && !SOURCE.includes("vc.glowDark") &&
     !SOURCE.includes("vc.surfaceLight") && !SOURCE.includes("vc.surfaceDark") &&
     !SOURCE.includes("--dts-composer-surface"));
-  check("主实例选举在 effect 期（render 期 ++ 计数会被「新 render 先于旧 cleanup」错杀新面板 → 切会话锚点永不渲染）",
+  check("主实例在 effect 中选举，并由队列中的第一个幸存实例接管",
     SOURCE.includes("var __dtsLivePanels = [];") &&
-    SOURCE.includes("__dtsLivePanels.length === 1 && __dtsLivePanels[0].token === token") &&
+    SOURCE.includes("__dtsLivePanels[0] && __dtsLivePanels[0].token === token") &&
     !SOURCE.includes("__dtsInstanceSeq"));
   check("锚点恒渲染 + 非主实例在桥的 anchor 访问器被拦（return null 在 hooks 后会弄乱 hook 顺序）",
     SOURCE.includes("return isPrimaryRef.current === true ? anchorRef.current : null;") &&
@@ -646,10 +646,6 @@ section("共存守卫 + DOM 桥");
   const bridgeFns = [
     "stillInDoc", "compactText", "normalizedNames", "firstSpanText", "findSeatEffort", "findEffortRow", "warnRowAnchorLost", "foreignSliderIn", "createMenuBridge",
   ].map((name) => extractFunction(SOURCE, name)).join("\n\n");
-  const labels = new RegExp(`var EFFORT_ROW_LABELS = \\[[^\\]]+\\];`).exec(SOURCE)?.[0]
-    ?? (() => { throw new Error("产物里找不到 EFFORT_ROW_LABELS"); })();
-  const labelsCompactDecl = /var EFFORT_ROW_LABELS_COMPACT = [^;]+;/.exec(SOURCE)?.[0]
-    ?? (() => { throw new Error("产物里找不到 EFFORT_ROW_LABELS_COMPACT（预归一行标签表）"); })();
   const paddingDecl = /var ROW_PADDING_BLOCK = ([^;]+);/.exec(SOURCE)?.[1]
     ?? (() => { throw new Error("产物里找不到 ROW_PADDING_BLOCK"); })();
   const inlineDecl = /var INLINE_CLASS = ([^;]+);/.exec(SOURCE)?.[1] ?? '"dts-inline"';
@@ -708,13 +704,14 @@ section("共存守卫 + DOM 桥");
     };
     const win = { setInterval: () => 1, clearInterval: () => {} };
 
-    const bridgeNs = Function(`"use strict";\n${packageIdDecl}\n${labels}\n${labelsCompactDecl}\nvar ROW_PADDING_BLOCK = ${paddingDecl};\nvar INLINE_CLASS = ${inlineDecl};\n${seatStructureDecl}\n${warnedDecl}\n${extractFunction(SOURCE, "clampNumber")}\n${bridgeFns}\nreturn { createMenuBridge, foreignSliderIn, findEffortRow };`)();
+    const bridgeNs = Function(`"use strict";\n${packageIdDecl}\nvar ROW_PADDING_BLOCK = ${paddingDecl};\nvar INLINE_CLASS = ${inlineDecl};\n${seatStructureDecl}\n${warnedDecl}\n${extractFunction(SOURCE, "clampNumber")}\n${bridgeFns}\nreturn { createMenuBridge, foreignSliderIn, findEffortRow };`)();
     const bridge = bridgeNs.createMenuBridge({
       doc, win,
       anchor: () => anchorNode,
       active: () => (opts.active ? opts.active() : true),
       onChange: (next) => { changed.push(next); },
       seatLabels: () => ["High", "Max", "Off", "Low", "Medium"],
+      effortLabel: () => "推理等级",
     });
     return { bridge, bridgeNs, row, seatEffortSpan, seatNameSpan, seat, composer, doc, changed, anchorNode };
   }
@@ -744,7 +741,7 @@ section("共存守卫 + DOM 桥");
   {
     const w = makeWorld();
     check("findEffortRow：席 → aria-controls 菜单 → 「推理等级」行",
-      w.bridgeNs.findEffortRow(w.doc, w.composer) === w.row);
+      w.bridgeNs.findEffortRow(w.doc, w.composer, null, "推理等级") === w.row);
   }
 
   // ── 行锚点失联告警（文案表过期不再静默消失）──
@@ -757,14 +754,16 @@ section("共存守卫 + DOM 桥");
     console.warn = (...args) => { warns.push(args.join(" ")); };
     try {
       check("行文案不认识 → findEffortRow 返回 null（不注入）",
-        w.bridgeNs.findEffortRow(w.doc, w.composer) === null);
+        w.bridgeNs.findEffortRow(w.doc, w.composer, null, "推理等级") === null);
       check("同步发一条失联告警（带插件名与现见行文案）",
         warns.length === 1 && warns[0].includes("[dsh-think-slider]") && warns[0].includes("思考强度"));
-      w.bridgeNs.findEffortRow(w.doc, w.composer);
+      w.bridgeNs.findEffortRow(w.doc, w.composer, null, "推理等级");
       check("同一菜单只告警一次（重扫不刷屏）", warns.length === 1);
+      check("官方词典变化后自动匹配新文案", w.bridgeNs.findEffortRow(w.doc, w.composer, null, "思考强度") === w.row);
+      check("官方词典不可用时不猜测行", w.bridgeNs.findEffortRow(w.doc, w.composer, null, "menu.effort") === null);
       rowLabel.textContent = "推理等级";
       check("文案恢复 → 行重新认出（告警不挡功能）",
-        w.bridgeNs.findEffortRow(w.doc, w.composer) === w.row);
+        w.bridgeNs.findEffortRow(w.doc, w.composer, null, "推理等级") === w.row);
     } finally {
       console.warn = originalWarn;
     }
@@ -774,7 +773,7 @@ section("共存守卫 + DOM 桥");
     console.warn = (...args) => { warns2.push(args.join(" ")); };
     try {
       check("正常匹配 → 零告警",
-        w2.bridgeNs.findEffortRow(w2.doc, w2.composer) === w2.row && warns2.length === 0);
+        w2.bridgeNs.findEffortRow(w2.doc, w2.composer, null, "推理等级") === w2.row && warns2.length === 0);
     } finally {
       console.warn = originalWarn2;
     }

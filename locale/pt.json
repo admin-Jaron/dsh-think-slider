@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Controle de nível de raciocínio",
-    "description": "UI de níveis de raciocínio no estilo ZCode: deslizador no menu de modelos, entrada Think e visuais HighSpeed, com estilos ajustáveis na página de detalhes."
+    "description": "Controles de raciocínio no estilo ZCode: controle no menu de modelos e estilos ajustáveis para o seletor e o campo de entrada."
   }
 }

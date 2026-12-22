@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Curseur de niveau de raisonnement",
-    "description": "Interface de niveaux de raisonnement façon ZCode : curseur dans le menu des modèles, entrée Think et visuels HighSpeed, styles réglables sur la page de détails."
+    "description": "Commandes de raisonnement façon ZCode : curseur dans le menu des modèles et styles réglables du sélecteur et de la zone de saisie."
   }
 }

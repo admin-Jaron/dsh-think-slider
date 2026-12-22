@@ -9,7 +9,9 @@ import { createDirectoryAccess } from "./directory.js";
 import { createCommitController } from "./commit.js";
 import { playFloatingParticles } from "./particles.js";
 import { HighSpeedPanel } from "./components.js";
-import { PluginSettingsCard, makePreviewLevels, officialPreviewTokens } from "./preview-card.js";
+import { PluginSettingsCard } from "./settings-card.js";
+import { makePreviewLevels, officialPreviewTokens } from "./preview.js";
+import { SettingsEditor } from "./settings-editor.js";
 
 /* ════════════════════════════ 插件接线 ════════════════════════════ */
 
@@ -81,6 +83,7 @@ var internals = {
   translate: t,
   HighSpeedPanel: HighSpeedPanel,
   PluginSettingsCard: PluginSettingsCard,
+  SettingsEditor: SettingsEditor,
   createDirectoryAccess: createDirectoryAccess,
   createCommitController: createCommitController,
   effectiveEffortId: effectiveEffortId,

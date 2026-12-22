@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Denkstufen-Regler",
-    "description": "Denkstufen-UI im ZCode-Stil: Regler im Modellmenü, Think-Einstieg und HighSpeed-Effekte, Stil anpassbar auf der Detailseite."
+    "description": "Denkstufen im ZCode-Stil: Modellmenü-Regler sowie anpassbare Stile für Modellauswahl und Eingabefeld."
   }
 }

@@ -27,9 +27,10 @@ section('预览使用当前会话与官方控件');
   const plan = source({active:false,pending:false});
   const permission = source({currentValue:'workspace-write'});
   const catalog = source({value:{options:[{value:'workspace-write',name:'工作区内修改'}]}});
+  const replacementCatalog = source({value:{options:[{value:'workspace-write',name:'新会话权限'}]}});
   const directory = source({current:{provider:'p',model:'m'},groups:[{id:'p',models:[{id:'m',name:'实际模型'}]}]});
-  const binding = {session:{projections:{faceOf:key => key === 'plan' ? plan : permission}}};
-  let writes = 0, mounts = 0, unmounts = 0;
+  let binding = {session:{projections:{faceOf:key => key === 'plan' ? plan : permission}}};
+  let writes = 0, mounts = 0, unmounts = 0, currentCatalog = catalog;
   const Permission = ({useProjection,usePermissionCatalog,select}) => {
     React.useEffect(() => { mounts++; return () => { unmounts++; }; }, []);
     const p=useProjection('permissions'), c=usePermissionCatalog(s=>s.value);
@@ -38,7 +39,7 @@ section('预览使用当前会话与官方控件');
   const Plan = ({useProjection}) => { const p=useProjection('plan'); return p && (p.pending ? !p.active : p.active) ? React.createElement('span',null,'官方计划') : null; };
   const entries = {
     'conversation.input.permission':[{module:'@deepseek-ai/dsh-client-ui-permission-presets',locale:'permission.access',component:Permission,
-      inject:()=>({hooks:{permissionCatalog:catalog},select:()=>{writes++;}})}],
+      inject:()=>({hooks:{permissionCatalog:currentCatalog},select:()=>{writes++;}})}],
     'conversation.input.plan':[{module:'@deepseek-ai/dsh-client-ui-plan',locale:'plan',component:Plan}],
   };
   let version = 0; const slotListeners = new Set();
@@ -68,6 +69,12 @@ section('预览使用当前会话与官方控件');
   check('官方控件确实被移除和恢复时重新挂载', mounts===2 && unmounts===1);
   TestRenderer.act(()=>{ entries['conversation.input.permission']=[{...originalPermission[0]}]; notifySlots(); });
   check('官方注册项替换时重新挂载', mounts===3 && unmounts===2);
+  TestRenderer.act(()=>{
+    currentCatalog = replacementCatalog;
+    binding = {session:{projections:{faceOf:key => key === 'plan' ? plan : permission}}};
+    list.set({ byId: { a: { id:'a', retainedBy:{mainView:1} } } });
+  });
+  check('相同会话 ID 的新绑定重新解析官方注入数据', tree.root.findByType('button').children[0]==='新会话权限');
   TestRenderer.act(()=>list.set({byId:{}}));
   check('主会话释放后不沿用模型或权限', tree.root.findByType('b').children[0]==='无模型' && tree.root.findAllByType('button').length===0);
   TestRenderer.act(()=>tree.unmount());

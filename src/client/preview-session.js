@@ -1,19 +1,9 @@
+import { EMPTY_SOURCE, useSource } from "./observable.js";
 import * as React from "react";
 import { modelOf } from "./model-data.js";
 import { createDirectoryAccess } from "./directory.js";
 
 var EMPTY_LIST = Object.freeze({ byId: {} });
-var EMPTY_SOURCE = Object.freeze({ subscribe: function () { return function () {}; }, getSnapshot: function () { return undefined; } });
-function useSource(source, fallback) {
-  var target = source && typeof source.subscribe === "function" && typeof source.getSnapshot === "function" ? source : EMPTY_SOURCE;
-  var value = React.useSyncExternalStore(
-    React.useCallback(function (fn) { return target.subscribe(fn); }, [target]),
-    React.useCallback(function () { return target.getSnapshot(); }, [target]),
-    function () { return undefined; },
-  );
-  return value === undefined ? fallback : value;
-}
-
 /** The host selects its main session by mainView retention. Never invent a
  * session or keep an old one after it is released. */
 function usePreviewSession(ctx) {
@@ -71,7 +61,7 @@ function OfficialSessionControl(props) {
   var injected = React.useMemo(function () {
     try { return entry && typeof entry.inject === "function" && info.id ? entry.inject(info.id) : null; }
     catch (error) { return null; }
-  }, [entry, info.id]);
+  }, [entry, info.id, info.session]);
   if (!entry || !info.session || !ctx.locale || typeof ctx.locale.bind !== "function") return null;
   var t;
   try { t = ctx.locale.bind(entry.locale); } catch (error) { return null; }
@@ -93,4 +83,4 @@ function OfficialSessionControl(props) {
       t: t, select: function () { return Promise.resolve(false); }, exitPlanMode: function () { return Promise.resolve(null); } })));
 }
 
-export { useSource, usePreviewSession, OfficialSessionControl };
+export { usePreviewSession, OfficialSessionControl };

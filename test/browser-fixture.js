@@ -3,15 +3,18 @@ import { createRoot } from 'react-dom/client';
 import { HighSpeedPanel } from '../src/client/components.js';
 import { installStyles } from '../src/client/styles.js';
 import { writeSettings } from '../src/client/settings.js';
-import { PluginSettingsCard } from '../src/client/preview-card.js';
+import { PluginSettingsCard } from '../src/client/settings-card.js';
 import { setLocaleService } from '../src/client/i18n.js';
 import { officialLocale } from './official-locale.js';
-setLocaleService(officialLocale);
 
 // DSH rc.1/rc.4 的模型按钮与菜单结构；数据和保存由可控目录替代。
 const composer = document.querySelector('[data-composer-card]');
 const seat = document.querySelector('#seat');
 const menu = document.querySelector('#menu');
+let effortLabel = officialLocale.bind('model')('menu.effort');
+setLocaleService({ ...officialLocale, bind: namespace => namespace === 'model'
+  ? (key, params) => key === 'menu.effort' ? effortLabel : officialLocale.bind(namespace)(key, params)
+  : officialLocale.bind(namespace) });
 let snapshot = {
   status: 'ready', current: { provider: 'p', model: 'm', reasoningEffort: 'low' }, pending: null,
   groups: [{ id: 'p', models: [{ id: 'm', name: 'High', badge: { text: 'Test badge', tone: 'info' }, reasoning: { efforts: [
@@ -46,7 +49,7 @@ const root = createRoot(document.querySelector('#plugin'));
 root.render(React.createElement(HighSpeedPanel, {
   sessionId: 'browser-test', __ctx: { modelDirectories: { directoryFor: () => directory } },
 }));
-const previewRoot = createRoot(document.querySelector('#preview'));
+let previewRoot = createRoot(document.querySelector('#preview'));
 const controls = {
   'conversation.input.permission': [{ module:'@deepseek-ai/dsh-client-ui-permission-presets', locale:'permission.access',
     inject:() => ({hooks:{permissionCatalog},select:() => { calls.push('unexpected-permission-write'); }}),
@@ -65,6 +68,14 @@ previewCtx.sessions.binding = id => id === 'browser-test' ? binding : null;
 previewRoot.render(React.createElement(PluginSettingsCard,{__ctx:previewCtx}));
 window.fixture = { composer, seat, menu, calls,
   setIndicator: value => writeSettings({ seatThink: value }),
+  setEffortLabel(value) { effortLabel = value; },
+  setEffort(value) {
+    snapshot = { ...snapshot, current: { ...snapshot.current, reasoningEffort: value } };
+    const label = { low:'Low', high:'High', max:'Max' }[value];
+    document.querySelector('#effort').textContent = label;
+    document.querySelector('#row-value').textContent = label;
+    for (const fn of listeners) fn();
+  },
   setSeatOrder: value => writeSettings({ seatOrder: value }),
   setSeatDecorations: value => writeSettings({ seatThink: value, seatTextColor: value,
     theme: { seat: { borderOn: value, glowOn: value } } }),
@@ -83,5 +94,10 @@ window.fixture = { composer, seat, menu, calls,
     effort: { mode: 'gradient', space: 'srgb', from: '#ff0000', to: '#00ff00' },
     meter: { mode, from: '#ff0000', to: '#00ff00' },
   } }); },
+  reloadPreview() {
+    previewRoot.unmount();
+    previewRoot = createRoot(document.querySelector('#preview'));
+    previewRoot.render(React.createElement(PluginSettingsCard, { __ctx:previewCtx }));
+  },
   destroy: () => { previewRoot.unmount(); root.unmount(); },
 };

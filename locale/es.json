@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Deslizador de nivel de razonamiento",
-    "description": "UI de niveles de razonamiento al estilo ZCode: deslizador en el menú de modelos, entrada Think y visuales HighSpeed, con estilos ajustables en la página de detalles."
+    "description": "Controles de razonamiento al estilo ZCode: deslizador en el menú de modelos y estilos configurables para el selector y el cuadro de entrada."
   }
 }

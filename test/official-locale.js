@@ -2,7 +2,7 @@
 const dictionaries = {
   conversation: { 'placeholder.default': '输入框占位', 'input.commands': '添加文件或调用指令', 'input.send': '发送消息' },
   'settings.models': { modelReasoningLevel: '档位', modelName: '显示名称' },
-  model: { 'trigger.loading': '模型加载中', 'trigger.fallback': '请选择模型', 'menu.effort': '思考档位', 'effort.providerDefault': '默认档位' },
+  model: { 'trigger.loading': '模型加载中', 'trigger.fallback': '请选择模型', 'menu.effort': '推理等级', 'effort.providerDefault': '默认档位' },
   common: { save: '保存' },
   'settings.agentLoop': { reset: '恢复默认' },
   'schedule.manager': { 'rule.cancel': '放弃' },

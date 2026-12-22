@@ -114,6 +114,38 @@ try {
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   assert.equal(await evaluate('!!document.querySelector(".dts-range")'), true, '滑杆未挂载到模拟官方菜单');
+  await evaluate(`window.fixture.setEffort('max')`);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  await evaluate(`(() => {
+    const old = document.querySelector('#row');
+    window.previousSlider = document.querySelector('[data-dts-part="slider"]');
+    const replacement = document.createElement('button');
+    replacement.id = 'row'; replacement.setAttribute('role', 'menuitem');
+    replacement.innerHTML = '<span>推理等级</span><span id="row-value">Max</span>';
+    old.replaceWith(replacement);
+  })()`);
+  await new Promise(resolve => setTimeout(resolve, 120));
+  assert.equal(await evaluate(`(() => {const slider=document.querySelector('[data-dts-part="slider"]');
+    return !!slider && slider!==window.previousSlider && parseFloat(slider.style.getPropertyValue('--dts-bubble-distance'))>0;})()`), true,
+    '官方菜单行同帧替换后应重新观察气泡移动距离');
+  const beforeRowResize = await evaluate(`parseFloat(document.querySelector('[data-dts-part="slider"]').style.getPropertyValue('--dts-bubble-distance'))`);
+  await evaluate(`document.querySelector('#row').style.width='180px'`);
+  await new Promise(resolve => setTimeout(resolve, 160));
+  const afterRowResize = await evaluate(`parseFloat(document.querySelector('[data-dts-part="slider"]').style.getPropertyValue('--dts-bubble-distance'))`);
+  assert.ok(Number.isFinite(afterRowResize) && afterRowResize !== beforeRowResize,
+    `替换后的滑杆改变宽度时应更新气泡移动距离: ${beforeRowResize} → ${afterRowResize}`);
+  await evaluate(`document.querySelector('#row').style.width=''`);
+  await evaluate(`window.fixture.setEffort('low')`);
+  await evaluate(`(() => {window.fixture.setEffortLabel('思考强度');
+    const old=document.querySelector('#row'), row=old.cloneNode(false);
+    row.innerHTML='<span>思考强度</span><span id="row-value">Low</span>'; old.replaceWith(row);})()`);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal(await evaluate(`!!document.querySelector('#row [data-dts-part="slider"]')`), true,
+    '官方词典和菜单文案变化后应识别新行');
+  await evaluate(`(() => {window.fixture.setEffortLabel('推理等级');
+    const old=document.querySelector('#row'), row=old.cloneNode(false);
+    row.innerHTML='<span>推理等级</span><span id="row-value">Low</span>'; old.replaceWith(row);})()`);
+  await new Promise(resolve => setTimeout(resolve, 100));
   const visualSeatOrder = selector => evaluate(`(() => [...document.querySelector('${selector}').querySelectorAll('[data-dts-seat-part]')]
     .filter(node => getComputedStyle(node).display !== 'none')
     .sort((a,b) => a.getBoundingClientRect().left-b.getBoundingClientRect().left)
@@ -706,6 +738,52 @@ try {
   assert.ok(Math.abs(await evaluate(`(() => {const bar=document.querySelector('#seat .dts-seat__meter');
     return bar.firstElementChild.getBoundingClientRect().height / bar.getBoundingClientRect().height;})()`) - 0.5)<0.02,
     '重新开启指示条后应显示当前档位');
+  await mouse('mousePressed', previewRect.left + previewRect.width - 15, previewRect.y, 1);
+  await mouse('mouseReleased', previewRect.left + previewRect.width - 15, previewRect.y, 0);
+  await mouse('mousePressed', rect.right - 15, rect.y, 1);
+  await mouse('mouseReleased', rect.right - 15, rect.y, 0);
+  await new Promise(resolve => setTimeout(resolve, 250));
+  const indicatorStyles = await evaluate(`(() => {
+    const read = selector => { const fill=document.querySelector(selector), style=getComputedStyle(fill);
+      return { image:style.backgroundImage, color:style.backgroundColor, size:style.backgroundSize,
+        height:fill.getBoundingClientRect().height }; };
+    return { preview:read('[data-dts-part="preview-seat-think"] .dts-seat__meterFill'),
+      session:read('#seat .dts-seat__meterFill') };
+  })()`);
+  assert.deepEqual(indicatorStyles.preview, indicatorStyles.session, '相同配色和最高档时，预览与会话指示条的实际样式应一致');
+  await evaluate('window.fixture.setIndicator(false)');
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(await evaluate(`document.querySelector('[data-dts-part="preview-seat-think"]') === null &&
+    getComputedStyle(document.querySelector('#seat .dts-seat')).display === 'none'`), true, '关闭指示条时预览与会话均应隐藏');
+  await evaluate('window.fixture.setIndicator(true)');
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal(await evaluate(`!!document.querySelector('[data-dts-part="preview-seat-think"] .dts-seat__meterFill') &&
+    getComputedStyle(document.querySelector('#seat .dts-seat')).display !== 'none'`), true, '重新开启后预览和会话均应恢复指示条');
+  await mouse('mousePressed', previewRect.left+15, previewRect.y, 1);
+  await mouse('mouseReleased', previewRect.left+15, previewRect.y, 0);
+  await new Promise(resolve => setTimeout(resolve, 160));
+  assert.equal(await evaluate(`document.querySelector('[data-dts-part="preview-seat-think"] .dts-seat__meterFill').getBoundingClientRect().height`), 0,
+    '预览指示条在 Off 档应清空');
+  const callsBeforeReload = await evaluate('window.fixture.calls.length');
+  await mouse('mousePressed', previewRect.left + 15, previewRect.y, 1);
+  await evaluate('window.fixture.reloadPreview()');
+  await mouse('mouseReleased', previewRect.left + 15, previewRect.y, 0);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal(await evaluate('window.fixture.calls.length'), callsBeforeReload, '预览拖动中卸载和重挂不得写入会话');
+  assert.equal(await evaluate(`Number(document.querySelector('[data-dts-part="preview-range"]').value)`), 5,
+    '预览重挂后应恢复可用的初始档位');
+  const reloadedRect = await evaluate(`(() => {const r=document.querySelector('[data-dts-part="preview-range"]').getBoundingClientRect();return {x:r.left+15,y:r.top+r.height/2}})()`);
+  await mouse('mousePressed', reloadedRect.x, reloadedRect.y, 1);
+  await mouse('mouseReleased', reloadedRect.x, reloadedRect.y, 0);
+  assert.equal(await evaluate(`Number(document.querySelector('[data-dts-part="preview-range"]').value)`), 0, '重新挂载后滑杆仍可操作');
+  const rangeRect = await evaluate(`(() => {const r=document.querySelector('[data-dts-part="preview-range"]').getBoundingClientRect();return {x:r.right-15,y:r.top+r.height/2}})()`);
+  await mouse('mousePressed', rangeRect.x, rangeRect.y, 1);
+  await evaluate(`(() => {const input=document.querySelector('[data-dts-part="preview-count"] input');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'1');
+    input.dispatchEvent(new Event('input',{bubbles:true})); input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await mouse('mouseReleased', rangeRect.x, rangeRect.y, 0);
+  assert.deepEqual(await evaluate(`(() => {const range=document.querySelector('[data-dts-part="preview-range"]');return [Number(range.max),Number(range.value)];})()`), [1, 1],
+    '拖动中减少预览档位数应取消旧草稿并显示新范围的最高档');
   if (process.argv.includes('--profile')) {
     await call('Performance.enable');
     const metrics = async () => Object.fromEntries((await call('Performance.getMetrics')).metrics.map(item => [item.name, item.value]));

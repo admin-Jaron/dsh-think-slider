@@ -101,7 +101,7 @@ var CSS = [
   /* ── 席按钮迷你能量条（ComposerThoughtIndicator 的竖条）── */
   ".dts-seat__meter{position:relative;display:inline-block;width:4px;height:16px;overflow:hidden;border-radius:9999px;background:color-mix(in srgb,currentColor 10%,transparent);container-type:size;flex-shrink:0;margin:0;vertical-align:middle}",
   ".dts-seat__meterFill[data-dts-following]{height:var(--dts-meter-drag-height) !important;transition:background-color 200ms ease-out}",
-  ".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;background:var(--dts-success);transition:height 120ms ease-out,background-color 200ms ease-out}",
+  ".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;height:var(--dts-meter-height,0%);background:var(--dts-meter-background,var(--dts-success));transition:height 120ms ease-out,background-color 200ms ease-out}",
   /* ── HS 输入框氛围（紫描边 + 四层辉光 + AMBIENCE_MS 的 cubic-bezier(0.45,0,0.55,1)；
       描边和辉光独立配色；底色跟宿主输入框自身背景，不覆盖）。
       会话输入框与预览舞台经 AMBIENCE_HOSTS 同一组规则（!important 只为盖宿主对
