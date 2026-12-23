@@ -281,8 +281,13 @@ check("气泡速度为 NaN 时使用默认倍率", JSON.stringify(lib.bubblesFor
     SOURCE.includes("useBubbleDistanceDuration") &&
     SOURCE.includes('animationDuration: "calc(" + spec.duration + "s * var(--dts-bubble-distance, 1))"') &&
     SOURCE.includes('animationDelay: "calc(" + spec.delay + "s * var(--dts-bubble-distance, 1))"') &&
-    SOURCE.includes("root.querySelector('[data-dts-part=\"fill\"]')") &&
     SOURCE.includes("width / BUBBLE_REF_WIDTH_PX"));
+  check("气泡轨道为整轨宽、时长只按轨道宽换算（拖动不抽搐）",
+    SOURCE.includes(".dts-slider__bubble{position:absolute;left:0;width:100cqw;") &&
+    !SOURCE.includes(".dts-slider__bubble{position:absolute;left:0;right:0;") &&
+    SOURCE.includes("root.getBoundingClientRect().width") &&
+    SOURCE.includes("ro.observe(root);") &&
+    !SOURCE.includes("distanceNode"));
 }
 
 /* ───────────────── 6. 档位解析（官方目录面）───────────────── */

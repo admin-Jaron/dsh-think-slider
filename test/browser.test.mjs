@@ -823,6 +823,37 @@ try {
   await mouse('mouseReleased', rangeRect.x, rangeRect.y, 0);
   assert.deepEqual(await evaluate(`(() => {const range=document.querySelector('[data-dts-part="preview-range"]');return [Number(range.max),Number(range.value)];})()`), [1, 1],
     '拖动中减少预览档位数应取消旧草稿并显示新范围的最高档');
+  // 回归：拖动只改填充宽，不改气泡轨道宽与 duration/delay（否则气泡抽搐）。
+  await evaluate("window.fixture.setBubbleMotion('follow')");
+  await new Promise(resolve => setTimeout(resolve, 150));
+  const flow = await evaluate(`(() => { const r=document.querySelector('.dts-range').getBoundingClientRect();
+    return { left:r.left, right:r.right, y:r.top+r.height/2, track:document.querySelector('.dts-slider__track').getBoundingClientRect().width,
+      bubbles:document.querySelectorAll('.dts-slider__bubble').length }; })()`);
+  assert.ok(flow.bubbles > 0, '跟随模式拖动前应已挂载气泡');
+  const flowSample = () => evaluate(`(() => { const bubble=document.querySelector('.dts-slider__bubble');
+    return { fill:document.querySelector('.dts-slider__fill').getBoundingClientRect().width, lane:bubble.getBoundingClientRect().width,
+      duration:getComputedStyle(bubble).animationDuration, delay:getComputedStyle(bubble).animationDelay,
+      distance:document.querySelector('[data-dts-part="slider"]').style.getPropertyValue('--dts-bubble-distance') }; })()`);
+  const flowX = fraction => flow.left + 14 + fraction * (flow.right - flow.left - 28);
+  await mouse('mousePressed', flowX(0.5), flow.y, 1);
+  const flowSamples = [await flowSample()];
+  for (const fraction of [0.92, 0.58, 0.78, 0.63, 0.97, 0.52]) {
+    await mouse('mouseMoved', flowX(fraction), flow.y, 1);
+    await new Promise(resolve => setTimeout(resolve, 40));
+    flowSamples.push(await flowSample());
+  }
+  await mouse('mouseReleased', flowX(0.52), flow.y, 0);
+  await new Promise(resolve => setTimeout(resolve, 80));
+  assert.ok(new Set(flowSamples.map(sample => Math.round(sample.fill))).size >= 5,
+    `拖动期间填充层宽度应随指针连续变化: ${flowSamples.map(sample => Math.round(sample.fill)).join(',')}`);
+  assert.ok(flowSamples.every(sample => Math.abs(sample.lane - flow.track) < 0.5),
+    `气泡轨道宽应恒等于轨道宽（不随填充层伸缩）: ${flowSamples.map(sample => Math.round(sample.lane)).join(',')} / ${Math.round(flow.track)}`);
+  assert.equal(new Set(flowSamples.map(sample => sample.duration)).size, 1,
+    `拖动期间气泡 animation-duration 应恒定: ${flowSamples.map(sample => sample.duration).join(',')}`);
+  assert.equal(new Set(flowSamples.map(sample => sample.delay)).size, 1,
+    `拖动期间气泡 animation-delay 应恒定: ${flowSamples.map(sample => sample.delay).join(',')}`);
+  assert.equal(new Set(flowSamples.map(sample => sample.distance)).size, 1, '拖动期间距离系数应恒定');
+
   if (process.argv.includes('--profile')) {
     await call('Performance.enable');
     const metrics = async () => Object.fromEntries((await call('Performance.getMetrics')).metrics.map(item => [item.name, item.value]));

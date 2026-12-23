@@ -79,7 +79,8 @@ var CSS = [
   ".dts-slider__fill[data-effect-level='true']::after{background:var(--dts-effect-color)}",
   ".dts-slider__fill[data-overlay='true']::before,.dts-slider__fill[data-max='true']::after{opacity:1}",
   ".dts-slider__bubbles{position:absolute;inset:0;z-index:1}",
-  ".dts-slider__bubble{position:absolute;left:0;right:0;opacity:0;animation:dts-bubble-flow linear infinite}",
+  /* 气泡轨道恒为整条轨道宽（100cqw），填充层只负责裁剪：不随填充宽伸缩，拖动时相位不跳。 */
+  ".dts-slider__bubble{position:absolute;left:0;width:100cqw;opacity:0;animation:dts-bubble-flow linear infinite}",
   ".dts-slider__bubbleDot{display:block;border-radius:9999px;background:#fff}",
   "@keyframes dts-bubble-flow{0%{transform:translateX(104%);opacity:0}15%,80%{opacity:0.4}100%{transform:translateX(-4%);opacity:0}}",
   ".dts-slider__stops{position:absolute;left:" + STOP_INSET_PX + "px;right:" + STOP_INSET_PX + "px;top:0;bottom:0;display:flex;align-items:center;justify-content:space-between}",

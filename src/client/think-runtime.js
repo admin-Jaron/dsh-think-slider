@@ -5,31 +5,22 @@ import { readBodyDark } from "./prologue.js";
 import { useCommittedRef } from "./react-commit.js";
 import { useSliderInteraction } from "./slider-control.js";
 
-/** 气泡的 animationDuration 是一轮播放时长，不存在独立的 CSS 流速属性。
- *  气泡节点位于 .dts-slider__fill 内，translateX 的百分比基于该填充层宽度；
- *  因此总移动距离约为「实际填充宽度 × 108%」。速度倍率先生成参考距离下的播放时长，
- *  再按实际动画层宽度同比例调整时长和错峰延迟。 */
+/** 气泡轨道恒为整条轨道宽（styles：width:100cqw），行程 ≈ 轨道宽 × 108%；时长与错峰延迟
+ *  同乘距离因子（轨道宽 / 280），预览与会话流速一致。
+ *  只量根节点、不量填充层：duration 一变 t/duration 就跳，拖动时填充宽逐帧变化会让气泡抽搐。 */
 var BUBBLE_REF_WIDTH_PX = 280;
 function useBubbleDistanceDuration(ref, active, visualKey, host) {
   React.useEffect(function () {
     if (active !== true) return undefined;
     var root = ref.current;
     if (!root || typeof root.style === "undefined" || typeof ResizeObserver === "undefined") return undefined;
-    var distanceNode = function () {
-      if (typeof root.querySelector !== "function") return root;
-      return root.querySelector('[data-dts-part="fill"]') || root;
-    };
     var apply = function () {
-      var node = distanceNode();
-      var width = node && typeof node.getBoundingClientRect === "function"
-        ? node.getBoundingClientRect().width : 0;
+      var width = typeof root.getBoundingClientRect === "function" ? root.getBoundingClientRect().width : 0;
       if (width > 0) root.style.setProperty("--dts-bubble-distance", String(width / BUBBLE_REF_WIDTH_PX));
     };
     apply();
     var ro = new ResizeObserver(apply);
     ro.observe(root);
-    var fill = distanceNode();
-    if (fill !== root) ro.observe(fill);
     return function () { ro.disconnect(); };
   }, [ref, active, visualKey, host]);
 }

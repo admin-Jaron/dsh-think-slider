@@ -114,6 +114,7 @@ window.fixture = { composer, seat, menu, calls,
   setColorSpace(space) { writeSettings({ sliderBubbles: false, theme: { effort: {
     mode: 'gradient', space, from: '#ff0000', to: '#00ff00',
   } } }); },
+  setBubbleMotion(motion) { writeSettings({ sliderBubbles: true, sliderMotion: motion, theme: { bubbles: { threshold: 0 } } }); },
   setEffectColors() { writeSettings({ sliderBubbles: true, theme: {
     bubbles: { threshold: 50 }, maxGradient: { follow: false, mode: 'gradient', from: '#0000ff', to: '#ff00ff' },
   } }); },

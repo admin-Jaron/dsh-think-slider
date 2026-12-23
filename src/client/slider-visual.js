@@ -44,9 +44,7 @@ function sliderVisualNodes(options) {
           {
             key: i,
             className: "dts-slider__bubble",
-            // bubblesFor 先按主题速度倍率得到参考距离下的播放时长；
-            // 实际总移动距离随填充层宽度变化，所以时长和错峰延迟都乘同一距离因子，
-            // 让设置预览与会话的实际流动速度一致。
+            // 时长与错峰延迟同乘距离因子（轨道宽 / 280，见 think-runtime），预览与会话流速一致。
             style: {
               top: spec.top,
               animationDuration: "calc(" + spec.duration + "s * var(--dts-bubble-distance, 1))",

@@ -611,23 +611,26 @@ section("设置卡交互");
     observe(node) { this.targets.push(node); }
     disconnect() { this.disconnected = true; }
   };
-  let fillWidth = 140;
+  let sliderWidth = 140, fillWidth = 70;
   const fill = { getBoundingClientRect: () => ({ width: fillWidth }) };
   const values = {};
   const slider = { style: { setProperty(name, value) { values[name] = value; } },
-    querySelector: () => fill, getBoundingClientRect: () => ({ width: 280 }) };
+    querySelector: () => fill, getBoundingClientRect: () => ({ width: sliderWidth }) };
   let renderer;
   try {
     TestRenderer.act(() => { renderer = TestRenderer.create(React.createElement(lib.PluginSettingsCard), {
       createNodeMock: node => node.props["data-dts-part"] === "preview-slider" ? slider : null,
     }); });
     const toggle = () => renderer.root.findByProps({ "data-dts-key": "sliderOn" }).findByProps({ role: "switch" }).props.onClick();
-    check("预览按填充层宽度计算气泡时长", values["--dts-bubble-distance"] === "0.5" && observers[0].targets.includes(fill));
+    check("预览按轨道宽度计算气泡时长且只观察滑杆根节点", values["--dts-bubble-distance"] === "0.5" &&
+      observers[0].targets.includes(slider) && !observers[0].targets.includes(fill));
     fillWidth = 280; observers[0].callback();
-    check("气泡宽度加倍时周期与错峰的宽度系数加倍", values["--dts-bubble-distance"] === "1");
+    check("填充层宽度变化不改写气泡时长（拖动不抽搐）", values["--dts-bubble-distance"] === "0.5");
+    sliderWidth = 280; observers[0].callback();
+    check("轨道宽度加倍时周期与错峰的宽度系数加倍", values["--dts-bubble-distance"] === "1");
     TestRenderer.act(toggle);
     TestRenderer.act(toggle);
-    check("关闭再开启滑杆后重新观察预览宽度", observers[0].disconnected && observers.length === 2 && observers[1].targets.includes(fill));
+    check("关闭再开启滑杆后重新观察轨道宽度", observers[0].disconnected && observers.length === 2 && observers[1].targets.includes(slider));
     TestRenderer.act(() => renderer.unmount());
   } finally {
     if (oldObserver === undefined) delete globalThis.ResizeObserver; else globalThis.ResizeObserver = oldObserver;
