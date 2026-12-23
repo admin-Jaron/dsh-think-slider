@@ -42,6 +42,8 @@ var DICT_EN = {
   "数量": "Count",
   "速度": "Speed",
   "阈值": "Threshold",
+  "低档减少气泡": "Fewer bubbles at lower levels",
+  "低档降低速度": "Slower flow at lower levels",
   "配色": "Colors",
   "色对": "Color pair",
 };
@@ -84,6 +86,8 @@ var DICT_JA = {
   "数量": "数量",
   "速度": "速度",
   "阈值": "閾値",
+  "低档减少气泡": "低レベルで気泡を減らす",
+  "低档降低速度": "低レベルで速度を下げる",
   "配色": "配色",
   "色对": "色の組み合わせ",
 };
@@ -126,6 +130,8 @@ var DICT_ES = {
   "数量": "Cantidad",
   "速度": "Velocidad",
   "阈值": "Umbral",
+  "低档减少气泡": "Menos burbujas en niveles bajos",
+  "低档降低速度": "Flujo más lento en niveles bajos",
   "配色": "Colores",
   "色对": "Par de colores",
 };
@@ -168,6 +174,8 @@ var DICT_FR = {
   "数量": "Nombre",
   "速度": "Vitesse",
   "阈值": "Seuil",
+  "低档减少气泡": "Moins de bulles aux niveaux bas",
+  "低档降低速度": "Flux plus lent aux niveaux bas",
   "配色": "Couleurs",
   "色对": "Paire de couleurs",
 };
@@ -210,6 +218,8 @@ var DICT_DE = {
   "数量": "Anzahl",
   "速度": "Geschwindigkeit",
   "阈值": "Schwelle",
+  "低档减少气泡": "Weniger Blasen auf niedrigen Stufen",
+  "低档降低速度": "Langsamerer Fluss auf niedrigen Stufen",
   "配色": "Farben",
   "色对": "Farbpaar",
 };
@@ -252,6 +262,8 @@ var DICT_RU = {
   "数量": "Количество",
   "速度": "Скорость",
   "阈值": "Порог",
+  "低档减少气泡": "Меньше пузырьков на низких уровнях",
+  "低档降低速度": "Медленнее на низких уровнях",
   "配色": "Цвета",
   "色对": "Пара цветов",
 };
@@ -294,6 +306,8 @@ var DICT_PT = {
   "数量": "Quantidade",
   "速度": "Velocidade",
   "阈值": "Limite",
+  "低档减少气泡": "Menos bolhas em níveis baixos",
+  "低档降低速度": "Fluxo mais lento em níveis baixos",
   "配色": "Cores",
   "色对": "Par de cores",
 };

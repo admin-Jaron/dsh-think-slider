@@ -578,7 +578,35 @@ section('设置保存后同步已打开的会话');
     session()[0].props.style.animationDuration === 'calc(0.4s * var(--dts-bubble-distance, 1))');
   TestRenderer.act(save);
   check('保存 Default 预设后会话与预览使用同一节奏', session()[0].props.style.animationDuration === preview()[0].props.style.animationDuration &&
-    session()[1].props.style.animationDelay === preview()[1].props.style.animationDelay);
+   session()[1].props.style.animationDelay === preview()[1].props.style.animationDelay);
+  TestRenderer.act(() => card.unmount());
+  s.close();
+}
+{
+  const s = setup({ initial: 'max' });
+  let card;
+  TestRenderer.act(() => { card = TestRenderer.create(React.createElement(s.lib.PluginSettingsCard)); });
+  const previewDots = () => card.root.findAllByProps({ className: 'dts-slider__bubbleDot' });
+  const sessionDots = () => s.renderer.root.findAllByProps({ className: 'dts-slider__bubbleDot' });
+  const sw = key => () => card.root.findByProps({ 'data-dts-key': key }).findByProps({ role: 'switch' }).props.onClick();
+  check('低档递减默认关闭：圆点无逐颗透明度（原有样式）',
+    previewDots().length > 0 && previewDots().every(n => n.props.style.opacity === undefined));
+  TestRenderer.act(sw('theme.bubbles.countFade'));
+  check('开启低档减少气泡：预览圆点按显现阈值 clamp 根节点变量；保存前会话与存储不变',
+    previewDots().every(n => typeof n.props.style.opacity === 'string' && n.props.style.opacity.startsWith('clamp(0, calc((var(--dts-bubble-reveal, 1) - ')) &&
+    previewDots().every(n => n.props.style.opacity.endsWith(') / 0.22), 1)')) &&
+    sessionDots().every(n => n.props.style.opacity === undefined) && s.lib.readSettings().theme.bubbles.countFade === false);
+  const rowsBefore = card.root.findAllByProps({ className: 'dts-card__val' }).length;
+  TestRenderer.act(sw('theme.bubbles.speedFade'));
+  check('低档降低速度不引入任何数值行（速率纯由滑杆位置决定）',
+    card.root.findAllByProps({ className: 'dts-card__val' }).length === rowsBefore);
+  TestRenderer.act(() => card.root.findByProps({ className: 'dts-card__save' }).props.onClick());
+  check('保存后两个开关持久化，会话圆点同步逐颗透明度',
+    s.lib.readSettings().theme.bubbles.countFade === true && s.lib.readSettings().theme.bubbles.speedFade === true &&
+    sessionDots().length === previewDots().length && sessionDots().every(n => typeof n.props.style.opacity === 'string'));
+  TestRenderer.act(sw('theme.bubbles.countFade'));
+  TestRenderer.act(sw('theme.bubbles.speedFade'));
+  check('关掉两个开关即回到原有样式：圆点无逐颗透明度', previewDots().every(n => n.props.style.opacity === undefined));
   TestRenderer.act(() => card.unmount());
   s.close();
 }

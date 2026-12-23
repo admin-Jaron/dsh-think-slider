@@ -30,7 +30,7 @@ section("包形状");
 {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   check("package.json: name = dsh-think-slider", pkg.name === "dsh-think-slider");
-  check("package.json: version 0.3.0", pkg.version === "0.3.0");
+  check("package.json: version 0.3.1", pkg.version === "0.3.1");
   check("package.json: 声明了 dsh.bundle.patch", pkg.dsh?.bundle?.patch === "./cordis.patch.yml");
   check("package.json: 声明了 web 客户端", pkg.dsh?.client?.platform === "web");
   check("package.json: inject 声明 locale 服务（官方 i18n 规范）",
@@ -289,6 +289,37 @@ check("气泡速度为 NaN 时使用默认倍率", JSON.stringify(lib.bubblesFor
     SOURCE.includes("ro.observe(root);") &&
     !SOURCE.includes("distanceNode"));
 }
+{
+  const P = Function(`${extractFunction(SOURCE, "clampNumber")}
+${extractFunction(SOURCE, "fracOf")}
+${extractFunction(SOURCE, "bubbleFlowProgress")}
+${extractFunction(SOURCE, "bubbleFlowRate")}
+${extractFunction(SOURCE, "bubbleRevealThresholds")}
+var BUBBLE_REVEAL_WINDOW = 0.22, GOLDEN_RATIO = 0.6180339887498949;
+return { bubbleFlowProgress, bubbleFlowRate, bubbleRevealThresholds };`)();
+  check("递减进度：阈值处 0、最高档 1；阈值 100 时只有最高档为 1；越界钳制",
+    P.bubbleFlowProgress(50, 50) === 0 && P.bubbleFlowProgress(75, 50) === 0.5 && P.bubbleFlowProgress(100, 50) === 1 &&
+    P.bubbleFlowProgress(99, 100) === 0 && P.bubbleFlowProgress(100, 100) === 1 &&
+    P.bubbleFlowProgress(-5, 50) === 0 && P.bubbleFlowProgress(120, 50) === 1);
+  check("流速倍率 = p²：阈值档位 0、最高档 1，越界钳制，无额外参数",
+    P.bubbleFlowRate(0) === 0 && P.bubbleFlowRate(0.5) === 0.25 && P.bubbleFlowRate(1) === 1 &&
+    P.bubbleFlowRate(2) === 1 && P.bubbleFlowRate(-1) === 0 && P.bubbleFlowRate.length === 1);
+  check("显现阈值：首颗 0、末颗 = 1 − 窗宽、互不相同，先显现的 8 颗铺满四个区段",
+    (() => {
+      const t = P.bubbleRevealThresholds(32);
+      const sorted = [...t].sort((a, b) => a - b);
+      const first8 = t.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]).slice(0, 8).map((pair) => pair[1]);
+      return t.length === 32 && new Set(t).size === 32 && sorted[0] === 0 && Math.abs(sorted[31] - 0.78) < 1e-9 &&
+        new Set(first8.map((i) => Math.floor(i / 8))).size === 4 && JSON.stringify(P.bubbleRevealThresholds(1)) === "[0]";
+    })());
+  check("低档递减接缝：根节点变量 + CSS 侧 clamp、playbackRate 按元素缓存、两种拖动方式都回传连续比例、八语种文案",
+    SOURCE.includes(".dts-slider__bubbleDot{display:block;border-radius:9999px;background:#fff;transition:opacity 200ms ease-out}") &&
+    SOURCE.includes('"clamp(0, calc((var(--dts-bubble-reveal, 1) - "') &&
+    SOURCE.includes("anims[a].playbackRate = rate") &&
+    SOURCE.includes("}, opts.onDragFraction);") &&
+    !SOURCE.includes("speedMin") && !SOURCE.includes(".dts-card__hint") &&
+    ["低档减少气泡", "低档降低速度"].every((k) => SOURCE.split(JSON.stringify(k) + ":").length - 1 === 7));
+}
 
 /* ───────────────── 6. 档位解析（官方目录面）───────────────── */
 
@@ -417,6 +448,13 @@ return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, vi
       return bad.theme.effort.from === "#2b7fff" && bad.theme.effort.to === "#aabbcc" &&
         bad.theme.bubbles.count === 48 && bad.theme.bubbles.speed === 4 && bad.theme.bubbles.threshold === 0 &&
         env.normalizeSettings({ theme: { bubbles: { speed: 0.25 } } }).theme.bubbles.speed === 0.3;
+    })());
+  check("低档递减默认关闭（原有样式），只有两个布尔开关",
+    (() => {
+      const d = env.normalizeSettings(null).theme.bubbles;
+      const bad = env.normalizeSettings({ theme: { bubbles: { countFade: "yes", speedFade: true, speedMin: 5 } } }).theme.bubbles;
+      return d.countFade === false && d.speedFade === false && !("speedMin" in d) &&
+        bad.countFade === false && bad.speedFade === true && !("speedMin" in bad);
     })());
   check("竖条配色三态：follow / solid / custom；非法值回跟随",
     env.normalizeSettings({ theme: { meter: { mode: "solid" } } }).theme.meter.mode === "solid" &&

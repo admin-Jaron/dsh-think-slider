@@ -1,6 +1,6 @@
 import { clampNumber } from "./validation.js";
 import * as React from "react";
-import { sliderFraction, sliderBubblesOn, bubblesFor, fillWidthCss, fractionFromClientX, indexFromClientX, maxPairOf, mixColor, thumbLeftCss } from "./algorithms.js";
+import { BUBBLE_REVEAL_WINDOW, bubbleRevealThresholds, sliderFraction, sliderBubblesOn, bubblesFor, fillWidthCss, fractionFromClientX, indexFromClientX, maxPairOf, mixColor, thumbLeftCss } from "./algorithms.js";
 
 /* ════════ 共享渲染：菜单滑杆的可视层（菜单与详情页预览共用）════════ */
 
@@ -33,12 +33,17 @@ function sliderVisualNodes(options) {
 
   var bubbles = null;
   if (options.disabled !== true && sliderBubblesOn(vc, display)) {
-    var bubbleKey = vc.sliderBubbleRhythm + "\u0000" + vc.sliderBubbleSpeed + "\u0000" + vc.sliderBubbleCount;
+    var countFade = vc.sliderBubbleCountFade === true;
+    var bubbleKey = vc.sliderBubbleRhythm + "\u0000" + vc.sliderBubbleSpeed + "\u0000" + vc.sliderBubbleCount + "\u0000" + (countFade ? "fade" : "fixed");
     if (bubbleTreeCache.key !== bubbleKey) {
       var specs = bubblesFor({ rhythm: vc.sliderBubbleRhythm, speed: vc.sliderBubbleSpeed, count: vc.sliderBubbleCount });
+      // 低档减少气泡：每颗一个显现阈值，透明度由根节点的 --dts-bubble-reveal 在 CSS 侧算（拖动零重渲染）
+      var thresholds = countFade ? bubbleRevealThresholds(specs.length) : null;
       var nodes = [];
       for (var i = 0; i < specs.length; i += 1) {
         var spec = specs[i];
+        var dotStyle = { width: spec.size, height: spec.size };
+        if (thresholds) dotStyle.opacity = "clamp(0, calc((var(--dts-bubble-reveal, 1) - " + thresholds[i] + ") / " + BUBBLE_REVEAL_WINDOW + "), 1)";
         nodes.push(React.createElement(
           "span",
           {
@@ -51,10 +56,7 @@ function sliderVisualNodes(options) {
               animationDelay: "calc(" + spec.delay + "s * var(--dts-bubble-distance, 1))",
             },
           },
-          React.createElement("span", {
-            className: "dts-slider__bubbleDot",
-            style: { width: spec.size, height: spec.size },
-          }),
+          React.createElement("span", { className: "dts-slider__bubbleDot", style: dotStyle }),
         ));
       }
       bubbleTreeCache = { key: bubbleKey, node: React.createElement("div", { className: "dts-slider__bubbles", "data-dts-part": "bubbles" }, nodes) };
@@ -120,10 +122,15 @@ function moveSliderVisual(root, rect, clientX, firstFilled) {
   return fraction;
 }
 
-/** 两处滑杆共用指针几何和连续跟随效果；离散档位仍由调用方保存。 */
-function sliderDragPosition(root, target, clientX, count, follow, firstFilled, onFraction) {
+/** 两处滑杆共用指针几何和连续跟随效果；离散档位仍由调用方保存。
+ *  onDragFraction 两种拖动方式都收到连续比例（档位动效随档位递减用）；onFraction 仅跟随时收到。 */
+function sliderDragPosition(root, target, clientX, count, follow, firstFilled, onFraction, onDragFraction) {
   if (!target || typeof clientX !== "number") return -1;
   var rect = target.getBoundingClientRect();
+  if (typeof onDragFraction === "function") {
+    var dragged = fractionFromClientX(rect, clientX);
+    if (dragged !== null) onDragFraction(dragged);
+  }
   if (follow) {
     var fraction = moveSliderVisual(root, rect, clientX, firstFilled);
     if (fraction !== undefined) onFraction(fraction);

@@ -854,6 +854,59 @@ try {
     `拖动期间气泡 animation-delay 应恒定: ${flowSamples.map(sample => sample.delay).join(',')}`);
   assert.equal(new Set(flowSamples.map(sample => sample.distance)).size, 1, '拖动期间距离系数应恒定');
 
+  // 低档递减：数量按显现阈值逐颗淡出、流速按 playbackRate 放慢；两个开关关掉即回到原有样式。
+  await evaluate('window.fixture.setBubbleFlow()');
+  await evaluate("window.fixture.setEffort('max')");
+  await new Promise(resolve => setTimeout(resolve, 400));
+  const fadeState = () => evaluate(`(() => { const root=document.querySelector('[data-dts-part="slider"]');
+    const dots=[...root.querySelectorAll('.dts-slider__bubbleDot')].map(d => parseFloat(getComputedStyle(d).opacity));
+    const anims=root.querySelector('.dts-slider__bubble').getAnimations();
+    const raw = root.style.getPropertyValue('--dts-bubble-reveal');
+    return { revealText: raw, reveal: raw ? parseFloat(raw) : 0, total: dots.length,
+      visible: dots.filter(o => o > 0.99).length, hidden: dots.filter(o => o < 0.01).length,
+      rate: anims.length ? anims[0].playbackRate : null }; })()`);
+  const fadeTop = await fadeState();
+  assert.ok(fadeTop.total > 0 && fadeTop.visible === fadeTop.total && Math.abs(fadeTop.rate - 1) < 1e-9 && Math.abs(fadeTop.reveal - 1) < 1e-3,
+    `最高档应满数全速: ${JSON.stringify(fadeTop)}`);
+  const fadeGeom = await evaluate(`(() => { const r=document.querySelector('.dts-range').getBoundingClientRect(); return { left:r.left, right:r.right, y:r.top+r.height/2 }; })()`);
+  const fadeX = fraction => fadeGeom.left + 14 + fraction * (fadeGeom.right - fadeGeom.left - 28);
+  await mouse('mousePressed', fadeX(0.5), fadeGeom.y, 1);
+  await new Promise(resolve => setTimeout(resolve, 300));
+  const fadeMid = await fadeState();
+  assert.ok(Math.abs(fadeMid.reveal - 0.5) < 0.02 && Math.abs(fadeMid.rate - 0.25) < 0.02 &&
+    fadeMid.visible < fadeMid.total && fadeMid.hidden > 0 && fadeMid.visible < fadeTop.visible,
+    `拖到一半：进度 0.5、速率 0.25（p²）、部分气泡淡出: ${JSON.stringify(fadeMid)}`);
+  await mouse('mouseMoved', fadeX(0.2), fadeGeom.y, 1);
+  await new Promise(resolve => setTimeout(resolve, 300));
+  const fadeLow = await fadeState();
+  assert.ok(Math.abs(fadeLow.rate - 0.04) < 0.01 && fadeLow.visible < fadeMid.visible && fadeLow.hidden > fadeMid.hidden,
+    `继续向左：速率 0.04、可见气泡更少: ${JSON.stringify(fadeLow)}`);
+  await mouse('mouseReleased', fadeX(0.2), fadeGeom.y, 0);
+  await new Promise(resolve => setTimeout(resolve, 350));
+  const fadeSettled = await fadeState();
+  assert.ok(Math.abs(fadeSettled.reveal) < 1e-3 && fadeSettled.rate === 0 && fadeSettled.hidden === fadeSettled.total,
+    `松手落在阈值档位：进度 0、速率 0、全部淡出: ${JSON.stringify(fadeSettled)}`);
+  await evaluate('window.fixture.setBubbleFlow({ countFade: false, speedFade: false })');
+  await new Promise(resolve => setTimeout(resolve, 350));
+  const fadeOff = await fadeState();
+  assert.ok(fadeOff.revealText === '' && Math.abs(fadeOff.rate - 1) < 1e-9 && fadeOff.visible === fadeOff.total,
+    `关掉两个开关回到原有样式：无显现变量、全速、全部可见: ${JSON.stringify(fadeOff)}`);
+  // 吸附模式：填充层不跟随指针，但显现进度同样连续跟手，松手后按档位落位。
+  await evaluate("window.fixture.setBubbleFlow({ speedFade: false }, 'snap')");
+  await evaluate("window.fixture.setEffort('max')");
+  await new Promise(resolve => setTimeout(resolve, 400));
+  await mouse('mousePressed', fadeX(0.9), fadeGeom.y, 1);
+  await mouse('mouseMoved', fadeX(0.45), fadeGeom.y, 1);
+  await new Promise(resolve => setTimeout(resolve, 80));
+  const snapFlow = await evaluate(`(() => { const root=document.querySelector('[data-dts-part="slider"]');
+    return { following: root.hasAttribute('data-dts-following'), reveal: parseFloat(root.style.getPropertyValue('--dts-bubble-reveal')) }; })()`);
+  assert.equal(snapFlow.following, false, '吸附模式填充层不跟随指针');
+  assert.ok(Math.abs(snapFlow.reveal - 0.45) < 0.03, `吸附模式拖动中显现进度仍连续跟手: ${JSON.stringify(snapFlow)}`);
+  await mouse('mouseReleased', fadeX(0.45), fadeGeom.y, 0);
+  await new Promise(resolve => setTimeout(resolve, 350));
+  const snapSettled = await fadeState();
+  assert.ok(Math.abs(snapSettled.reveal - 0.5) < 1e-3, `吸附模式松手后进度按档位落位: ${JSON.stringify(snapSettled)}`);
+
   if (process.argv.includes('--profile')) {
     await call('Performance.enable');
     const metrics = async () => Object.fromEntries((await call('Performance.getMetrics')).metrics.map(item => [item.name, item.value]));

@@ -81,7 +81,7 @@ var CSS = [
   ".dts-slider__bubbles{position:absolute;inset:0;z-index:1}",
   /* 气泡轨道恒为整条轨道宽（100cqw），填充层只负责裁剪：不随填充宽伸缩，拖动时相位不跳。 */
   ".dts-slider__bubble{position:absolute;left:0;width:100cqw;opacity:0;animation:dts-bubble-flow linear infinite}",
-  ".dts-slider__bubbleDot{display:block;border-radius:9999px;background:#fff}",
+  ".dts-slider__bubbleDot{display:block;border-radius:9999px;background:#fff;transition:opacity 200ms ease-out}",
   "@keyframes dts-bubble-flow{0%{transform:translateX(104%);opacity:0}15%,80%{opacity:0.4}100%{transform:translateX(-4%);opacity:0}}",
   ".dts-slider__stops{position:absolute;left:" + STOP_INSET_PX + "px;right:" + STOP_INSET_PX + "px;top:0;bottom:0;display:flex;align-items:center;justify-content:space-between}",
   ".dts-slider__stop{width:4px;height:4px;flex-shrink:0;border-radius:9999px;background:var(--dts-fg-26);transform:scale(1);transition:transform 120ms ease-out,opacity 120ms ease-out}",
@@ -121,7 +121,7 @@ var CSS = [
      氛围宿主清单纯从 SEAT_HOSTS/AMBIENCE_HOSTS 派生——会话与预览一并覆盖。
      transition:none 带 !important：状态规则的组合选择器（含 :not）特异度更高，
      不加压不住——旧版这里从未真正静止过）。 */
-  "@media (prefers-reduced-motion: reduce){.dts-slider__bubbles{display:none}.dts-slider__bubble{animation:none}.dts-slider__stop,.dts-slider__thumb,.dts-slider__fill,.dts-slider[data-dts-following] .dts-slider__fill,.dts-slider__fill::before,.dts-slider__fill::after,.dts-seat__meterFill,.dts-seat__meterFill[data-dts-following],.dts-canvas--particles{transition:none}" + SEAT_HOSTS + "[data-dts-seat='1']," + SEAT_HOSTS + "[data-dts-seat-glow='1']," + AMBIENCE_HOSTS + "[data-dts-backdrop='1']," + AMBIENCE_HOSTS + "[data-dts-glow='1']{transition:none !important}}",
+  "@media (prefers-reduced-motion: reduce){.dts-slider__bubbles{display:none}.dts-slider__bubble{animation:none}.dts-slider__stop,.dts-slider__thumb,.dts-slider__fill,.dts-slider[data-dts-following] .dts-slider__fill,.dts-slider__fill::before,.dts-slider__fill::after,.dts-slider__bubbleDot,.dts-seat__meterFill,.dts-seat__meterFill[data-dts-following],.dts-canvas--particles{transition:none}" + SEAT_HOSTS + "[data-dts-seat='1']," + SEAT_HOSTS + "[data-dts-seat-glow='1']," + AMBIENCE_HOSTS + "[data-dts-backdrop='1']," + AMBIENCE_HOSTS + "[data-dts-glow='1']{transition:none !important}}",
   /* ── 设置面板（挂在 body 上，样式必须是全局的）── */
   ".dts-card{display:flex;flex-direction:column;gap:12px;min-width:0;font-family:var(--dsw-font-family,inherit);color:var(--dsw-alias-label-primary,#1b1c20)}",
   ".dts-card *,.dts-card *::before,.dts-card *::after{box-sizing:border-box}",

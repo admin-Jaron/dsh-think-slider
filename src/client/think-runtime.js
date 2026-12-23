@@ -1,5 +1,5 @@
 import * as React from "react";
-import { visualForAppearance, particlePaletteFrom, seatVisualModel, menuEffortTextColor } from "./algorithms.js";
+import { bubbleFlowProgress, bubbleFlowRate, sliderBubblesOn, visualForAppearance, particlePaletteFrom, seatVisualModel, menuEffortTextColor } from "./algorithms.js";
 import { playFloatingParticles } from "./particles.js";
 import { readBodyDark } from "./prologue.js";
 import { useCommittedRef } from "./react-commit.js";
@@ -23,6 +23,77 @@ function useBubbleDistanceDuration(ref, active, visualKey, host) {
     ro.observe(root);
     return function () { ro.disconnect(); };
   }, [ref, active, visualKey, host]);
+}
+
+/** 给所有气泡的 CSS 动画设 playbackRate；动画对象按元素身份缓存（菜单重开/数量变化会换节点）。
+ *  返回是否全部就位——新节点刚挂上时 getAnimations 可能为空，由调用方下一帧重试。 */
+function setBubbleRate(root, rate) {
+  if (typeof root.querySelectorAll !== "function") return true;
+  var nodes = root.querySelectorAll(".dts-slider__bubble");
+  var cache = root.__dtsBubbleRate;
+  var stale = !cache || cache.length !== nodes.length;
+  if (!stale) {
+    for (var c = 0; c < cache.length; c += 1) {
+      if (cache[c].el !== nodes[c] || !cache[c].anims) { stale = true; break; }
+    }
+  }
+  if (stale) {
+    cache = [];
+    for (var n = 0; n < nodes.length; n += 1) {
+      var el = nodes[n];
+      cache.push({ el: el, anims: typeof el.getAnimations === "function" ? el.getAnimations() : null });
+    }
+    root.__dtsBubbleRate = cache;
+  }
+  var complete = true;
+  for (var i = 0; i < cache.length; i += 1) {
+    var anims = cache[i].anims;
+    if (!anims) { complete = false; continue; }
+    for (var a = 0; a < anims.length; a += 1) {
+      try { if (anims[a].playbackRate !== rate) anims[a].playbackRate = rate; } catch (error) { /* 动画可能已取消 */ }
+    }
+  }
+  return complete;
+}
+
+/** 档位动效随档位递减，进度由滑杆位置换算（algorithms）。数量 = 根节点变量 --dts-bubble-reveal
+ *  （逐颗透明度在 slider-visual 里 clamp，拖动零重渲染）；速度 = playbackRate（只缩放动画时钟，
+ *  不动 duration/delay，相位连续）。关着不碰动画，关掉后把改过的速率归位。返回是否全部就位。 */
+function applyBubbleFlow(root, cfg, sliderPct) {
+  if (!root || !root.style) return true;
+  var progress = bubbleFlowProgress(sliderPct, cfg.threshold);
+  if (typeof root.style.setProperty === "function") {
+    if (cfg.countFade) root.style.setProperty("--dts-bubble-reveal", progress.toFixed(4));
+    else if (typeof root.style.removeProperty === "function") root.style.removeProperty("--dts-bubble-reveal");
+  }
+  if (cfg.speedFade !== true) {
+    if (root.__dtsBubbleRate !== undefined) { var done = setBubbleRate(root, 1); if (done) root.__dtsBubbleRate = undefined; return done; }
+    return true;
+  }
+  return setBubbleRate(root, bubbleFlowRate(progress));
+}
+
+/** 平时与松手后按已提交档位写入（气泡在场与否也是依赖：新挂的节点要重新设速率）；
+ *  拖动中由返回的回调按连续比例写入（effect 跳过，避免逐档覆盖连续值）。 */
+function useBubbleFlow(ref, active, dragging, present, visualKey, host, vc, sliderPct) {
+  var cfg = { countFade: vc.sliderBubbleCountFade === true, speedFade: vc.sliderBubbleSpeedFade === true, threshold: vc.sliderBubbleThreshold };
+  var cfgKey = JSON.stringify(cfg);
+  var latest = useCommittedRef({ cfg: cfg, sliderPct: sliderPct });
+  React.useEffect(function () {
+    if (active !== true || dragging === true) return undefined;
+    var root = ref.current;
+    var frame = null, tries = 0;
+    var run = function () {
+      if (!applyBubbleFlow(root, latest.current.cfg, latest.current.sliderPct) && ++tries < 3 && typeof requestAnimationFrame === "function") frame = requestAnimationFrame(run);
+    };
+    run();
+    return function () { if (frame !== null) cancelAnimationFrame(frame); };
+  }, [ref, active, dragging, present, visualKey, host, cfgKey, sliderPct]);
+  return React.useCallback(function (fraction) {
+    if (fraction === null || fraction === undefined) return;
+    var current = latest.current;
+    applyBubbleFlow(ref.current, current.cfg, fraction * 100);
+  }, [ref]);
 }
 
 /** 粒子随开关、作用域、宿主标识或配色变化重启；回调更新不重启动画。 */
@@ -107,11 +178,17 @@ function useThinkEffects(options) {
  * 适配器负责选择这些值和处理持久化。
  */
 function useThinkSurface(options) {
-  var interaction = useSliderInteraction(options.slider);
+  var flowRef = React.useRef(function () {});
+  var interaction = useSliderInteraction(Object.assign({}, options.slider, {
+    onDragFraction: function (fraction) { flowRef.current(fraction); },
+  }));
   var dragging = interaction.isDragging();
   var presentation = React.useMemo(function () {
     return options.present(interaction.index, dragging);
   }, [options.present, interaction.index, dragging]);
+  flowRef.current = useBubbleFlow(options.slider.rootRef, options.effects.sliderActive, dragging,
+    sliderBubblesOn(options.visual, presentation.display), options.slider.levelKey, options.effects.sliderHost,
+    options.visual, presentation.display.sliderPct);
   var seat = seatVisualModel(options.visual, presentation.display);
   var menuTextColor = menuEffortTextColor(options.visual, presentation.display);
   useThinkEffects(Object.assign({}, options.effects, { visual: options.visual }));

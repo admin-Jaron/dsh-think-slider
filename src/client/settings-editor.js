@@ -416,6 +416,11 @@ function SettingsEditor(props) {
       bubbleParameters.push(themeRangeRow("bubbles", "threshold", "阈值", 0, 100, 5,
         function (v) { return String(v) + "%"; }, "bubble-threshold", t("档位动效") + " " + t("阈值")));
       bubbleRows.push(React.createElement("div", { className: "dts-card__grid", key: "bubble-parameters" }, bubbleParameters));
+      /* 低档递减：两个独立开关，关 = 原有样式（数量与流速不随档位变化） */
+      bubbleRows.push(settingsInlineGrid("bubble-flow", [
+        makeThemeSwitch("theme.bubbles.countFade", "bubbles", "countFade", "低档减少气泡"),
+        makeThemeSwitch("theme.bubbles.speedFade", "bubbles", "speedFade", "低档降低速度"),
+      ]));
     }
     bubbleRows.unshift(settingsInlineGrid("bubble-controls", bubbleHeads));
     sliderGroupRows.push(settingsGroup("bubbles-group", bubbleRows));

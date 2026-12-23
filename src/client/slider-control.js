@@ -54,7 +54,7 @@ function useSliderInteraction(options) {
           active.fractionCallback = opts.onFraction;
         }
         active.fractionCallback(fraction);
-      });
+      }, opts.onDragFraction);
     if (index < 0 || index === active.index) return;
     active.index = index;
     opts.onDraft(index);

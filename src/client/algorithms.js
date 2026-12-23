@@ -242,6 +242,41 @@ function bubblesFor(cfg) {
 }
 
 
+/** 气泡显现窗宽：每颗从开始显现到完全显现经过的进度长度。 */
+var BUBBLE_REVEAL_WINDOW = 0.22;
+var GOLDEN_RATIO = 0.6180339887498949;
+
+/** 每颗气泡的显现阈值 0..1：名次按黄金比低差异序分配（任意前缀都均匀铺开，
+ *  拖动中逐颗出现不会挤成一团）；末颗 = 1 − 窗宽，进度到 1 时恰好全部完全显现。 */
+function bubbleRevealThresholds(count) {
+  var order = [];
+  for (var i = 0; i < count; i += 1) order.push(i);
+  order.sort(function (a, b) {
+    var fa = fracOf((a + 1) * GOLDEN_RATIO), fb = fracOf((b + 1) * GOLDEN_RATIO);
+    return fa - fb || a - b;
+  });
+  var out = new Array(count);
+  for (var rank = 0; rank < count; rank += 1) {
+    out[order[rank]] = count > 1 ? Math.round((rank / (count - 1)) * (1 - BUBBLE_REVEAL_WINDOW) * 10000) / 10000 : 0;
+  }
+  return out;
+}
+function fracOf(value) { return value - Math.floor(value); }
+
+/** 滑杆位置（0–100）→ 递减进度：阈值处 0、最高档 1；阈值 ≥ 100 时只有最高档为 1。 */
+function bubbleFlowProgress(sliderPct, threshold) {
+  var span = 100 - clampNumber(threshold, 0, 100);
+  if (span <= 0) return sliderPct >= 100 ? 1 : 0;
+  return clampNumber((sliderPct - threshold) / span, 0, 1);
+}
+
+/** 递减进度 → 流速倍率 = p²：阈值档位 0、最高档 1，纯由滑杆位置决定。
+ *  行程固定为整轨（防抽搐）；effort-slider 低档的慢来自星星只走填充段，这里用二次曲线补回同样落差。 */
+function bubbleFlowRate(progress) {
+  var p = clampNumber(progress, 0, 1);
+  return p * p;
+}
+
 /** hex→RGB 的小缓存：滑杆每次渲染都按色对采样（fill 背景 + 竖条 + 文字色），
  *  同一主题下反复 parseInt 同几个串是纯浪费；键域 = 用户可配的合法 hex，天然有界。 */
 var HEX_RGB_CACHE = {};
@@ -347,4 +382,4 @@ function applyThemeVars(vc) {
   );
 }
 
-export { applyThemeVars, bubblesFor, effortPresentation, fillWidthCss, fractionFromClientX, hoveredStopIndex, indexFromClientX, isNoThoughtLevel, maxPairOf, menuEffortTextColor, meterBackgroundFor, mixColor, particlePaletteFrom, scopedThemeVarsCss, seatVisualModel, sliderBubblesOn, sliderFraction, themeVarDecls, thoughtDisplay, thumbLeftCss, visualForAppearance };
+export { BUBBLE_REVEAL_WINDOW, applyThemeVars, bubbleFlowProgress, bubbleFlowRate, bubbleRevealThresholds, bubblesFor, effortPresentation, fillWidthCss, fractionFromClientX, hoveredStopIndex, indexFromClientX, isNoThoughtLevel, maxPairOf, menuEffortTextColor, meterBackgroundFor, mixColor, particlePaletteFrom, scopedThemeVarsCss, seatVisualModel, sliderBubblesOn, sliderFraction, themeVarDecls, thoughtDisplay, thumbLeftCss, visualForAppearance };

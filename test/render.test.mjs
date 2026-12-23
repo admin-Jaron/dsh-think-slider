@@ -236,11 +236,13 @@ section("PluginSettingsCard 渲染");
       return (cardB.match(/class="dts-slider__bubble"/g) ?? []).length === 5 &&
         cardB.includes(">5<");
     })());
-  check("13 个官方 Switch（7 结构 + 渐变自定义 + 选框描边/辉光 + 输入框描边/辉光/粒子；主题字段用路径键）",
-    (card.match(/role="switch"/g) ?? []).length === 13 &&
-    (card.match(/data-dts-key="/g) ?? []).length === 13 &&
+  check("15 个官方 Switch（7 结构 + 渐变自定义 + 选框描边/辉光 + 输入框描边/辉光/粒子 + 低档减少气泡/降低速度；主题字段用路径键）",
+    (card.match(/role="switch"/g) ?? []).length === 15 &&
+    (card.match(/data-dts-key="/g) ?? []).length === 15 &&
     card.includes(html`data-dts-key="sliderStopsHoverGrow"`) &&
     card.indexOf(html`data-dts-key="sliderStopsHoverGrow"`) > card.indexOf(html`data-dts-key="sliderStops"`) &&
+    card.includes(html`data-dts-key="theme.bubbles.countFade"`) &&
+    card.includes(html`data-dts-key="theme.bubbles.speedFade"`) &&
     card.includes(html`data-dts-key="theme.maxGradient.follow"`) &&
     card.includes(html`data-dts-key="theme.seat.borderOn"`) &&
     card.includes(html`data-dts-key="theme.seat.glowOn"`) &&
@@ -635,6 +637,34 @@ section("设置卡交互");
   } finally {
     if (oldObserver === undefined) delete globalThis.ResizeObserver; else globalThis.ResizeObserver = oldObserver;
   }
+}
+{
+  const lib = loadBundle().__internals;
+  lib.writeSettings({ theme: { bubbles: { countFade: true, threshold: 0 } } });
+  const values = {};
+  const slider = { style: { setProperty(name, value) { values[name] = value; }, removeProperty(name) { delete values[name]; } },
+    getBoundingClientRect: () => ({ width: 280 }) };
+  let renderer;
+  TestRenderer.act(() => { renderer = TestRenderer.create(React.createElement(lib.PluginSettingsCard), {
+    createNodeMock: node => node.props["data-dts-part"] === "preview-slider" ? slider : null,
+  }); });
+  const range = value => renderer.root.findByProps({ "data-dts-part": "preview-range" }).props.onChange({ currentTarget: { value } });
+  TestRenderer.act(() => range("5"));
+  check("低档减少气泡：根节点按预览档位挂显现进度（阈值 0 → 档位比例）", values["--dts-bubble-reveal"] === "1.0000", JSON.stringify(values));
+  TestRenderer.act(() => range("1"));
+  check("预览切到低档后进度随之下降", values["--dts-bubble-reveal"] === "0.2000", JSON.stringify(values));
+  TestRenderer.act(() => range("0"));
+  check("关闭档的进度归零", values["--dts-bubble-reveal"] === "0.0000", JSON.stringify(values));
+  TestRenderer.act(() => renderer.unmount());
+  const off = loadBundle().__internals;
+  off.writeSettings({ theme: { bubbles: { countFade: false } } });
+  delete values["--dts-bubble-reveal"];
+  let renderer2;
+  TestRenderer.act(() => { renderer2 = TestRenderer.create(React.createElement(off.PluginSettingsCard), {
+    createNodeMock: node => node.props["data-dts-part"] === "preview-slider" ? slider : null,
+  }); });
+  check("开关关闭时不挂显现变量（原有样式）", values["--dts-bubble-reveal"] === undefined);
+  TestRenderer.act(() => renderer2.unmount());
 }
 
 section("预览圆点悬停几何");

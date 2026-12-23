@@ -39,7 +39,7 @@ var PRESET_THEMES = {
   "preset:zcode": {
     effort: { from: "#1e8a3e", to: "#2b7fff", fromDark: "#46bf72", toDark: "#2b7fff", mode: "solid", space: "oklch" },
     maxGradient: { follow: false, mode: "gradient", from: "#1e8a3e", to: "#2b7fff", fromDark: "#46bf72", toDark: "#2b7fff" },
-    bubbles: { rhythm: "default", count: 12, speed: 1, threshold: 100 },
+    bubbles: { rhythm: "default", count: 12, speed: 1, threshold: 100, countFade: false, speedFade: false },
     meter: { mode: "follow", from: "#1e8a3e", to: "#2b7fff" },
     text: { mode: "follow", color: "#2b7fff" },
     menuText: { mode: "follow", color: "#2b7fff" },
@@ -50,7 +50,7 @@ var PRESET_THEMES = {
   "preset:highspeed": {
     effort: { from: "#2b7fff", to: "#ad46ff", fromDark: "#2b7fff", toDark: "#ad46ff", mode: "solid", space: "oklab" },
     maxGradient: { follow: false, mode: "gradient", from: "#2b7fff", to: "#ad46ff", fromDark: "#2b7fff", toDark: "#ad46ff" },
-    bubbles: { rhythm: "highspeed", count: 32, speed: 1, threshold: 100 },
+    bubbles: { rhythm: "highspeed", count: 32, speed: 1, threshold: 100, countFade: false, speedFade: false },
     meter: { mode: "follow", from: "#2b7fff", to: "#ad46ff" },
     text: { mode: "follow", color: "#ad46ff" },
     menuText: { mode: "follow", color: "#ad46ff" },
@@ -89,6 +89,8 @@ var THEME_FIELDS = [
   ["bubbles", "rhythm", "sliderBubbleRhythm", "rhythm"],
   ["bubbles", "speed", "sliderBubbleSpeed", "speed"],
   ["bubbles", "threshold", "sliderBubbleThreshold", "pct"],
+  ["bubbles", "countFade", "sliderBubbleCountFade", "bool"],
+  ["bubbles", "speedFade", "sliderBubbleSpeedFade", "bool"],
   ["meter", "mode", "seatMeterMode", "mode"],
   ["meter", "from", "seatMeterFrom", "hex"],
   ["meter", "to", "seatMeterTo", "hex"],
