@@ -1,7 +1,7 @@
 import { clampNumber, BUBBLE_COUNT_MIN, BUBBLE_COUNT_MAX, BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX, BUBBLE_SPEED_STEP, PARTICLE_FPS_MIN, PARTICLE_FPS_MAX } from "./validation.js";
 import * as React from "react";
 import * as UI from "@deepseek-ai/dsh-client-ui-primitives";
-import { t } from "./i18n.js";
+import { ariaOf, t } from "./i18n.js";
 import { mergeThemePatch, effectiveVisual, SETTINGS_SCHEMA, PRESET_ZCODE_ID, PRESET_HS_ID, presetTheme } from "./settings.js";
 import { modelOrderClasses } from "./preview-host-styles.js";
 import { observeHostStyles } from "./host-style-observer.js";
@@ -216,7 +216,8 @@ function SettingsEditor(props) {
   var vc = effectiveVisual(draft);   // 草稿的扁平投影（开关 + 主题）供预览与行条件
   var th = draft.theme;
 
-  /* ── 数据绑定：行组件只收 value/onChange——结构开关写扁平键，主题字段写段级补丁 ── */
+  /* ── 数据绑定：行组件只收 value/onChange——结构开关写扁平键，主题字段写段级补丁。
+     绑定层的 label 是文案键、aria 是 ariaOf 拼好的译文；行组件只收最终文案 ── */
   var speedText = function (v) { return v.toFixed(2).replace(/(\.\d)0$/, "$1") + "×"; };
   var followOptions = [{ value: "follow", label: t("跟随档位") }, { value: "solid", label: t("固定") }];
   var colorOptions = [{ value: "level", label: t("逐档变色") }, { value: "solid", label: t("固定") }, { value: "gradient", label: t("渐变") }];
@@ -244,15 +245,23 @@ function SettingsEditor(props) {
       onChange: function (checked) { patchField(section, field, checked); } });
   };
   var themeColor = function (section, item) { return Object.assign({ k: item.key }, themeValue(section, item.field)); };
-  var themeRangeRow = function (section, field, labelText, min, max, step, fmt, key, aria) {
-    return React.createElement(RangeRow, Object.assign({ k: key, label: t(labelText), min: min, max: max, step: step, format: fmt, aria: aria }, themeValue(section, field)));
+  var themeRangeRow = function (section, field, spec) {
+    return React.createElement(RangeRow, Object.assign({ k: spec.k, label: t(spec.label), min: spec.min, max: spec.max, step: spec.step,
+      format: spec.format, aria: spec.aria }, themeValue(section, field)));
   };
-  var segmentRow = function (key, labelText, aria, value, options, onChange) {
-    return React.createElement(SegmentRow, { k: key, label: t(labelText), aria: aria, value: value, options: options, onChange: onChange });
+  var segmentRow = function (k, spec) {
+    return React.createElement(SegmentRow, { k: k, label: t(spec.label), aria: spec.aria, value: spec.value, options: spec.options, onChange: spec.onChange });
   };
   /** 颜色网格的一侧（亮或暗）：fields = [{ field, key }]，一个元素是单色行，两个是色对行；网格 key 取首项。 */
   var colorSide = function (section, fields) {
     return { k: fields[0].key, items: fields.map(function (item) { return themeColor(section, item); }) };
+  };
+  /** 单色模式两侧各一行，否则两侧各一对。 */
+  var colorGrid = function (section, spec) {
+    var solid = spec.mode === "solid";
+    return React.createElement(ColorGrid, { k: spec.k, aria: spec.aria,
+      light: colorSide(section, solid ? [spec.light[0]] : spec.light),
+      dark: colorSide(section, solid ? [spec.dark[0]] : spec.dark) });
   };
 
   /* 样式预设：载入颜色、装饰与动效参数；气泡节奏可继续单独调整。 */
@@ -270,33 +279,33 @@ function SettingsEditor(props) {
   var menuTextHeads = [switchRow("menuTextColor")];
   var menuTextRows = [];
   if (vc.menuTextColor === true) {
-    menuTextHeads.push(segmentRow("menu-text-mode", "配色", t("思考档位") + " " + t("档位文字") + " " + t("配色"), th.menuText.mode, followOptions,
-      function (value) { patchTheme({ menuText: { mode: value } }); }));
+    menuTextHeads.push(segmentRow("menu-text-mode", { label: "配色", aria: ariaOf("思考档位", "档位文字", "配色"), value: th.menuText.mode, options: followOptions,
+      onChange: function (value) { patchTheme({ menuText: { mode: value } }); } }));
     if (th.menuText.mode === "solid") {
-      menuTextRows.push(React.createElement(ColorRow, Object.assign({ k: "menu-text-color", label: t("颜色"), aria: t("思考档位") + " " + t("档位文字") + " " + t("颜色") }, themeValue("menuText", "color"))));
+      menuTextRows.push(React.createElement(ColorRow, Object.assign({ k: "menu-text-color", label: t("颜色"), aria: ariaOf("思考档位", "档位文字", "颜色") }, themeValue("menuText", "color"))));
     }
   }
   menuTextRows.unshift(React.createElement(InlineGrid, { k: "menu-text-controls" }, menuTextHeads));
   if (vc.sliderOn !== false) {
-    sliderGroupRows.push(segmentRow("slider-motion", "拖动方式", t("档位滑杆") + " " + t("拖动方式"), draft.sliderMotion,
-      [{ value: "snap", label: t("逐档吸附") }, { value: "follow", label: t("跟随指针") }],
-      function (value) { patch({ sliderMotion: value }); }));
+    sliderGroupRows.push(segmentRow("slider-motion", { label: "拖动方式", aria: ariaOf("档位滑杆", "拖动方式"), value: draft.sliderMotion,
+      options: [{ value: "snap", label: t("逐档吸附") }, { value: "follow", label: t("跟随指针") }],
+      onChange: function (value) { patch({ sliderMotion: value }); } }));
     var stopsRows = [switchRow("sliderStops")];
     if (vc.sliderStops !== false) stopsRows.push(switchRow("sliderStopsHoverGrow"));
     sliderGroupRows.push(React.createElement(Group, { k: "stops-group" }, React.createElement(InlineGrid, { k: "stops-controls" }, stopsRows)));
     var bubbleHeads = [switchRow("sliderBubbles")];
     var bubbleRows = [];
     if (vc.sliderBubbles !== false) {
-      bubbleHeads.push(segmentRow("bubble-rhythm", "流动方式", t("档位动效") + " " + t("流动方式"), th.bubbles.rhythm,
-        [{ value: "default", label: t("平缓") }, { value: "highspeed", label: t("活跃") }],
-        function (value) { patchTheme({ bubbles: { rhythm: value } }); }));
+      bubbleHeads.push(segmentRow("bubble-rhythm", { label: "流动方式", aria: ariaOf("档位动效", "流动方式"), value: th.bubbles.rhythm,
+        options: [{ value: "default", label: t("平缓") }, { value: "highspeed", label: t("活跃") }],
+        onChange: function (value) { patchTheme({ bubbles: { rhythm: value } }); } }));
       bubbleRows.push(React.createElement(Grid, { k: "bubble-parameters" }, [
-        themeRangeRow("bubbles", "count", "数量", BUBBLE_COUNT_MIN, BUBBLE_COUNT_MAX, 1,
-          function (v) { return String(v); }, "bubble-count", t("档位动效") + " " + t("数量")),
-        themeRangeRow("bubbles", "speed", "速度", BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX, BUBBLE_SPEED_STEP,
-          speedText, "bubble-speed", t("档位动效") + " " + t("速度")),
-        themeRangeRow("bubbles", "threshold", "阈值", 0, 100, 5,
-          function (v) { return String(v) + "%"; }, "bubble-threshold", t("档位动效") + " " + t("阈值")),
+        themeRangeRow("bubbles", "count", { label: "数量", min: BUBBLE_COUNT_MIN, max: BUBBLE_COUNT_MAX, step: 1,
+          format: String, k: "bubble-count", aria: ariaOf("档位动效", "数量") }),
+        themeRangeRow("bubbles", "speed", { label: "速度", min: BUBBLE_SPEED_MIN, max: BUBBLE_SPEED_MAX, step: BUBBLE_SPEED_STEP,
+          format: speedText, k: "bubble-speed", aria: ariaOf("档位动效", "速度") }),
+        themeRangeRow("bubbles", "threshold", { label: "阈值", min: 0, max: 100, step: 5,
+          format: function (v) { return String(v) + "%"; }, k: "bubble-threshold", aria: ariaOf("档位动效", "阈值") }),
       ]));
       /* 低档递减：两个独立开关，关 = 原有样式（数量与流速不随档位变化） */
       bubbleRows.push(React.createElement(InlineGrid, { k: "bubble-flow" }, [
@@ -309,34 +318,26 @@ function SettingsEditor(props) {
   }
   var sliderRows = [React.createElement(Group, { k: "slider-group" }, sliderGroupRows), React.createElement(Group, { k: "menu-text-group" }, menuTextRows)];
 
-  /* 颜色：滑杆胶囊/档位名文字/竖条（跟随态）共用同一把采样尺（主题 effort 段）。
-     单色模式两侧各一行，否则两侧各一对；maxGradient 同构。 */
-  var colorGrid = function (section, k, aria, mode, fields) {
-    var solid = mode === "solid";
-    return React.createElement(ColorGrid, { k: k, aria: aria,
-      light: colorSide(section, solid ? [fields.light[0]] : fields.light),
-      dark: colorSide(section, solid ? [fields.dark[0]] : fields.dark) });
-  };
+  /* 颜色：滑杆胶囊/档位名文字/竖条（跟随态）共用同一把采样尺（主题 effort 段）；maxGradient 同构。 */
   var colorRows = [
-    segmentRow("effort-mode", "配色", t("颜色"), th.effort.mode, colorOptions, function (value) { patchTheme({ effort: { mode: value } }); }),
-    colorGrid("effort", "effort-colors", t("颜色"), th.effort.mode, {
+    segmentRow("effort-mode", { label: "配色", aria: ariaOf("颜色"), value: th.effort.mode, options: colorOptions,
+      onChange: function (value) { patchTheme({ effort: { mode: value } }); } }),
+    colorGrid("effort", { k: "effort-colors", aria: ariaOf("颜色"), mode: th.effort.mode,
       light: [{ field: "from", key: "effort" }, { field: "to", key: "effort-to" }],
-      dark: [{ field: "fromDark", key: "effort-dark" }, { field: "toDark", key: "effort-to-dark" }],
-    }),
+      dark: [{ field: "fromDark", key: "effort-dark" }, { field: "toDark", key: "effort-to-dark" }] }),
   ];
   colorRows.push(React.createElement(InlineGrid, { k: "gradient-settings" },
-    segmentRow("space", "渐变色彩空间", t("渐变色彩空间"), th.effort.space,
-      [{ value: "oklab", label: "OKLab" }, { value: "oklch", label: "OKLCH" }, { value: "srgb", label: "sRGB" }],
-      function (value) { patchTheme({ effort: { space: value } }); })));
+    segmentRow("space", { label: "渐变色彩空间", aria: ariaOf("渐变色彩空间"), value: th.effort.space,
+      options: [{ value: "oklab", label: "OKLab" }, { value: "oklch", label: "OKLCH" }, { value: "srgb", label: "sRGB" }],
+      onChange: function (value) { patchTheme({ effort: { space: value } }); } })));
   var customGradientRows = [React.createElement(SwitchRow, { k: "theme.maxGradient.follow", label: t("动效配色"), checked: th.maxGradient.follow === false,
     onChange: function (checked) { patchTheme({ maxGradient: { follow: !checked } }); } })];
   if (th.maxGradient.follow === false) {
-    customGradientRows.push(segmentRow("max-mode", "配色", t("动效配色") + " " + t("配色"), th.maxGradient.mode, colorOptions,
-      function (value) { patchTheme({ maxGradient: { mode: value } }); }));
-    customGradientRows.push(colorGrid("maxGradient", "max-colors", t("动效配色"), th.maxGradient.mode, {
+    customGradientRows.push(segmentRow("max-mode", { label: "配色", aria: ariaOf("动效配色", "配色"), value: th.maxGradient.mode, options: colorOptions,
+      onChange: function (value) { patchTheme({ maxGradient: { mode: value } }); } }));
+    customGradientRows.push(colorGrid("maxGradient", { k: "max-colors", aria: ariaOf("动效配色"), mode: th.maxGradient.mode,
       light: [{ field: "from", key: "max" }, { field: "to", key: "max-to" }],
-      dark: [{ field: "fromDark", key: "max-dark" }, { field: "toDark", key: "max-to-dark" }],
-    }));
+      dark: [{ field: "fromDark", key: "max-dark" }, { field: "toDark", key: "max-to-dark" }] }));
   }
   colorRows.push(React.createElement(Group, { k: "custom-gradient-group" }, customGradientRows));
 
@@ -349,9 +350,9 @@ function SettingsEditor(props) {
   var meterHeads = [switchRow("seatThink")];
   var meterRows = [];
   if (vc.seatThink !== false) {
-    meterHeads.push(segmentRow("meter-mode", "配色", t("{level}指示条", { level: t("档位") }) + " " + t("配色"), th.meter.mode,
-      [{ value: "follow", label: t("跟随档位") }, { value: "solid", label: t("固定") }, { value: "custom", label: t("渐变") }],
-      function (value) { patchTheme({ meter: { mode: value } }); }));
+    meterHeads.push(segmentRow("meter-mode", { label: "配色", aria: ariaOf(t("{level}指示条", { level: t("档位") }), "配色"), value: th.meter.mode,
+      options: [{ value: "follow", label: t("跟随档位") }, { value: "solid", label: t("固定") }, { value: "custom", label: t("渐变") }],
+      onChange: function (value) { patchTheme({ meter: { mode: value } }); } }));
     if (th.meter.mode === "solid") {
       meterRows.push(React.createElement(ColorRow, Object.assign({ k: "meter-color", label: t("颜色") }, themeValue("meter", "from"))));
     } else if (th.meter.mode === "custom") {
@@ -364,10 +365,10 @@ function SettingsEditor(props) {
   var textHeads = [switchRow("seatTextColor")];
   var textRows = [];
   if (vc.seatTextColor !== false) {
-    textHeads.push(segmentRow("text-mode", "配色", t("档位文字") + " " + t("配色"), th.text.mode, followOptions,
-      function (value) { patchTheme({ text: { mode: value } }); }));
+    textHeads.push(segmentRow("text-mode", { label: "配色", aria: ariaOf("档位文字", "配色"), value: th.text.mode, options: followOptions,
+      onChange: function (value) { patchTheme({ text: { mode: value } }); } }));
     if (th.text.mode === "solid") {
-      textRows.push(React.createElement(ColorRow, Object.assign({ k: "text-color", label: t("颜色"), aria: t("档位文字") + " " + t("颜色") }, themeValue("text", "color"))));
+      textRows.push(React.createElement(ColorRow, Object.assign({ k: "text-color", label: t("颜色"), aria: ariaOf("档位文字", "颜色") }, themeValue("text", "color"))));
     }
   }
   textRows.unshift(React.createElement(InlineGrid, { k: "text-controls" }, textHeads));
@@ -376,7 +377,7 @@ function SettingsEditor(props) {
   var ambienceGroup = function (section, field, label, prefix) {
     var rows = [themeSwitchRow(section, field + "On", label)];
     if (th[section][field + "On"] === true) {
-      rows.push(React.createElement(ColorGrid, { k: section + "-" + field + "-colors", aria: t(prefix) + " " + t(label),
+      rows.push(React.createElement(ColorGrid, { k: section + "-" + field + "-colors", aria: ariaOf(prefix, label),
         light: colorSide(section, [{ field: field + "Light", key: section + "-" + field + "-light" }]),
         dark: colorSide(section, [{ field: field + "Dark", key: section + "-" + field + "-dark" }]) }));
     }
@@ -389,12 +390,12 @@ function SettingsEditor(props) {
   var composerRows = [ambienceGroup("composer", "border", "描边", "输入框"), ambienceGroup("composer", "glow", "辉光", "输入框")];
   var particleRows = [themeSwitchRow("composer", "particlesOn", "悬浮粒子")];
   if (th.composer.particlesOn !== false) {
-    particleRows.push(React.createElement(ColorGrid, { k: "particle-colors", aria: t("输入框") + " " + t("悬浮粒子"),
+    particleRows.push(React.createElement(ColorGrid, { k: "particle-colors", aria: ariaOf("输入框", "悬浮粒子"),
       light: colorSide("composer", [{ field: "particlesLight", key: "particle-light" }]),
       dark: colorSide("composer", [{ field: "particlesDark", key: "particle-dark" }]) }));
     particleRows.push(React.createElement(Grid, { k: "particle-fps-row" },
-      themeRangeRow("composer", "particlesFps", "帧率", PARTICLE_FPS_MIN, PARTICLE_FPS_MAX, 1,
-        function (v) { return String(v) + " fps"; }, "particle-fps", t("输入框") + " " + t("悬浮粒子") + " " + t("帧率"))));
+      themeRangeRow("composer", "particlesFps", { label: "帧率", min: PARTICLE_FPS_MIN, max: PARTICLE_FPS_MAX, step: 1,
+        format: function (v) { return String(v) + " fps"; }, k: "particle-fps", aria: ariaOf("输入框", "悬浮粒子", "帧率") })));
   }
   composerRows.push(React.createElement(Group, { k: "particle-group" }, particleRows));
 

@@ -1,6 +1,6 @@
 import * as React from "react";
 import * as UI from "@deepseek-ai/dsh-client-ui-primitives";
-import { t } from "./i18n.js";
+import { ariaOf, t } from "./i18n.js";
 import { isValidHex } from "./validation.js";
 
 /* ════════ 设置卡基础控件：每种行只有一个实现 ════════
@@ -88,10 +88,9 @@ function ColorRow(props) {
 
 /** 色对行：起始色 / 结束色并排；values = [{ value, onChange, k }]（按序两个）。 */
 function ColorPairRow(props) {
-  var base = props.aria || props.label;
   return fieldRow(props, React.createElement("span", { className: "dts-card__colorPair" },
     props.values.map(function (item, index) {
-      return React.createElement(ColorInput, { key: item.k, value: item.value, label: base + " " + t(index === 0 ? "起始色" : "结束色"), onChange: item.onChange });
+      return React.createElement(ColorInput, { key: item.k, value: item.value, label: ariaOf(props.aria || props.label, index === 0 ? "起始色" : "结束色"), onChange: item.onChange });
     })));
 }
 
@@ -99,7 +98,7 @@ function ColorPairRow(props) {
 function ColorGrid(props) {
   var pair = props.light.items.length > 1;
   var cell = function (name, side) {
-    var row = { k: side.k, label: t(name), aria: (props.aria ? props.aria + " " : "") + t(name) };
+    var row = { k: side.k, label: t(name), aria: ariaOf(props.aria, name) };
     return pair
       ? React.createElement(ColorPairRow, Object.assign({}, row, { values: side.items }))
       : React.createElement(ColorRow, Object.assign({}, row, side.items[0]));

@@ -118,7 +118,8 @@ function acquireParticleHost(host) {
  * 在 composer 矩形里撒 ZCode 同款 96 颗粒子。返回 stop()。
  * 粒子从底部 94%–100% 处升起 72–136px，升完即淡出——只在输入框下缘流动，不糊满整框。
  */
-function playFloatingParticles(doc, win, getRect, host, palettes, getDark, getFps) {
+function playFloatingParticles(io) {
+  var doc = io.doc, win = io.win, getRect = io.getRect, host = io.host, palettes = io.palettes, getDark = io.getDark, getFps = io.getFps;
   if (!doc || !win) return function () {};
   var canvas = doc.createElement("canvas");
   // ZCode：粒子层 444ms 淡入淡出（highspeed-particle-layer），且在内容层之下。

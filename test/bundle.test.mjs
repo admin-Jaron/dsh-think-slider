@@ -17,7 +17,7 @@ import { check, section, finish, BUNDLE, evaluateBundle, makeRequireShim, makeEl
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 // 旧的源码级断言以源码原文为输入；运行时行为由实际打包文件的集成测试覆盖。
-const sourceFiles = ["prologue", "i18n", "styles", "settings", "settings-store", "model-data", "validation", "algorithms", "directory", "commit", "seat-indicator", "bridge", "particles", "slider-visual", "slider-control", "think-runtime", "components", "settings-row", "preview", "settings-editor", "settings-card", "wiring"];
+const sourceFiles = ["prologue", "i18n", "styles", "settings", "settings-store", "model-data", "validation", "algorithms", "directory", "commit", "seat-indicator", "bridge", "particles", "slider-visual", "slider-control", "think-runtime", "session-hooks", "components", "settings-row", "preview", "settings-editor", "settings-card", "wiring"];
 const SOURCE = sourceFiles.map(name => readFileSync(join(ROOT, "src/client", name + ".js"), "utf8")
   .replace(/^import .*;\n/gm, "").replace(/^export \{ .* \};\n/gm, "")
   .split("\n").map(line => line ? "    " + line : line).join("\n")).join("\n");
@@ -30,7 +30,7 @@ section("包形状");
 {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   check("package.json: name = dsh-think-slider", pkg.name === "dsh-think-slider");
-  check("package.json: version 0.4.0", pkg.version === "0.4.0");
+  check("package.json: version 0.5.0", pkg.version === "0.5.0");
   check("package.json: 声明了 dsh.bundle.patch", pkg.dsh?.bundle?.patch === "./cordis.patch.yml");
   check("package.json: 声明了 web 客户端", pkg.dsh?.client?.platform === "web");
   check("package.json: inject 声明 locale 服务（官方 i18n 规范）",
@@ -626,14 +626,14 @@ section("CSS");
     !SOURCE.includes("tStyle.color = data.color"));
   check("会话切换（DSH 原地换 sessionId 不重挂组件）：目录按 sid 重建、三条视效由桥创建期补发统一重放",
     SOURCE.includes("return ctx && sessionId !== null ? createDirectoryAccess(ctx, sessionId, timers) : null;") &&
-    SOURCE.includes("}, [vc, levelCount, presentation]);") &&
+    SOURCE.includes("useBridgePush(bridgeRef, [vc, levelCount, presentation], function (bridge) {") &&
     SOURCE.includes("[vc.composerBorderOn, vc.composerGlowOn]") &&
     // 桥 effect 创建期从渲染期存好的 ref 补发当期数据（换会话桥重建后 lastSeatData/
     // lastComposerAmbience 归零，由这里覆盖——deps 不再手工补 sessionId/isPrimary 生命周期键）
-    SOURCE.includes("bridge.setSeatThink(seatModelRef.current);") &&
+    SOURCE.includes("bridge.setSeatThink(options.seatModelRef.current);") &&
     SOURCE.includes("bridge.setComposerAmbience(ambienceDataRef.current);") &&
-    SOURCE.includes("[enabled, scopeKey, paletteKey, hostKey]") &&
-    SOURCE.includes("[levelCount, vc.sliderOn, isPrimary]") &&
+    SOURCE.includes("[enabled, io.scopeKey, paletteKey, io.hostKey]") &&
+    SOURCE.includes("[options.levelCount, options.vc.sliderOn, options.isPrimary]") &&
     SOURCE.includes("if (lastSidRef.current !== sessionId) {"));
   check("旧版全局辉光与底色字段不再消费；组件使用独立颜色且底色跟宿主",
     !SOURCE.includes("vc.glowOn") && !SOURCE.includes("vc.glowLight") && !SOURCE.includes("vc.glowDark") &&
@@ -1053,4 +1053,3 @@ section("离线回退");
 }
 
 finish();
-

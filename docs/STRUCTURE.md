@@ -11,7 +11,7 @@
 | `src/client/model-data.js`、`directory.js`、`commit.js` | 模型数据、目录访问和提交管道 |
 | `src/client/algorithms.js`、`think-runtime.js` | 视觉算法、共享视图状态和动效生命周期 |
 | `src/client/slider-control.js`、`slider-visual.js`、`seat-indicator.js` | 可注入的滑杆交互、滑杆和指示条结构 |
-| `src/client/bridge.js`、`components.js` | DSH DOM 桥与会话适配 |
+| `src/client/bridge.js`、`session-hooks.js`、`components.js` | DSH DOM 桥、会话适配 hook（选主、目录快照、菜单桥、提交与草稿）和组件编排 |
 | `src/client/settings-editor.js`、`settings-card.js`、`settings-row.js` | 独立设置编辑器、存储接线和统一表单行控件 |
 | `src/client/preview.js` | 预览宿主和会话数据适配 |
 | `src/client/preview-session.js`、`preview-host-styles.js`、`host-style-observer.js` | 预览中的只读会话数据、宿主控件、样式识别和共享监听 |
@@ -21,7 +21,7 @@
 | `lib/client.js` | 已提交的生成产物，DSH 本地目录安装直接读取 |
 | `test/` | 产物契约、React 渲染、提交、交互、粒子和 locale 生命周期测试，以及真实 Chromium DOM 交互测试 |
 | `locale/` | 八语种插件元信息；官方概念使用 DSH 词典，插件专属文案及其翻译在 `src/client/i18n.js` |
-| `docs/` | 当前设计、视觉对照和验证清单 |
+| `docs/` | 当前设计、结构、配置说明和 ZCode 对照 |
 
 ## 修改与验证
 
@@ -36,4 +36,4 @@ DSH 模型按钮和输入框仍由宿主拥有，会话端通过 DOM 桥按输�
 4. 界面锚点依赖宿主语义属性和官方词典中的档位文案；识别失败时不注入滑杆。更新锚点应对照实际宿主 DOM，避免猜测。
 5. 样式和 DOM 资源必须随插件卸载清理；配置保存后应同步已打开的会话。
 
-实机安装、外观和兼容性检查见 [VERIFY.md](VERIFY.md)。
+实机安装、外观和兼容性由作者在 DSH 桌面端试用确认，不另记清单。

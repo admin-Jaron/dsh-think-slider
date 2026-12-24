@@ -29,7 +29,7 @@ function scene({ originalIsolation = '', failContext = false } = {}) {
   return { host, fills, tasks, transforms, win, frames, doc, palettes, canvas() { return canvases[0]; }, setDark(value) { dark = value; },
     get clears() { return clears; },
     runFrame(time) { const pending = [...frames.values()]; frames.clear(); for (const fn of pending) fn(time); },
-    start(getDark) { return lib.playFloatingParticles(doc, win, () => ({ width: 300, height: 120, left: 0, top: 0 }), host, palettes, getDark); } };
+    start(getDark) { return lib.playFloatingParticles({ doc, win, getRect: () => ({ width: 300, height: 120, left: 0, top: 0 }), host, palettes, getDark }); } };
 }
 section('粒子主题和资源归属');
 {
@@ -94,7 +94,7 @@ section('粒子主题和资源归属');
   const size = {}, view = {};
   s.win.ResizeObserver = class { constructor(cb) { this.cb = cb; size.observer = this; } observe() {} disconnect() { this.disconnected = true; } };
   s.win.IntersectionObserver = class { constructor(cb) { this.cb = cb; view.observer = this; } observe() {} disconnect() { this.disconnected = true; } };
-  const stop = lib.playFloatingParticles(s.doc, s.win, () => { rectCalls += 1; return hostRect; }, s.host, s.palettes, undefined);
+  const stop = lib.playFloatingParticles({ doc: s.doc, win: s.win, getRect: () => { rectCalls += 1; return hostRect; }, host: s.host, palettes: s.palettes });
   s.runFrame(100);
   check('观察器就位前不读布局、不定尺寸', rectCalls === 0 && s.canvas().width === undefined && s.fills.length === 0);
   size.observer.cb();
@@ -122,13 +122,13 @@ section('粒子主题和资源归属');
   s.tasks.shift()();
 }
 {
-  const run = (s, getFps) => { const stop = lib.playFloatingParticles(s.doc, s.win, () => ({ width: 300, height: 120 }), s.host, s.palettes, undefined, getFps);
+  const run = (s, getFps) => { const stop = lib.playFloatingParticles({ doc: s.doc, win: s.win, getRect: () => ({ width: 300, height: 120 }), host: s.host, palettes: s.palettes, getFps });
     for (const t of [0, 50, 100, 150, 200]) s.runFrame(t); stop(); return s.clears; };
   check('帧率缺省 30（ZCode 原值）：50ms 间隔的帧每帧都画', run(scene()) === 5);
   check('帧率 10：100ms 间隔才画一帧', run(scene(), () => 10) === 3);
   check('帧率非法值回落 30', run(scene(), () => 'x') === 5 && run(scene(), () => 0) === 5);
   const s = scene(); let fps = 30;
-  const stop = lib.playFloatingParticles(s.doc, s.win, () => ({ width: 300, height: 120 }), s.host, s.palettes, undefined, () => fps);
+  const stop = lib.playFloatingParticles({ doc: s.doc, win: s.win, getRect: () => ({ width: 300, height: 120 }), host: s.host, palettes: s.palettes, getFps: () => fps });
   s.runFrame(0); s.runFrame(50); s.runFrame(100);
   fps = 10; s.runFrame(150); s.runFrame(199); s.runFrame(300);
   stop();

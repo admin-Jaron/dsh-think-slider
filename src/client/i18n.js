@@ -415,7 +415,16 @@ function t(key, params) {
 }
 
 
+/** 无障碍名 = 若干文案键以空格连接（「档位动效 数量」）。已是译文的字符串再过一次 t 仍原样返回，可混用。 */
+function ariaOf() {
+  var parts = [];
+  for (var i = 0; i < arguments.length; i += 1) {
+    if (arguments[i]) parts.push(t(arguments[i]));
+  }
+  return parts.join(" ");
+}
+
 function setLocaleService(value) { localeService = value; }
 function setBoundTranslation(value) { boundT = value; }
 
-export { DICTS, LOCALE_NS, setBoundTranslation, setLocaleService, t };
+export { DICTS, LOCALE_NS, ariaOf, setBoundTranslation, setLocaleService, t };
