@@ -906,12 +906,26 @@ try {
   await new Promise(resolve => setTimeout(resolve, 350));
   const snapSettled = await fadeState();
   assert.ok(Math.abs(snapSettled.reveal - 0.5) < 1e-3, `吸附模式松手后进度按档位落位: ${JSON.stringify(snapSettled)}`);
-  // 粒子帧率行与数量/阈值同款（名左值右、拖动条整行）。
+  // 粒子帧率行与数量/阈值同款（名左值右、拖动条整行）；预览底栏：档位拖动条与保存按钮同排。
   const fpsLayout = await evaluate(`(() => { const fps=document.querySelector('input[aria-label="输入框 悬浮粒子 帧率"]'); if (!fps) return null;
     const row=fps.closest('.dts-card__rowCol'); const head=row.querySelector('.dts-card__rowHead'); const [label,value]=head.children;
     const l=label.getBoundingClientRect(), v=value.getBoundingClientRect(), f=fps.getBoundingClientRect();
     return { stacked: v.top < l.bottom && l.top < v.bottom && v.left > l.right, value: value.textContent, full: Math.abs(f.width - row.getBoundingClientRect().width) < 1 }; })()`);
   assert.deepEqual(fpsLayout, { stacked: true, value: '30 fps', full: true }, `帧率行应为名左值右、拖动条整行: ${JSON.stringify(fpsLayout)}`);
+  const footerState = () => evaluate(`(() => { const count=document.querySelector('[data-dts-part="preview-count"]'), save=document.querySelector('.dts-card__save');
+    if (!count || !save) return null; const a=count.getBoundingClientRect(), b=save.getBoundingClientRect(), f=count.closest('.dts-preview__footer').getBoundingClientRect();
+    return { sameRow: a.top < b.bottom && b.top < a.bottom, saveRight: b.left > a.left + a.width / 2, flushRight: Math.abs(b.right - f.right) < 2,
+      half: Math.abs(a.width / f.width - 0.5) < 0.02,
+      discard: !!document.querySelector('.dts-card__discard'), width: Math.round(a.width) }; })()`);
+  const footerClean = await footerState();
+  assert.deepEqual(footerClean, { sameRow: true, saveRight: true, flushRight: true, half: true, discard: false, width: footerClean && footerClean.width },
+    `预览档位拖动条应占一半并与保存按钮同排: ${JSON.stringify(footerClean)}`);
+  await evaluate(`document.querySelector('[data-dts-key="sliderStops"] [role="switch"]').click()`);
+  await new Promise(resolve => setTimeout(resolve, 120));
+  const footerDirty = await footerState();
+  assert.deepEqual(footerDirty, { sameRow: true, saveRight: true, flushRight: true, half: true, discard: true, width: footerClean.width },
+    `出现放弃按钮后拖动条宽度不应变化: ${JSON.stringify(footerDirty)}`);
+  await evaluate(`document.querySelector('.dts-card__discard').click()`);
 
   if (process.argv.includes('--profile')) {
     await call('Performance.enable');
