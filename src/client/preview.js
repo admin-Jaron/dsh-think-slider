@@ -12,7 +12,7 @@ import { modelPreviewClasses, composerPreviewClasses } from "./preview-host-styl
 import { observeHostStyles } from "./host-style-observer.js";
 import { usePreviewSession, OfficialSessionControl } from "./preview-session.js";
 import { useThinkVisual, useThinkSurface } from "./think-runtime.js";
-import { themeSliderRow } from "./settings-row.js";
+import { RangeRow } from "./settings-row.js";
 
 /* 预览复用会话数据和宿主样式；档位及输入草稿只作用于预览。 */
 
@@ -301,15 +301,8 @@ function SliderPreview(props) {
         React.createElement("svg", { viewBox: "0 0 16 16", width: 16, height: 16, "aria-hidden": true }, React.createElement("path", { d: "M8.3125 0.980183C8.66767 1.0531 8.97902 1.20418 9.2627 1.43233C9.48724 1.61297 9.73029 1.85793 9.97949 2.10714L14.707 6.83468L13.293 8.24874L9 3.95577V15.0417H7V3.95577L2.70703 8.24874L1.29297 6.83468L6.02051 2.10714C6.26971 1.85793 6.51277 1.61297 6.7373 1.43233C6.97662 1.23986 7.28445 1.04402 7.6875 0.980183C7.8973 0.947006 8.1031 0.95516 8.3125 0.980183Z", fill: "currentColor" })))
       )))),
     ),
-    themeSliderRow(
-      t("档位"), String(count),
-      React.createElement("input", {
-        type: "range", className: "dts-card__range", min: PREVIEW_LEVELS_MIN, max: PREVIEW_LEVELS_MAX, step: 1, value: count,
-        "aria-label": t("档位"),
-        onChange: function (event) { setShape(Number(event.currentTarget.value)); },
-      }),
-      "preview-count", { "data-dts-part": "preview-count" },
-    ),
+    React.createElement(RangeRow, { k: "preview-count", attrs: { "data-dts-part": "preview-count" }, label: t("档位"), value: count,
+      min: PREVIEW_LEVELS_MIN, max: PREVIEW_LEVELS_MAX, step: 1, format: String, aria: t("档位"), onChange: setShape }),
     props.actions,
   );
 }

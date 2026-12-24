@@ -347,7 +347,8 @@ section("档位文字 配色");
   check("流动方式选项使用平缓与活跃按钮", renderer.root.findByProps({ "aria-label": "档位动效 流动方式" }).findAllByType("button").map(node => node.children.join("")).join(",") === "平缓,活跃");
   check("滑杆及其圆点、动效归入同一块，档位文字独立置于之后", sliderGroup && textGroup && sliderGroup !== textGroup &&
     sliderGroup.findAllByProps({ "data-dts-key": "sliderBubbles" }).length === 1 &&
-    sliderGroup.parent.children.indexOf(sliderGroup) < textGroup.parent.children.indexOf(textGroup));
+    (() => { const flat = []; (function walk(node) { flat.push(node); (node.children || []).forEach(walk); })(renderer.root);
+      return flat.indexOf(sliderGroup) < flat.indexOf(textGroup); })());
   check("恢复默认和保存位于实时预览中", preview.findAllByType("button").some(node => node.props.className === "dts-card__save") &&
     preview.findAllByType("button").some(node => node.children.includes("恢复默认")));
   check("菜单档位文字默认关闭且保留官方颜色", switchAt("menuTextColor").props["aria-checked"] === false && !value().props.style.color);
@@ -393,13 +394,14 @@ section("设置卡交互");
   const switchAt = key => renderer.root.findByProps({ "data-dts-key": key }).findByProps({ role: "switch" });
   const colorAt = label => renderer.root.findAllByType("input").find(node => matchesInputLabel(node, label));
   const gradientSwitch = () => switchAt("theme.maxGradient.follow");
-  const gradientGroup = renderer.root.findByProps({ "data-dts-key": "theme.maxGradient.follow" }).parent;
+  const ancestor = (node, className) => { for (let p = node.parent; p; p = p.parent) if (p.props.className === className) return p; return null; };
+  const gradientGroup = ancestor(renderer.root.findByProps({ "data-dts-key": "theme.maxGradient.follow" }), "dts-card__group");
   check("动效配色开关和色对位于同一个独立边框组", gradientSwitch().props["aria-label"] === "动效配色" && gradientGroup.props.className === "dts-card__group" &&
     gradientGroup.findAllByProps({ "aria-label": "动效配色 浅色 起始色", type: "color" }).length === 1 &&
     gradientGroup.findAllByProps({ "aria-label": "动效配色 浅色 结束色", type: "color" }).length === 1);
   TestRenderer.act(() => gradientSwitch().props.onClick());
   check("关闭自定义渐变时色对隐藏", renderer.root.findAllByProps({ "aria-label": "动效配色 浅色 起始色" }).length === 0);
-  const dotGroup = renderer.root.findByProps({ "data-dts-key": "sliderStops" }).parent.parent;
+  const dotGroup = ancestor(renderer.root.findByProps({ "data-dts-key": "sliderStops" }), "dts-card__group");
   check("档位圆点和悬停放大位于同一个独立边框组", dotGroup.props.className === "dts-card__group" &&
     dotGroup.findAllByProps({ "data-dts-key": "sliderStopsHoverGrow" }).length === 1);
   TestRenderer.act(() => renderer.root.findByProps({ "data-dts-key": "sliderStops" }).findByType("span").props.onClick());

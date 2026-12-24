@@ -12,7 +12,7 @@
 | `src/client/algorithms.js`、`think-runtime.js` | 视觉算法、共享视图状态和动效生命周期 |
 | `src/client/slider-control.js`、`slider-visual.js`、`seat-indicator.js` | 可注入的滑杆交互、滑杆和指示条结构 |
 | `src/client/bridge.js`、`components.js` | DSH DOM 桥与会话适配 |
-| `src/client/settings-editor.js`、`settings-card.js`、`settings-row.js` | 独立设置编辑器、存储接线和表单行 |
+| `src/client/settings-editor.js`、`settings-card.js`、`settings-row.js` | 独立设置编辑器、存储接线和统一表单行控件 |
 | `src/client/preview.js` | 预览宿主和会话数据适配 |
 | `src/client/preview-session.js`、`preview-host-styles.js`、`host-style-observer.js` | 预览中的只读会话数据、宿主控件、样式识别和共享监听 |
 | `src/client/observable.js` | 外部状态订阅通用接缝 |
