@@ -17,9 +17,11 @@ import { check, section, finish, BUNDLE, evaluateBundle, makeRequireShim, makeEl
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 // 旧的源码级断言以源码原文为输入；运行时行为由实际打包文件的集成测试覆盖。
-const sourceFiles = ["prologue", "i18n", "styles", "settings", "settings-store", "model-data", "validation", "algorithms", "directory", "commit", "seat-indicator", "bridge", "particles", "slider-visual", "slider-control", "think-runtime", "session-hooks", "components", "settings-row", "preview", "settings-editor", "settings-card", "wiring"];
+const sourceFiles = ["prologue", "i18n", "styles", "settings", "settings-store", "model-data", "validation", "algorithms", "directory", "commit", "seat-indicator", "bridge", "particles", "slider-visual", "slider-control", "think-runtime", "session-hooks", "components", "settings-row", "preview", "settings-editor", "settings-card", "wiring",
+  "observable", "react-commit", "preview-session", "preview-host-styles", "host-style-observer", "entry"];
+// 去 import/export 时按「到第一个分号」匹配，多行 import 列表也整段剥掉
 const SOURCE = sourceFiles.map(name => readFileSync(join(ROOT, "src/client", name + ".js"), "utf8")
-  .replace(/^import .*;\n/gm, "").replace(/^export \{ .* \};\n/gm, "")
+  .replace(/^import [\s\S]*?;\n/gm, "").replace(/^export \{[\s\S]*?\};\n/gm, "")
   .split("\n").map(line => line ? "    " + line : line).join("\n")).join("\n");
 const plugin = evaluateBundle(BUNDLE, {}, makeRequireShim(createRequire(import.meta.url)("react-dom")));
 
@@ -276,7 +278,7 @@ check("气泡速度为 NaN 时使用默认倍率", JSON.stringify(lib.bubblesFor
     SOURCE.includes("function sliderBubblesOn(vc, display)") &&
     SOURCE.includes("vc.sliderOn === true && vc.sliderBubbles === true && vc.motionReduced !== true") &&
     SOURCE.includes("display.sliderPct >= vc.sliderBubbleThreshold") &&
-    SOURCE.includes("sliderBubblesOn(vc, display) && vc.sliderGradientFollow === false") &&
+    SOURCE.includes("function effectPairActive(vc, display)") && SOURCE.includes("return vc.sliderGradientFollow === false && sliderBubblesOn(vc, display);") &&
     SOURCE.includes("bubblesFor({ rhythm: vc.sliderBubbleRhythm, speed: vc.sliderBubbleSpeed, count: vc.sliderBubbleCount })"));
   check("气泡播放时长按实际动画层距离缩放：速度倍率与预览/会话共用",
     SOURCE.includes("useBubbleDistanceDuration") &&
@@ -613,7 +615,7 @@ section("CSS");
     css.includes(".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;height:var(--dts-meter-height,0%);background:var(--dts-meter-background,var(--dts-success))") &&
     !css.includes(".dts-seat__meterFill[data-max") &&
     SOURCE.includes("background: meterBackgroundFor(vc, display)") &&
-    SOURCE.includes('seatMeter.backgroundRecord = { requested: background, written: fill.style.background };') &&
+    SOURCE.includes('seatMeterBgRecord.sync(fill.style, "background", typeof data.color === "string" ? data.color : "");') &&
     SOURCE.includes('setStyleIfChanged(fill.style, "height", clampNumber(data.pct, 0, 100) + "%");'));
   check("胶囊填充色同步颜色区间（用户设计）：非(MAX+渐变) = 采样纯色，思考档线性尺（与文字同源）",
     SOURCE.includes("background: filled ? mixColor(colorT, vc.effortFrom, vc.effortTo, vc.effortSpace) : undefined") &&
@@ -621,7 +623,7 @@ section("CSS");
     css.includes("transition:width 120ms ease-out,background-color 200ms ease-out") &&
     (css.match(/background-color 200ms ease-out/g) ?? []).length >= 2);   // 滑杆 fill + 竖条 fill
   check("档位名文字换色：textColor 采样实色单独下发（独立开关 seatTextColor；渐变串绝不进 color）",
-    SOURCE.includes("textColor: vc.seatTextMode === \"solid\" ? vc.seatTextFixedColor : mixColor(display.fraction, activeColorPair(vc, display).from, activeColorPair(vc, display).to, vc.effortSpace)") &&
+    SOURCE.includes("textColor: vc.seatTextMode === \"solid\" ? vc.seatTextFixedColor : mixColor(display.fraction, pair.from, pair.to, vc.effortSpace)") &&
     SOURCE.includes('var color = typeof data.textColor === "string" ? data.textColor : "";') &&
     !SOURCE.includes("tStyle.color = data.color"));
   check("会话切换（DSH 原地换 sessionId 不重挂组件）：目录按 sid 重建、三条视效由桥创建期补发统一重放",
@@ -696,7 +698,8 @@ section("i18n 词典");
 section("共存守卫 + DOM 桥");
 {
   const bridgeFns = [
-    "stillInDoc", "composerFromAnchor", "compactText", "normalizedNames", "firstSpanText", "findSeatEffort", "findEffortRow", "warnRowAnchorLost", "foreignSliderIn", "createMenuBridge",
+    "stillInDoc", "composerFromAnchor", "compactText", "normalizedNames", "isSpan", "containsMarkedModel", "containsSvg", "isOurSeatNode", "makeStyleRecord",
+    "firstSpanText", "findSeatEffort", "findEffortRow", "warnRowAnchorLost", "warnScanFailed", "foreignSliderIn", "createMenuBridge",
   ].map((name) => extractFunction(SOURCE, name)).join("\n\n");
   const paddingDecl = /var ROW_PADDING_BLOCK = ([^;]+);/.exec(SOURCE)?.[1]
     ?? (() => { throw new Error("产物里找不到 ROW_PADDING_BLOCK"); })();
@@ -705,6 +708,8 @@ section("共存守卫 + DOM 桥");
     ?? (() => { throw new Error("产物里找不到 PACKAGE_ID（告警前缀用）"); })();
   const warnedDecl = /var warnedRowMenus = [^;]+;/.exec(SOURCE)?.[0]
     ?? (() => { throw new Error("产物里找不到 warnedRowMenus（失联告警去重）"); })();
+  const scanWarnedDecl = /var warnedScanErrors = [^;]+;/.exec(SOURCE)?.[0]
+    ?? (() => { throw new Error("产物里找不到 warnedScanErrors（扫描告警去重）"); })();
   // 席位竖条结构常量块（SEAT_CLASS…SEAT_METER_HTML；桥建容器与预览 JSX 共用）
   const seatStructureDecl = /var SEAT_CLASS =[\s\S]*?<\/span>';/.exec(SOURCE)?.[0]
     ?? (() => { throw new Error("产物里找不到席位竖条结构常量块"); })();
@@ -756,7 +761,7 @@ section("共存守卫 + DOM 桥");
     };
     const win = { setInterval: () => 1, clearInterval: () => {} };
 
-    const bridgeNs = Function(`"use strict";\n${packageIdDecl}\nvar ROW_PADDING_BLOCK = ${paddingDecl};\nvar INLINE_CLASS = ${inlineDecl};\n${seatStructureDecl}\n${warnedDecl}\n${extractFunction(SOURCE, "clampNumber")}\n${bridgeFns}\nreturn { createMenuBridge, foreignSliderIn, findEffortRow };`)();
+    const bridgeNs = Function(`"use strict";\n${packageIdDecl}\nvar ROW_PADDING_BLOCK = ${paddingDecl};\nvar INLINE_CLASS = ${inlineDecl};\n${seatStructureDecl}\n${warnedDecl}\n${scanWarnedDecl}\n${extractFunction(SOURCE, "clampNumber")}\n${bridgeFns}\nreturn { createMenuBridge, foreignSliderIn, findEffortRow };`)();
     const bridge = bridgeNs.createMenuBridge({
       doc, win,
       anchor: () => anchorNode,

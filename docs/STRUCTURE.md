@@ -19,7 +19,7 @@
 | `src/client/react-commit.js` | 已提交的交互与动效回调引用 |
 | `src/client/prologue.js`、`i18n.js`、`styles.js`、`particles.js` | 共享常量、翻译、样式和粒子 |
 | `lib/client.js` | 已提交的生成产物，DSH 本地目录安装直接读取 |
-| `test/` | 产物契约、React 渲染、提交、交互、粒子和 locale 生命周期测试，以及真实 Chromium DOM 交互测试 |
+| `test/` | 离线测试：产物契约、加载、渲染、设置与并发编辑、提交、交互、运行时、预览并发、样式观察、粒子、回归、locale 生命周期；`helpers.mjs` 为共享脚手架（含源码模块直加载），`browser.test.mjs` + `browser-fixture.js` 跑真实 Chromium DOM 交互 |
 | `locale/` | 八语种插件元信息；官方概念使用 DSH 词典，插件专属文案及其翻译在 `src/client/i18n.js` |
 | `docs/` | 当前设计、结构、配置说明和 ZCode 对照 |
 

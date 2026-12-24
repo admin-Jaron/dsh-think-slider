@@ -1,12 +1,7 @@
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
 import { bindOfficialLocale } from './official-locale.js';
-import { check, section, finish, evaluateBundle, BUNDLE, makeEl, makeSpan, makeSnapshot, makeRequireShim } from './helpers.mjs';
-
-function matchesInputLabel(node, label) {
-  const hex = label.endsWith(' HEX');
-  return node.props['aria-label'] === (hex ? label.slice(0, -4) : label) && (!hex || node.props.type === 'text');
-}
+import { check, section, finish, evaluateBundle, BUNDLE, makeEl, makeSpan, makeSnapshot, makeRequireShim, matchesInputLabel } from './helpers.mjs';
 
 // navigator 已在 helpers 钉成无语言；DOM 桩（makeEl/makeSpan）与 bundle.test 共享同一份。
 

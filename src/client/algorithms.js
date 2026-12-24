@@ -46,9 +46,14 @@ function sliderBubblesOn(vc, display) {
     display.filled === true && display.levelCount > 1 && display.sliderPct >= vc.sliderBubbleThreshold;
 }
 
+/** 动效配色是否在场：自定义动效配色开着且气泡正在显示。色对选择、竖条背景与
+ *  滑杆填充的 data-max 三处共用同一谓词，阈值/开关语义只在这里改。 */
+function effectPairActive(vc, display) {
+  return vc.sliderGradientFollow === false && sliderBubblesOn(vc, display);
+}
+
 function activeColorPair(vc, display) {
-  return vc.sliderGradientFollow === false && sliderBubblesOn(vc, display)
-    ? maxPairOf(vc) : { from: vc.effortFrom, to: vc.effortTo };
+  return effectPairActive(vc, display) ? maxPairOf(vc) : { from: vc.effortFrom, to: vc.effortTo };
 }
 
 /** 席位 Think 配色（竖条背景 + 档位名文字色）：未填充档两值皆空（= 官方观感）。
@@ -56,16 +61,18 @@ function activeColorPair(vc, display) {
  *  竖条色对（meterPair）从 vc 自派生：不存在「非 vc 投影来源」的色对，签名只收 vc。 */
 function seatThinkColors(vc, display) {
   if (display.filled !== true) return { background: "", textColor: "" };
+  var pair = activeColorPair(vc, display);
   return {
     background: meterBackgroundFor(vc, display),
-    textColor: vc.seatTextMode === "solid" ? vc.seatTextFixedColor : mixColor(display.fraction, activeColorPair(vc, display).from, activeColorPair(vc, display).to, vc.effortSpace),
+    textColor: vc.seatTextMode === "solid" ? vc.seatTextFixedColor : mixColor(display.fraction, pair.from, pair.to, vc.effortSpace),
   };
 }
 
 /** 菜单行文字与模型选择器独立配置，关闭档继续使用官方颜色。 */
 function menuEffortTextColor(vc, display) {
   if (vc.menuTextColor !== true || display.filled !== true) return "";
-  return vc.menuTextMode === "solid" ? vc.menuTextFixedColor : mixColor(display.fraction, activeColorPair(vc, display).from, activeColorPair(vc, display).to, vc.effortSpace);
+  var pair = activeColorPair(vc, display);
+  return vc.menuTextMode === "solid" ? vc.menuTextFixedColor : mixColor(display.fraction, pair.from, pair.to, vc.effortSpace);
 }
 
 /** 席位（模型选择器）Think 视觉的共享模型：会话（桥下发）与详情页预览（JSX）同一份——
@@ -184,7 +191,7 @@ function meterBackgroundFor(vc, display) {
   if (vc.seatMeterMode === "solid") return vc.seatMeterFrom;
   if (vc.seatMeterMode === "custom") return meterGradientCss(vc.seatMeterFrom, vc.seatMeterTo, vc.effortSpace);
   var pair = activeColorPair(vc, display);
-  var custom = vc.sliderGradientFollow === false && sliderBubblesOn(vc, display);
+  var custom = effectPairActive(vc, display);
   var mode = custom ? vc.sliderGradientMode : vc.effortMode;
   if (mode === "solid") return pair.from;
   if (mode === "level") return mixColor(display.fraction, pair.from, pair.to, vc.effortSpace);
@@ -382,4 +389,4 @@ function applyThemeVars(vc) {
   );
 }
 
-export { BUBBLE_REVEAL_WINDOW, applyThemeVars, bubbleFlowProgress, bubbleFlowRate, bubbleRevealThresholds, bubblesFor, effortPresentation, fillWidthCss, fractionFromClientX, hoveredStopIndex, indexFromClientX, isNoThoughtLevel, maxPairOf, menuEffortTextColor, meterBackgroundFor, mixColor, particlePaletteFrom, scopedThemeVarsCss, seatVisualModel, sliderBubblesOn, sliderFraction, themeVarDecls, thoughtDisplay, thumbLeftCss, visualForAppearance };
+export { BUBBLE_REVEAL_WINDOW, applyThemeVars, effectPairActive, bubbleFlowProgress, bubbleFlowRate, bubbleRevealThresholds, bubblesFor, effortPresentation, fillWidthCss, fractionFromClientX, hoveredStopIndex, indexFromClientX, isNoThoughtLevel, maxPairOf, menuEffortTextColor, meterBackgroundFor, mixColor, particlePaletteFrom, scopedThemeVarsCss, seatVisualModel, sliderBubblesOn, sliderFraction, themeVarDecls, thoughtDisplay, thumbLeftCss, visualForAppearance };

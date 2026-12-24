@@ -1,23 +1,16 @@
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { build } from 'esbuild';
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { UI_PRIMITIVES } from './helpers.mjs';
+import { loadSourceModule } from './helpers.mjs';
 import { officialLocale } from './official-locale.js';
 
 // The actual editor, persistence and event subscription are bundled together;
 // only the host UI primitives are replaced with React test components.
-const output = await build({ stdin:{ contents:`
+const { PluginSettingsCard, readSettings, writeSettings, resetSettings, setLocaleService } = await loadSourceModule({ contents:`
   export { PluginSettingsCard } from './src/client/settings-card.js';
   export { readSettings, writeSettings, resetSettings } from './src/client/settings.js';
   export { setLocaleService } from './src/client/i18n.js';
-`, resolveDir:process.cwd(), sourcefile:'settings-concurrency-entry.js' }, bundle:true, write:false,
-  format:'cjs', platform:'node', logLevel:'silent', external:['react','react-dom','@deepseek-ai/dsh-client-ui-primitives'] });
-const require = createRequire(import.meta.url), module = { exports:{} };
-new Function('require', 'module', 'exports', output.outputFiles[0].text)(
-  name => name === '@deepseek-ai/dsh-client-ui-primitives' ? UI_PRIMITIVES : require(name), module, module.exports);
-const { PluginSettingsCard, readSettings, writeSettings, resetSettings, setLocaleService } = module.exports;
+` });
 setLocaleService(officialLocale);
 
 const previousWindow = globalThis.window, previousStorage = globalThis.localStorage, previousCustomEvent = globalThis.CustomEvent;

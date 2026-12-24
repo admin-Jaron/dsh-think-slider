@@ -1,6 +1,6 @@
 import { clampNumber } from "./validation.js";
 import * as React from "react";
-import { BUBBLE_REVEAL_WINDOW, bubbleRevealThresholds, sliderFraction, sliderBubblesOn, bubblesFor, fillWidthCss, fractionFromClientX, indexFromClientX, maxPairOf, mixColor, thumbLeftCss } from "./algorithms.js";
+import { BUBBLE_REVEAL_WINDOW, bubbleRevealThresholds, sliderFraction, sliderBubblesOn, bubblesFor, effectPairActive, fillWidthCss, fractionFromClientX, indexFromClientX, maxPairOf, mixColor, thumbLeftCss } from "./algorithms.js";
 
 /* ════════ 共享渲染：菜单滑杆的可视层（菜单与详情页预览共用）════════ */
 
@@ -91,7 +91,7 @@ function sliderVisualNodes(options) {
         {
           className: "dts-slider__fill",
           "data-dts-part": "fill",
-          "data-max": sliderBubblesOn(vc, display) && vc.sliderGradientFollow === false ? "true" : undefined,
+          "data-max": effectPairActive(vc, display) ? "true" : undefined,
           "data-effect-level": effectLevelColor ? "true" : undefined,
           "data-overlay": filled && vc.effortMode === "gradient" ? "true" : undefined,
           style: {

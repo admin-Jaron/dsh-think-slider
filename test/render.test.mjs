@@ -16,12 +16,7 @@ import { renderToString } from "react-dom/server";
 import TestRenderer from "react-test-renderer";
 import { bindOfficialLocale } from "./official-locale.js";
 
-import { check, section, finish, evaluateBundle, BUNDLE, FIVE_LEVELS, makeSnapshot, makeDirectory, UI_PRIMITIVES, makeRequireShim } from "./helpers.mjs";
-
-function matchesInputLabel(node, label) {
-  const hex = label.endsWith(' HEX');
-  return node.props['aria-label'] === (hex ? label.slice(0, -4) : label) && (!hex || node.props.type === 'text');
-}
+import { check, section, finish, evaluateBundle, BUNDLE, FIVE_LEVELS, makeSnapshot, makeDirectory, UI_PRIMITIVES, makeRequireShim, matchesInputLabel } from "./helpers.mjs";
 
 // navigator 已在 helpers 钉成无语言（断言按 zh 恒等键走，不随跑测试的机器变）。
 

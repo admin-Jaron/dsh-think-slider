@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { build } from 'esbuild';
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { UI_PRIMITIVES } from './helpers.mjs';
+import { loadSourceModule } from './helpers.mjs';
 import { observeHostStyles } from '../src/client/host-style-observer.js';
 
 const originalSetTimeout = globalThis.setTimeout;
@@ -104,13 +102,7 @@ try {
 
 // 实际设置页同时挂载排序控件与预览，检查它们确实接到了同一监听器。
 {
-  const output = await build({ entryPoints: ['src/client/settings-card.js'], bundle: true, write: false,
-    format: 'cjs', platform: 'node', logLevel: 'silent',
-    external: ['react', 'react-dom', '@deepseek-ai/dsh-client-ui-primitives'] });
-  const require = createRequire(import.meta.url);
-  const module = { exports: {} };
-  new Function('require', 'module', 'exports', output.outputFiles[0].text)(
-    name => name === '@deepseek-ai/dsh-client-ui-primitives' ? UI_PRIMITIVES : require(name), module, module.exports);
+  const module = { exports: await loadSourceModule('src/client/settings-card.js') };
 
   const savedDocument = globalThis.document, savedWindow = globalThis.window;
   const mountedObservers = [];

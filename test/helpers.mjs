@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
+import { build } from "esbuild";
 import React from "react";
 
 /** 官方基元的接口桩：离线测试验证调用约定，实际样式由 DSH 提供。 */
@@ -36,6 +37,25 @@ export const FIVE_LEVELS = [
 ];
 
 /** 够用的假 span：文本 + 属性（tagName 供「子件里的 SPAN」过滤；closest 等由用例按需覆写）。 */
+/** 按 aria-label 找输入框；"xxx HEX" 额外要求是文本框（色块与文本框共用同一个无障碍名）。 */
+export function matchesInputLabel(node, label) {
+  const hex = label.endsWith(' HEX');
+  return node.props['aria-label'] === (hex ? label.slice(0, -4) : label) && (!hex || node.props.type === 'text');
+}
+
+/** 用 esbuild 把源码模块打成 cjs 并在 Node 里求值：只替换官方 UI 原语，React 走真实依赖。
+ *  entry 传文件路径，或 { contents } 多导出入口（stdin）。并发/样式观察等不走产物的测试共用这一条加载链。 */
+export async function loadSourceModule(entry, ui = UI_PRIMITIVES) {
+  const input = typeof entry === 'string' ? { entryPoints: [entry] }
+    : { stdin: { contents: entry.contents, resolveDir: process.cwd(), sourcefile: 'source-entry.js' } };
+  const output = await build({ ...input, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent',
+    external: ['react', 'react-dom', '@deepseek-ai/dsh-client-ui-primitives'] });
+  const require = createRequire(import.meta.url), module = { exports: {} };
+  new Function('require', 'module', 'exports', output.outputFiles[0].text)(
+    name => name === '@deepseek-ai/dsh-client-ui-primitives' ? ui : require(name), module, module.exports);
+  return module.exports;
+}
+
 export function makeSpan(text, className) {
   return {
     tagName: "SPAN", nodeType: 1,

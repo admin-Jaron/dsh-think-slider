@@ -39,6 +39,38 @@ function normalizedNames(list) {
   return out;
 }
 
+/** 官方按钮与菜单行都是「直接子 span」结构；找 span 的几条共同规则收成谓词，
+ *  席位（findSeatEffort / syncSeatOrder）与菜单行（rowValue）共用，官方结构变化只改这里。 */
+function isSpan(el) { return !!el && String(el.tagName || "").toUpperCase() === "SPAN"; }
+function containsMarkedModel(el) { return !!(el && el.querySelector && el.querySelector("[data-provider-id][data-model-id]")); }
+function containsSvg(el) { return !!(el && el.querySelector && el.querySelector("svg")); }
+function isOurSeatNode(el) { return !!(el && el.getAttribute && el.getAttribute("data-dts-part") === "seat-think"); }
+
+/** 样式覆盖记录：CSSOM 会把 #RRGGBB 读回 rgb(...)，按写入后的规范值比较，宿主期间改了值就不覆盖。
+ *  sync 记原值并写入（同值不重写）；restore 只在当前值仍是我们写的时还原原值；换元素时先还原旧元素。
+ *  菜单文字色、席位文字色与竖条背景三处共用（竖条是插件自己的节点，还原等于清空）。 */
+function makeStyleRecord() {
+  var record = null;
+  function restore() {
+    if (!record) return;
+    if (record.style[record.prop] === record.written) record.style[record.prop] = record.original;
+    record = null;
+  }
+  return {
+    restore: restore,
+    sync: function (style, prop, value) {
+      if (record && record.style !== style) restore();
+      if (!record) record = { style: style, prop: prop, original: style[prop] || "", written: null, requested: null };
+      else if (style[prop] !== record.written) record.original = style[prop] || "";
+      if (record.requested !== value || style[prop] !== record.written) {
+        style[prop] = value;
+        record.written = style[prop];
+        record.requested = value;
+      }
+    },
+  };
+}
+
 function firstSpanText(row) {
   try {
     var spans = row.querySelectorAll("span");
@@ -83,17 +115,17 @@ function findSeatEffort(doc, composer, expectedLabels) {
       // 新旧官方按钮均为模型外层 span + 档位 span；优先使用官方模型标记，
       // 避免团队图标或标签插槽内的文字被当作模型或档位。
       var markedModel = null;
-      for (var m = 0; children && m < children.length; m += 1) {
-        var candidate = children[m];
-        if (String(candidate.tagName || "").toUpperCase() !== "SPAN") continue;
-        if (candidate.querySelector && candidate.querySelector("[data-provider-id][data-model-id]")) { markedModel = candidate; break; }
-      }
-      for (var j = 0; children && j < children.length; j += 1) {
-        var child = children[j];
-        if (String(child.tagName || "").toUpperCase() !== "SPAN") continue;
-        if (child.getAttribute && child.getAttribute("data-dts-part") === "seat-think") continue;
-        if (markedModel && !seenModel) { if (child === markedModel) seenModel = true; continue; }
-        if (!seenModel && child.querySelector && child.querySelector("svg")) continue;
+    for (var m = 0; children && m < children.length; m += 1) {
+      var candidate = children[m];
+      if (!isSpan(candidate)) continue;
+      if (containsMarkedModel(candidate)) { markedModel = candidate; break; }
+    }
+    for (var j = 0; children && j < children.length; j += 1) {
+      var child = children[j];
+      if (!isSpan(child)) continue;
+      if (isOurSeatNode(child)) continue;
+      if (markedModel && !seenModel) { if (child === markedModel) seenModel = true; continue; }
+      if (!seenModel && containsSvg(child)) continue;
         var text = compactText(child.textContent);
         if (!text) continue;
         if (!seenModel) { seenModel = true; continue; }
@@ -217,7 +249,10 @@ function createMenuBridge(options) {
   var lastComposerAmbience = null;
   var draftTexts = { row: null, seat: null };
   var menuTextColor = "";
-  var menuTextRecord = null;
+  var menuTextColorEl = null;             // 菜单档位文字的当前宿主（换元素即先还原旧元素）
+  var menuTextColorRecord = makeStyleRecord();
+  var seatTextColorRecord = makeStyleRecord();
+  var seatMeterBgRecord = makeStyleRecord();
   var composerFlagHosts = {}; // data 属性 → 上次挂过的 composer 壳（换壳时摘旧挂新）
   var observer = null;
   var timer = null;
@@ -260,7 +295,7 @@ function createMenuBridge(options) {
     var seenLabel = false;
     for (var i = 0; i < children.length; i += 1) {
       var child = children[i];
-      if (!child || String(child.tagName || "").toUpperCase() !== "SPAN") continue;
+      if (!isSpan(child)) continue;
       if (!seenLabel) { seenLabel = true; continue; }
       if (names.indexOf(compactText(child.textContent)) >= 0) return child;
     }
@@ -268,23 +303,15 @@ function createMenuBridge(options) {
   }
   function draftRowValue() { return rowValue(current && current.row); }
   function restoreMenuTextColor() {
-    if (menuTextRecord === null) return;
-    var record = menuTextRecord;
-    if (record.el.style && record.el.style.color === record.written) record.el.style.color = record.original;
-    menuTextRecord = null;
+    menuTextColorRecord.restore();
+    menuTextColorEl = null;
   }
   function syncMenuTextColor(row) {
     var el = menuTextColor ? rowValue(row) : null;
-    if (menuTextRecord && menuTextRecord.el !== el) restoreMenuTextColor();
+    if (el !== menuTextColorEl) restoreMenuTextColor();
+    menuTextColorEl = el;
     if (!el || !el.style) return;
-    if (menuTextRecord === null) menuTextRecord = { el: el, original: el.style.color || "", written: null, requested: null };
-    else if (el.style.color !== menuTextRecord.written) menuTextRecord.original = el.style.color || "";
-    // CSSOM 会把 #RRGGBB 读回 rgb(...)，按写入后的规范值比较避免每次扫描都重写。
-    if (menuTextRecord.requested !== menuTextColor || el.style.color !== menuTextRecord.written) {
-      el.style.color = menuTextColor;
-      menuTextRecord.written = el.style.color;
-      menuTextRecord.requested = menuTextColor;
-    }
+    menuTextColorRecord.sync(el.style, "color", menuTextColor);
   }
   function writeDraftText(key, el, text) {
     var record = draftTexts[key];
@@ -372,15 +399,15 @@ function createMenuBridge(options) {
     var model = null;
     for (var i = 0; children && i < children.length; i += 1) {
       var item = children[i];
-      if (item.querySelector && item.querySelector("[data-provider-id][data-model-id]")) { model = item; break; }
+      if (containsMarkedModel(item)) { model = item; break; }
     }
     // 模型没有标记时，只有唯一候选项才作为模型标签。
     if (!model && children && text) {
       var candidates = [];
       for (var j = 0; j < children.length; j += 1) {
         var child = children[j];
-        if (child === text || child === (seatMeter && seatMeter.el) || String(child.tagName || "").toUpperCase() !== "SPAN") continue;
-        if (child.querySelector && child.querySelector("svg")) continue;
+        if (child === text || child === (seatMeter && seatMeter.el) || !isSpan(child)) continue;
+        if (containsSvg(child)) continue;
         if (compactText(child.textContent)) candidates.push(child);
       }
       if (candidates.length === 1) model = candidates[0];
@@ -422,10 +449,7 @@ function createMenuBridge(options) {
   }
 
   function restoreSeatColor() {
-    if (!seatMeter || !seatMeter.colorRecord) return;
-    var record = seatMeter.colorRecord;
-    if (seatMeter.textEl.style.color === record.written) seatMeter.textEl.style.color = record.original;
-    seatMeter.colorRecord = null;
+    seatTextColorRecord.restore();
   }
 
   function releaseSeatMeter() {
@@ -487,28 +511,13 @@ function createMenuBridge(options) {
       if (seatDragFraction !== null) setMeterDragFraction(fill, seatDragFraction);
       // 高度/颜色都走「值没变不写」（scan 每帧重进，免付 CSSOM 解析）
       setStyleIfChanged(fill.style, "height", clampNumber(data.pct, 0, 100) + "%");
-      // CSSOM 可能重排渐变简写；记录写入后的值，避免每次扫描都重写样式。
-      var background = typeof data.color === "string" ? data.color : "";
-      var bg = seatMeter.backgroundRecord;
-      if (!bg || bg.requested !== background || fill.style.background !== bg.written) {
-        fill.style.background = background;
-        seatMeter.backgroundRecord = { requested: background, written: fill.style.background };
-      }
+      // CSSOM 可能重排渐变简写；记录由 makeStyleRecord 按写入后的规范值比较
+      seatMeterBgRecord.sync(fill.style, "background", typeof data.color === "string" ? data.color : "");
     }
     if (seatMeter.textEl.style) {
-      var textStyle = seatMeter.textEl.style;
       var color = typeof data.textColor === "string" ? data.textColor : "";
       if (color === "") restoreSeatColor();
-      else {
-        var record = seatMeter.colorRecord;
-        if (!record) record = seatMeter.colorRecord = { original: textStyle.color || "", written: null, requested: null };
-        else if (textStyle.color !== record.written) record.original = textStyle.color || "";
-        if (record.requested !== color || textStyle.color !== record.written) {
-          textStyle.color = color;
-          record.written = textStyle.color;
-          record.requested = color;
-        }
-      }
+      else seatTextColorRecord.sync(seatMeter.textEl.style, "color", color);
     }
     // 描边/辉光挂在模型选择器按钮上（两件事两个属性，样式全在 CSS）
     if (seatMeter.button) {
@@ -531,9 +540,12 @@ function createMenuBridge(options) {
       // 只按组件给的 lastSeatData 重新同步（官方重渲染换节点时在这里重建，
       // 席位档位名的草稿预览也随重建的 textEl 重新落上）。
       applySeatData(lastSeatData, composer);
+      // 快路径入口：席按钮缓存仍在文档里才交给 findEffortRow；isConnected 缺失（老内核/桩件）
+      // 时宁走子树查询，所以这里不走 stillInDoc 的 contains 回退。
+      var knownSeat = seatBtn !== null && seatBtn.isConnected === true ? seatBtn : null;
       if (active() !== true) {
         detach();
-        syncMenuTextColor(menuTextColor ? findEffortRow(doc, composer, seatBtn !== null && seatBtn.isConnected === true ? seatBtn : null, effortLabel && effortLabel()) : null);
+        syncMenuTextColor(menuTextColor ? findEffortRow(doc, composer, knownSeat, effortLabel && effortLabel()) : null);
         return;
       }
 
@@ -547,7 +559,7 @@ function createMenuBridge(options) {
         !foreignSliderIn(current.row)
       ) { syncMenuTextColor(current.row); return; }
 
-      var row = findEffortRow(doc, composer, seatBtn !== null && seatBtn.isConnected === true ? seatBtn : null, effortLabel && effortLabel());
+      var row = findEffortRow(doc, composer, knownSeat, effortLabel && effortLabel());
       if (row === null) { detach(); restoreMenuTextColor(); return; }
       if (foreignSliderIn(row)) { detach(); restoreMenuTextColor(); return; }
       // 复挂同一行只可能经上面的稳态快路径（findEffortRow 只会返回文档树内的行，

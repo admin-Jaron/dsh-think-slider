@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { build } from 'esbuild';
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
-import { UI_PRIMITIVES } from './helpers.mjs';
+import { UI_PRIMITIVES, loadSourceModule } from './helpers.mjs';
 import { effectiveVisual, readSettings } from '../src/client/settings.js';
 
 const savedDocument = globalThis.document, savedWindow = globalThis.window;
@@ -37,12 +35,7 @@ const ui = { ...UI_PRIMITIVES, Button:React.forwardRef(({ variant, size, childre
       React.Children.toArray(children).includes('appearance.dark')) { attempted++; throw pending; }
   return React.createElement('button', { ...props, ref }, children);
 }) };
-const output = await build({ entryPoints:['src/client/preview.js'], bundle:true, write:false,
-  format:'cjs', platform:'node', logLevel:'silent', external:['react','react-dom','@deepseek-ai/dsh-client-ui-primitives'] });
-const require = createRequire(import.meta.url), module = { exports:{} };
-new Function('require', 'module', 'exports', output.outputFiles[0].text)(
-  name => name === '@deepseek-ai/dsh-client-ui-primitives' ? ui : require(name), module, module.exports);
-const { SliderPreview } = module.exports;
+const { SliderPreview } = await loadSourceModule('src/client/preview.js', ui);
 const visual = { ...effectiveVisual(readSettings()), composerParticlesOn:true };
 const runFrame = time => { const pendingFrames = [...frames.values()]; frames.clear(); pendingFrames.forEach(fn => fn(time)); };
 let tree;
