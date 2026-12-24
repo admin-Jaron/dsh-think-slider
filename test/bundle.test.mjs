@@ -168,6 +168,7 @@ const constantNames = [
   "THUMB_W_PX", "STOP_INSET_PX", "PARTICLE_FADE_MS", "AMBIENCE_MS", "AMBIENCE_EASE", "AMBIENCE_BEZIER",
   // 气泡可配域（algorithms；normalizeTheme 与 bubblesFor 共用）
   "BUBBLE_COUNT_MIN", "BUBBLE_COUNT_MAX", "BUBBLE_SPEED_MIN", "BUBBLE_SPEED_MAX", "BUBBLE_SPEED_STEP",
+  "PARTICLE_FPS_MIN", "PARTICLE_FPS_MAX",
   // CSS 收编常量（styles；宿主选择器收口与 fg 混色百分比，规则拼接引用）
   "FG_TINT_LIGHT_PCT", "FG_TINT_DARK_PCT",
   "SEAT_HOSTS", "AMBIENCE_HOSTS", "PREVIEW_STAGE_SCOPE", "PREVIEW_DARK_SCOPE",
@@ -396,8 +397,8 @@ section("设置 schema（主题模型 v3）");
     !keys.includes("hsSeatGlow") && !keys.includes("hsComposerGlow") && !keys.includes("hsParticles"));
   check("seatThink 排第一（结构开关的显性位置）", keys[0] === "seatThink");
   // normalizeTheme 引用 algorithms 的 clampNumber/气泡钳制与域常量（跨模块共享一把尺）——注入声明
-  const bubbleConsts = ["BUBBLE_COUNT_MIN", "BUBBLE_COUNT_MAX", "BUBBLE_SPEED_MIN", "BUBBLE_SPEED_MAX", "BUBBLE_SPEED_STEP"]
-    .map((n) => `var ${n} = ${JSON.stringify(C[n])};`).join("\n");
+  const bubbleConsts = ["BUBBLE_COUNT_MIN", "BUBBLE_COUNT_MAX", "BUBBLE_SPEED_MIN", "BUBBLE_SPEED_MAX", "BUBBLE_SPEED_STEP", "PARTICLE_FPS_MIN", "PARTICLE_FPS_MAX"]
+     .map((n) => `var ${n} = ${JSON.stringify(C[n])};`).join("\n");
   // SETTINGS_KEY/SETTINGS_EVENT 从包名派生（settings 复用 prologue 的单一包名来源）
   const env = Function("localStorage", `"use strict";
 var PACKAGE_ID = ${JSON.stringify(C.PACKAGE_ID)};
@@ -405,6 +406,7 @@ ${extractFunction(SOURCE, "isValidHex")}
 ${extractFunction(SOURCE, "clampNumber")}
 ${extractFunction(SOURCE, "clampBubbleCount")}
 ${extractFunction(SOURCE, "clampBubbleSpeed")}
+${extractFunction(SOURCE, "clampParticleFps")}
 ${bubbleConsts}
 ${settingsSrc}
 return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, visualDefaults, PRESET_THEMES, presetTheme, normalizeTheme, flatToTheme, themeToFlat, effectiveVisual, SETTINGS_VERSION, DEFAULT_THEME_ID, PRESET_ZCODE_ID, PRESET_HS_ID, resetSettings };`)({ getItem: () => null, setItem: () => {} });
@@ -456,6 +458,12 @@ return { normalizeSettings, schemaDefaults, SETTINGS_SCHEMA, VISUAL_DEFAULTS, vi
       return d.countFade === false && d.speedFade === false && !("speedMin" in d) &&
         bad.countFade === false && bad.speedFade === true && !("speedMin" in bad);
     })());
+  check("粒子帧率默认 30（ZCode 原值），钳 10–30 取整，非法值回落",
+    env.normalizeSettings(null).theme.composer.particlesFps === 30 &&
+    env.normalizeSettings({ theme: { composer: { particlesFps: 99 } } }).theme.composer.particlesFps === 30 &&
+    env.normalizeSettings({ theme: { composer: { particlesFps: 1 } } }).theme.composer.particlesFps === 10 &&
+    env.normalizeSettings({ theme: { composer: { particlesFps: 24.6 } } }).theme.composer.particlesFps === 25 &&
+    env.normalizeSettings({ theme: { composer: { particlesFps: "x" } } }).theme.composer.particlesFps === 30);
   check("竖条配色三态：follow / solid / custom；非法值回跟随",
     env.normalizeSettings({ theme: { meter: { mode: "solid" } } }).theme.meter.mode === "solid" &&
     env.normalizeSettings({ theme: { meter: { mode: "custom" } } }).theme.meter.mode === "custom" &&

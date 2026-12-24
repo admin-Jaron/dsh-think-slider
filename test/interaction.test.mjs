@@ -607,6 +607,15 @@ section('设置保存后同步已打开的会话');
   TestRenderer.act(sw('theme.bubbles.countFade'));
   TestRenderer.act(sw('theme.bubbles.speedFade'));
   check('关掉两个开关即回到原有样式：圆点无逐颗透明度', previewDots().every(n => n.props.style.opacity === undefined));
+  const fps = card.root.findAllByType('input').find(node => matchesInputLabel(node, '输入框 悬浮粒子 帧率'));
+  const rowOf = node => { for (let p = node.parent; p; p = p.parent) if (p.props.className === 'dts-card__rowCol') return p; return null; };
+  check('悬浮粒子帧率行：与数量/阈值同款（名左值右、拖动条在下），默认 30 fps，范围 10–30',
+    !!fps && String(fps.props.value) === '30' && fps.props.min === 10 && fps.props.max === 30 &&
+    rowOf(fps).findByProps({ className: 'dts-card__rowHead' }).findAllByType('span').map(n => n.children.join('')).join('|') === '帧率|30 fps');
+  TestRenderer.act(() => fps.props.onChange({ currentTarget: { value: '12' } }));
+  TestRenderer.act(() => card.root.findByProps({ className: 'dts-card__save' }).props.onClick());
+  check('保存后帧率持久化并钳制', s.lib.readSettings().theme.composer.particlesFps === 12 &&
+    s.lib.writeSettings({ theme: { composer: { particlesFps: 60 } } }).theme.composer.particlesFps === 30);
   TestRenderer.act(() => card.unmount());
   s.close();
 }

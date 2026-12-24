@@ -1,4 +1,4 @@
-import { clampNumber, BUBBLE_COUNT_MIN, BUBBLE_COUNT_MAX, BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX, BUBBLE_SPEED_STEP } from "./validation.js";
+import { clampNumber, BUBBLE_COUNT_MIN, BUBBLE_COUNT_MAX, BUBBLE_SPEED_MIN, BUBBLE_SPEED_MAX, BUBBLE_SPEED_STEP, PARTICLE_FPS_MIN, PARTICLE_FPS_MAX } from "./validation.js";
 import * as React from "react";
 import * as UI from "@deepseek-ai/dsh-client-ui-primitives";
 import { t } from "./i18n.js";
@@ -385,13 +385,16 @@ function SettingsEditor(props) {
   seatRows.push(ambienceGroup("seat", "border", "描边", "模型选择器"));
   seatRows.push(ambienceGroup("seat", "glow", "辉光", "模型选择器"));
 
-  /* 输入框：描边、辉光和粒子分别配置。 */
+  /* 输入框：描边、辉光和粒子分别配置；粒子帧率走主题字段（ZCode 原值 30fps）。 */
   var composerRows = [ambienceGroup("composer", "border", "描边", "输入框"), ambienceGroup("composer", "glow", "辉光", "输入框")];
   var particleRows = [themeSwitchRow("composer", "particlesOn", "悬浮粒子")];
   if (th.composer.particlesOn !== false) {
     particleRows.push(React.createElement(ColorGrid, { k: "particle-colors", aria: t("输入框") + " " + t("悬浮粒子"),
       light: colorSide("composer", [{ field: "particlesLight", key: "particle-light" }]),
       dark: colorSide("composer", [{ field: "particlesDark", key: "particle-dark" }]) }));
+    particleRows.push(React.createElement(Grid, { k: "particle-fps-row" },
+      themeRangeRow("composer", "particlesFps", "帧率", PARTICLE_FPS_MIN, PARTICLE_FPS_MAX, 1,
+        function (v) { return String(v) + " fps"; }, "particle-fps", t("输入框") + " " + t("悬浮粒子") + " " + t("帧率"))));
   }
   composerRows.push(React.createElement(Group, { k: "particle-group" }, particleRows));
 

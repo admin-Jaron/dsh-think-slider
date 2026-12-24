@@ -1,5 +1,5 @@
 import { PACKAGE_ID } from "./prologue.js";
-import { isValidHex, clampNumber, clampBubbleCount, BUBBLE_COUNT_MIN, clampBubbleSpeed, BUBBLE_SPEED_MIN } from "./validation.js";
+import { isValidHex, clampNumber, clampBubbleCount, BUBBLE_COUNT_MIN, clampBubbleSpeed, BUBBLE_SPEED_MIN, clampParticleFps } from "./validation.js";
 
 /* ════════ 设置（主题模型 v3：结构开关 + 单一可调主题）════════ */
 
@@ -45,7 +45,7 @@ var PRESET_THEMES = {
     menuText: { mode: "follow", color: "#2b7fff" },
     seat: { borderOn: false, borderLight: "#6041ff", borderDark: "#b392ff", glowOn: false, glowLight: "#6041ff", glowDark: "#b392ff" },
     composer: { borderOn: false, borderLight: "#6041ff", borderDark: "#b392ff", glowOn: false, glowLight: "#6041ff", glowDark: "#b392ff",
-      particlesOn: false, particlesLight: "#7453b0", particlesDark: "#b392ff" },
+      particlesOn: false, particlesLight: "#7453b0", particlesDark: "#b392ff", particlesFps: 30 },
   },
   "preset:highspeed": {
     effort: { from: "#2b7fff", to: "#ad46ff", fromDark: "#2b7fff", toDark: "#ad46ff", mode: "solid", space: "oklab" },
@@ -56,7 +56,7 @@ var PRESET_THEMES = {
     menuText: { mode: "follow", color: "#ad46ff" },
     seat: { borderOn: true, borderLight: "#6041ff", borderDark: "#6041ff", glowOn: true, glowLight: "#6041ff", glowDark: "#a888f2" },
     composer: { borderOn: true, borderLight: "#6041ff", borderDark: "#6041ff", glowOn: true, glowLight: "#6041ff", glowDark: "#a888f2",
-      particlesOn: true, particlesLight: "#7453b0", particlesDark: "#b392ff" },
+      particlesOn: true, particlesLight: "#7453b0", particlesDark: "#b392ff", particlesFps: 30 },
   },
 };
 
@@ -113,12 +113,13 @@ var THEME_FIELDS = [
   ["composer", "particlesOn", "composerParticlesOn", "bool"],
   ["composer", "particlesLight", "composerParticlesLight", "hex"],
   ["composer", "particlesDark", "composerParticlesDark", "hex"],
+  ["composer", "particlesFps", "composerParticlesFps", "fps"],
 ];
 
 /* 校验器（kind → 「校验通过才写」；不写 = 保持默认主题同名字段）：
  *  hex = #rrggbb 色串；bool = 布尔；pct = 百分比钳 0..100；space/mode = 枚举
- *  （非法值回落默认）；count/speed = 气泡数量/速度钳（validation 的
- *  clampBubbleCount/clampBubbleSpeed——与渲染侧同一把尺，非正值回落域下限）。 */
+ *  （非法值回落默认）；count/speed/fps = 气泡数量/速度/粒子帧率钳（validation 的
+ *  clampBubbleCount / clampBubbleSpeed / clampParticleFps——与渲染侧同一把尺）。 */
 var THEME_VALIDATORS = {
   hex: function (value, theme, section, field) { if (isValidHex(value)) theme[section][field] = value; },
   bool: function (value, theme, section, field) { if (typeof value === "boolean") theme[section][field] = value; },
@@ -130,6 +131,7 @@ var THEME_VALIDATORS = {
   rhythm: function (value, theme, section, field) { if (value === "default" || value === "highspeed") theme[section][field] = value; },
   count: function (value, theme, section, field) { if (typeof value === "number") theme[section][field] = clampBubbleCount(value, BUBBLE_COUNT_MIN); },
   speed: function (value, theme, section, field) { if (typeof value === "number") theme[section][field] = clampBubbleSpeed(value, BUBBLE_SPEED_MIN); },
+  fps: function (value, theme, section, field) { if (typeof value === "number") theme[section][field] = clampParticleFps(value, theme[section][field]); },
 };
 
 /* 扁平默认投影（themeToFlat 单次派生）：visualDefaults 的默认值单一事实源，

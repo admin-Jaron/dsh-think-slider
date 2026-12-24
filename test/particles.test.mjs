@@ -4,6 +4,7 @@ import { check, section, finish, evaluateBundle, BUNDLE } from './helpers.mjs';
 const lib = evaluateBundle(BUNDLE, {}, createRequire(import.meta.url)).__internals;
 function scene({ originalIsolation = '', failContext = false } = {}) {
   let dark = false, nextFrame = 0;
+  let clears = 0;
   const frames = new Map(), fills = [], tasks = [], transforms = [];
   const canvases = [];
   const win = { devicePixelRatio: 1,
@@ -17,7 +18,7 @@ function scene({ originalIsolation = '', failContext = false } = {}) {
     const canvas = { style: {}, setAttribute() {}, parentNode: null,
       getContext() {
         if (failContext) return null;
-        return { setTransform(...args) { transforms.push(args); }, clearRect() {}, beginPath() {}, arc() {},
+        return { setTransform(...args) { transforms.push(args); }, clearRect() { clears += 1; }, beginPath() {}, arc() {},
           fill() { fills.push(this.fillStyle); }, drawImage() {} };
       } };
     canvases.push(canvas);
@@ -26,6 +27,7 @@ function scene({ originalIsolation = '', failContext = false } = {}) {
   const palettes = { light: { color: 'light', highlight: 'light-highlight', glow: 'light-glow' },
     dark: { color: 'dark', highlight: 'dark-highlight', glow: 'dark-glow' } };
   return { host, fills, tasks, transforms, win, frames, doc, palettes, canvas() { return canvases[0]; }, setDark(value) { dark = value; },
+    get clears() { return clears; },
     runFrame(time) { const pending = [...frames.values()]; frames.clear(); for (const fn of pending) fn(time); },
     start(getDark) { return lib.playFloatingParticles(doc, win, () => ({ width: 300, height: 120, left: 0, top: 0 }), host, palettes, getDark); } };
 }
@@ -118,6 +120,19 @@ section('粒子主题和资源归属');
   stop();
   check('停止时断开两个观察器', size.observer.disconnected === true && view.observer.disconnected === true);
   s.tasks.shift()();
+}
+{
+  const run = (s, getFps) => { const stop = lib.playFloatingParticles(s.doc, s.win, () => ({ width: 300, height: 120 }), s.host, s.palettes, undefined, getFps);
+    for (const t of [0, 50, 100, 150, 200]) s.runFrame(t); stop(); return s.clears; };
+  check('帧率缺省 30（ZCode 原值）：50ms 间隔的帧每帧都画', run(scene()) === 5);
+  check('帧率 10：100ms 间隔才画一帧', run(scene(), () => 10) === 3);
+  check('帧率非法值回落 30', run(scene(), () => 'x') === 5 && run(scene(), () => 0) === 5);
+  const s = scene(); let fps = 30;
+  const stop = lib.playFloatingParticles(s.doc, s.win, () => ({ width: 300, height: 120 }), s.host, s.palettes, undefined, () => fps);
+  s.runFrame(0); s.runFrame(50); s.runFrame(100);
+  fps = 10; s.runFrame(150); s.runFrame(199); s.runFrame(300);
+  stop();
+  check('帧率热改：改后下一帧起按新间隔（0/50/100 画，150/199 丢，300 画）', s.clears === 4);
 }
 finish();
 

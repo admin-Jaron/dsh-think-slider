@@ -906,6 +906,12 @@ try {
   await new Promise(resolve => setTimeout(resolve, 350));
   const snapSettled = await fadeState();
   assert.ok(Math.abs(snapSettled.reveal - 0.5) < 1e-3, `吸附模式松手后进度按档位落位: ${JSON.stringify(snapSettled)}`);
+  // 粒子帧率行与数量/阈值同款（名左值右、拖动条整行）。
+  const fpsLayout = await evaluate(`(() => { const fps=document.querySelector('input[aria-label="输入框 悬浮粒子 帧率"]'); if (!fps) return null;
+    const row=fps.closest('.dts-card__rowCol'); const head=row.querySelector('.dts-card__rowHead'); const [label,value]=head.children;
+    const l=label.getBoundingClientRect(), v=value.getBoundingClientRect(), f=fps.getBoundingClientRect();
+    return { stacked: v.top < l.bottom && l.top < v.bottom && v.left > l.right, value: value.textContent, full: Math.abs(f.width - row.getBoundingClientRect().width) < 1 }; })()`);
+  assert.deepEqual(fpsLayout, { stacked: true, value: '30 fps', full: true }, `帧率行应为名左值右、拖动条整行: ${JSON.stringify(fpsLayout)}`);
 
   if (process.argv.includes('--profile')) {
     await call('Performance.enable');

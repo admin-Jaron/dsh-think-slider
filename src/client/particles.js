@@ -1,4 +1,4 @@
-import { clampNumber } from "./validation.js";
+import { clampNumber, clampParticleFps } from "./validation.js";
 import { PARTICLE_FADE_MS, readBodyDark } from "./prologue.js";
 import { particlePaletteFrom } from "./algorithms.js";
 
@@ -7,7 +7,8 @@ import { particlePaletteFrom } from "./algorithms.js";
    五关键点分段轨迹（升浮 72–136px + 横漂 ±18px + 摆动 ±8px）、
    不透明度/缩放都走同一套通道插值；辉光离屏 sprite 只画一次。 */
 
-var PARTICLE_FRAME_INTERVAL_MS = 1000 / 24;
+/** ZCode 原值 30fps；主题 particlesFps 可热改，域与理由见 validation。 */
+var PARTICLE_FPS_DEFAULT = 30;
 // PARTICLE_FADE_MS（444ms）定义在 prologue：与 styles 的 .dts-canvas--particles
 // 过渡时长同一常量（CSS 拼接引用），改一处亮暗两侧同步。
 var PARTICLE_TEAR_MS = PARTICLE_FADE_MS + 16;   // 淡出完 + 一拍余量，之后才拆画布/释放宿主
@@ -117,7 +118,7 @@ function acquireParticleHost(host) {
  * 在 composer 矩形里撒 ZCode 同款 96 颗粒子。返回 stop()。
  * 粒子从底部 94%–100% 处升起 72–136px，升完即淡出——只在输入框下缘流动，不糊满整框。
  */
-function playFloatingParticles(doc, win, getRect, host, palettes, getDark) {
+function playFloatingParticles(doc, win, getRect, host, palettes, getDark, getFps) {
   if (!doc || !win) return function () {};
   var canvas = doc.createElement("canvas");
   // ZCode：粒子层 444ms 淡入淡出（highspeed-particle-layer），且在内容层之下。
@@ -144,7 +145,9 @@ function playFloatingParticles(doc, win, getRect, host, palettes, getDark) {
   }
   var raf = null;
   var stopped = false;
-  var lastFrame = -PARTICLE_FRAME_INTERVAL_MS;
+  var frameFps = clampParticleFps(typeof getFps === "function" ? getFps() : PARTICLE_FPS_DEFAULT, PARTICLE_FPS_DEFAULT);
+  var frameInterval = 1000 / frameFps;
+  var lastFrame = -frameInterval;
   var startAt = 0;
   var width = 0;
   var height = 0;
@@ -242,10 +245,15 @@ function playFloatingParticles(doc, win, getRect, host, palettes, getDark) {
     if (stopped) return;
     raf = null;
     if (!visible) return;   // 不在视口：停表，观察器回来再续
+    // 帧率可配且可热改：只在变了时重算间隔
+    if (typeof getFps === "function") {
+      var fps = clampParticleFps(getFps(), PARTICLE_FPS_DEFAULT);
+      if (fps !== frameFps) { frameFps = fps; frameInterval = 1000 / fps; }
+    }
     // 节流先于布局读：被丢弃的帧不付 getBoundingClientRect 的钱；lastFrame 在
     // rect 判定前更新——composer 隐藏（rect 恒 null）期间同样受帧率预算约束，
     // 不退化为满帧率自旋。
-    if (ts - lastFrame < PARTICLE_FRAME_INTERVAL_MS) { raf = win.requestAnimationFrame(frame); return; }
+    if (ts - lastFrame < frameInterval) { raf = win.requestAnimationFrame(frame); return; }
     lastFrame = ts;
     var rect = null;
     if (!observed) {

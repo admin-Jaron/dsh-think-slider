@@ -96,10 +96,10 @@ function useBubbleFlow(ref, active, dragging, present, visualKey, host, vc, slid
   }, [ref]);
 }
 
-/** 粒子随开关、作用域、宿主标识或配色变化重启；回调更新不重启动画。 */
-function useFloatingParticles(enabled, getRect, getHost, palette, scopeKey, getDark, hostKey) {
+/** 粒子随开关、作用域、宿主标识或配色变化重启；回调（含帧率）更新不重启动画。 */
+function useFloatingParticles(enabled, getRect, getHost, palette, scopeKey, getDark, hostKey, getFps) {
   var paletteKey = palette.light.color + "\u0000" + palette.dark.color;
-  var callbacks = useCommittedRef({ getRect: getRect, getHost: getHost, getDark: getDark });
+  var callbacks = useCommittedRef({ getRect: getRect, getHost: getHost, getDark: getDark, getFps: getFps });
   React.useEffect(function () {
     if (enabled !== true || typeof document === "undefined") return undefined;
     var media = typeof window !== "undefined" && window.matchMedia
@@ -123,6 +123,9 @@ function useFloatingParticles(enabled, getRect, getHost, palette, scopeKey, getD
         }, host(), palette, function () {
           var current = callbacks.current.getDark;
           return typeof current === "function" ? current() : readBodyDark(document);
+        }, function () {
+          var current = callbacks.current.getFps;
+          return typeof current === "function" ? current() : undefined;
         });
       }
     }
@@ -168,7 +171,8 @@ function useThinkEffects(options) {
   useBubbleDistanceDuration(options.sliderRef, options.sliderActive, options.sliderKey, options.sliderHost);
   var palette = React.useMemo(function () { return particlePaletteFrom(options.visual); }, [options.visual]);
   useFloatingParticles(options.visual.composerParticlesOn === true && options.particleActive,
-    options.getRect, options.getHost, palette, options.scopeKey, options.getDark, options.hostKey);
+    options.getRect, options.getHost, palette, options.scopeKey, options.getDark, options.hostKey,
+    function () { return options.visual.composerParticlesFps; });
 }
 
 /**
