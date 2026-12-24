@@ -259,4 +259,28 @@ section('目录实例切换');
   check('重复解析同一实例不会重复加载', loadsB === 1);
   access.dispose();
 }
+section('提交失败分支与错误文案');
+{
+  const timers = clock(), updates = [];
+  const snapshot = makeSnapshot({ provider: 'p', model: 'm', effort: 'low', levels: null });
+  const noSubscribe = { subscribe() { return () => {}; } };
+  const c1 = lib.createCommitController({ getSnapshot: () => ({ current: null, groups: [] }), directory: () => null, ...noSubscribe }, timers, v => updates.push(v));
+  c1.start(); c1.send({ id: 'high' });
+  check('目录未就绪时不写入并给出提示', updates.length === 1 && typeof updates[0].error === 'string' && updates[0].error.length > 0 && timers.size === 0);
+  c1.dispose();
+  const c2 = lib.createCommitController({ getSnapshot: () => snapshot, directory: () => null, ...noSubscribe }, timers, v => updates.push(v));
+  c2.start(); c2.send({ id: 'high' });
+  check('目录不可用时不写入并给出提示', updates.length === 2 && typeof updates[1].error === 'string' && timers.size === 0);
+  c2.dispose();
+  const c3 = lib.createCommitController({ getSnapshot: () => snapshot, directory: () => ({ select() { throw new Error('宿主拒绝'); } }), ...noSubscribe }, timers, v => updates.push(v));
+  c3.start(); c3.send({ id: 'high' });
+  await flush();
+  check('select 同步抛错按失败处理并显示错误信息', updates.at(-1).error === '宿主拒绝' && updates.at(-1).busy === false && updates.at(-1).optimistic === null && timers.size === 0);
+  c3.dispose();
+  const c4 = lib.createCommitController({ getSnapshot: () => snapshot, directory: () => ({ select: () => Promise.resolve({ ok: false, error: {} }) }), ...noSubscribe }, timers, v => updates.push(v));
+  c4.start(); c4.send({ id: 'high' });
+  await flush();
+  check('失败结果缺少信息时显示通用回退文案', updates.at(-1).error === lib.translate('档位切换失败') && updates.at(-1).busy === false);
+  c4.dispose();
+}
 finish();

@@ -134,5 +134,29 @@ section('粒子主题和资源归属');
   stop();
   check('帧率热改：改后下一帧起按新间隔（0/50/100 画，150/199 丢，300 画）', s.clears === 4);
 }
+section('无宿主时的固定定位回退');
+{
+  const s = scene();
+  const body = s.doc.body; body.children = [];
+  body.appendChild = c => { body.children.push(c); c.parentNode = body; };
+  body.removeChild = c => { const at = body.children.indexOf(c); if (at >= 0) body.children.splice(at, 1); c.parentNode = null; };
+  let rect = { width: 300, height: 120, left: 10.4, top: 20.6 };
+  const stop = lib.playFloatingParticles({ doc: s.doc, win: s.win, host: null, palettes: s.palettes, getRect: () => rect });
+  const canvas = body.children[0];
+  check('无宿主时画布挂到 body 且不带宿主隔离类', !!canvas && canvas.parentNode === body && !canvas.className.includes('--layer'));
+  let writes = 0;
+  canvas.style = new Proxy(canvas.style, { set(target, key, value) { if (key === 'left' || key === 'top') writes += 1; target[key] = value; return true; } });
+  const run = times => { for (const t of times) s.runFrame(t); };
+  run([0, 50, 100, 150]);
+  check('固定定位写入圆整后的 left/top', canvas.style.left === '10px' && canvas.style.top === '21px' && writes === 2);
+  run([200, 250]);
+  check('位置不变时不重写 CSSOM', writes === 2);
+  rect = { width: 300, height: 120, left: 40, top: 55 };
+  run([300, 350]);
+  check('位置变化后更新', canvas.style.left === '40px' && canvas.style.top === '55px' && writes === 4);
+  stop();
+  check('停止后先淡出，拆画布留到淡出结束', canvas.style.opacity === '0' && body.children.length === 1);
+  s.tasks.shift()();
+  check('淡出后从 body 移除画布', body.children.length === 0);
+}
 finish();
-

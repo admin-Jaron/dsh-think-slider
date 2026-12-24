@@ -124,6 +124,70 @@ function seatWorld({ modelName = 'High', effortName = 'Low' } = {}) {
   w.bridge.dispose();
 }
 
+section('模型选择器排序标记');
+const part = node => node.getAttribute('data-dts-seat-part');
+{
+  const w = seatWorld();
+  const icon = makeSpan(''); w.seat.insertBefore(icon, w.seat.firstChild);
+  const seatData = order => ({ visible: true, meter: true, pct: 50, on: true, border: false, glow: false, color: '#123456', textColor: 'red', order });
+  w.bridge.setSeatThink(seatData('meter-effort-model'));
+  check('排序：模型/档位/竖条各挂 data-dts-seat-part，前缀节点挂 data-dts-seat-prefix，按钮记排序值',
+    w.seat.getAttribute('data-dts-seat-order') === 'meter-effort-model' && part(w.model) === 'model' && part(w.effort) === 'effort' &&
+    w.seat.children.some(node => part(node) === 'meter') && icon.getAttribute('data-dts-seat-prefix') === '1');
+  w.bridge.setSeatThink(seatData(''));
+  check('清空排序即摘掉全部标记', w.seat.getAttribute('data-dts-seat-order') === null && part(w.model) === null && part(w.effort) === null &&
+    icon.getAttribute('data-dts-seat-prefix') === null && w.seat.children.every(node => part(node) === null));
+  w.bridge.dispose();
+}
+
+section('菜单行定位：已知席快路径与回退');
+/** subtreeSeat = 是否提供「展开席」的子树查询（慢路径）；关闭后只能经已知席定位。 */
+function rowWorld({ subtreeSeat }) {
+  const composer = makeEl('div'); composer.setAttribute('data-composer-card', '');
+  const anchor = makeEl('span'); composer.appendChild(anchor);
+  const seat = makeEl('button'); seat.setAttribute('aria-haspopup', 'menu'); seat.setAttribute('aria-expanded', 'true'); seat.setAttribute('aria-controls', 'menu-1');
+  seat.isConnected = true; composer.appendChild(seat);
+  const model = makeSpan('High'); model.closest = () => seat; seat.appendChild(model);
+  const effort = makeSpan('Low'); effort.closest = () => seat; seat.appendChild(effort);
+  const label = makeSpan('推理等级'); const row = makeEl('button'); row.setAttribute('role', 'menuitem'); row.appendChild(label);
+  row.querySelectorAll = selector => selector === 'span' ? [label] : [];
+  const menu = makeEl('div'); menu.setAttribute('data-model-menu', ''); menu.querySelectorAll = selector => selector.includes('menuitem') ? [row] : [];
+  const hosts = [];
+  composer.querySelectorAll = selector => {
+    if (selector.includes('aria-expanded')) return subtreeSeat ? [seat] : [];
+    return selector.includes('aria-haspopup') ? [seat] : [];
+  };
+  const bridge = createMenuBridge({
+    doc: { createElement: makeEl, documentElement: { contains: () => true }, getElementById: id => id === 'menu-1' ? menu : null },
+    win: { setInterval: () => 1, clearInterval() {} },
+    anchor: () => anchor, active: () => true, onChange: host => hosts.push(host),
+    seatLabels: () => ['Low', 'High', 'Max'], effortLabel: () => '推理等级',
+  });
+  bridge.setSeatThink({ visible: true, meter: true, pct: 50, on: true, border: false, glow: false, color: '#123456', textColor: 'red' });
+  bridge.start();
+  return { bridge, seat, row, hosts };
+}
+const injected = row => row.children.some(node => node.getAttribute('data-dts-part') === 'host');
+{
+  const w = rowWorld({ subtreeSeat: false });
+  check('席按钮仍在文档里时经已知席直达菜单行，不依赖子树查询', w.hosts.length === 1 && w.hosts[0]?.row === w.row && injected(w.row));
+  w.bridge.dispose();
+}
+{
+  const w = rowWorld({ subtreeSeat: true });
+  w.seat.isConnected = false; w.row.contains = () => false;   // 席脱离文档 + 跳过稳态短路，逼出 findEffortRow
+  w.bridge.scan();
+  check('已知席脱离文档时回退到展开席的子树查询并重挂同一行', w.hosts.length === 3 && w.hosts[1] === null && w.hosts[2]?.row === w.row && injected(w.row));
+  w.bridge.dispose();
+}
+{
+  const w = rowWorld({ subtreeSeat: true });
+  w.seat.setAttribute('aria-expanded', 'false'); w.row.contains = () => false;
+  w.bridge.scan();
+  check('已知席未展开时直接判定无行并拆容器', w.hosts.length === 2 && w.hosts[1] === null && !injected(w.row));
+  w.bridge.dispose();
+}
+
 section('颜色插值空间');
 {
   const from = '#ff0000', to = '#00ff00';
