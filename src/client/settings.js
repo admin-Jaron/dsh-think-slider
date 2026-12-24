@@ -117,9 +117,9 @@ var THEME_FIELDS = [
 ];
 
 /* 校验器（kind → 「校验通过才写」；不写 = 保持默认主题同名字段）：
- *  hex = #rrggbb 色串；bool = 布尔；pct = 百分比钳 0..100；space/mode = 枚举
- *  （非法值回落默认）；count/speed/fps = 气泡数量/速度/粒子帧率钳（validation 的
- *  clampBubbleCount / clampBubbleSpeed / clampParticleFps——与渲染侧同一把尺）。 */
+ *  hex = #rrggbb 色串；bool = 布尔；pct = 百分比钳 0..100；space/mode = 枚举（非法值回落默认）；
+ *  count/speed/fps = 气泡数量/速度/粒子帧率钳（validation 与渲染侧同一把尺）：越界钳入域；
+ *  非数回落默认，count/speed 的非正数回落域下限，fps 的非正数回落默认值。 */
 var THEME_VALIDATORS = {
   hex: function (value, theme, section, field) { if (isValidHex(value)) theme[section][field] = value; },
   bool: function (value, theme, section, field) { if (typeof value === "boolean") theme[section][field] = value; },
@@ -165,7 +165,7 @@ function schemaDefaults() {
  *  composer*（输入框）/ effort*（采样色尺）。sliderStopsHoverGrow 是结构开关（SETTINGS_SCHEMA），不在此表。 */
 function visualDefaults() { return Object.assign({}, VISUAL_DEFAULTS); }
 
-/* 主题规范化：逐字段校验（类型/范围/十六进制），坏值回落默认主题同名字段。
+/* 主题规范化：逐字段校验（类型/范围/十六进制），坏值回落默认主题同名字段（count/speed 非正数回落域下限）。
  *  字段清单与校验种类 = THEME_FIELDS / THEME_VALIDATORS（与迁移、投影同一张表）；
  *  段不是对象时整段跳过（同 v3 语义）。 */
 function normalizeTheme(raw) {
@@ -179,7 +179,7 @@ function normalizeTheme(raw) {
     if (value === undefined) continue;
     THEME_VALIDATORS[spec[3]](value, theme, spec[0], spec[1]);
   }
-  // 旧配置只有一组颜色：复制到深色，保留用户原来的外观。
+  // 旧配置只有一组颜色：复制到深色并按渐变解释，保留用户原来的外观。
   if (raw.effort && typeof raw.effort === "object") {
     if (raw.effort.mode === undefined) theme.effort.mode = "gradient";
     if (raw.effort.fromDark === undefined && isValidHex(raw.effort.from)) theme.effort.fromDark = theme.effort.from;
@@ -189,7 +189,8 @@ function normalizeTheme(raw) {
     if (raw.maxGradient.fromDark === undefined && isValidHex(raw.maxGradient.from)) theme.maxGradient.fromDark = theme.maxGradient.from;
     if (raw.maxGradient.toDark === undefined && isValidHex(raw.maxGradient.to)) theme.maxGradient.toDark = theme.maxGradient.to;
   }
-  // 旧配置的辉光由描边色派生；缺少新字段时沿用原颜色。
+  // 旧配置的辉光由描边色派生；缺少新字段时沿用原颜色（composer 的 borderDark 无效时
+  // 先置为旧版默认 #b392ff，辉光深色随之回落到同一个值）。
   ["seat", "composer"].forEach(function (name) {
     var source = raw[name];
     if (!source || typeof source !== "object") return;
@@ -326,7 +327,7 @@ function readSettings() {
 }
 
 /** theme 段级深合并：currentTheme 深拷贝后按段（effort/maxGradient/…）Object.assign——
- *  局部补丁不丢其余字段。写侧（writeSettings）与草稿侧（patchTheme）共用同一语义。 */
+ *  局部补丁不丢其余字段。写侧（writeSettings）与草稿派生（SettingsEditor 合并 changes.theme）共用同一语义。 */
 function mergeThemePatch(currentTheme, patch) {
   var next = cloneTheme(currentTheme);
   for (var section in patch) {

@@ -36,10 +36,10 @@ var THUMB_W_PX = 28;
 var STOP_INSET_PX = 14;
 /** 粒子层淡入淡出时长（ZCode 444ms；styles 的过渡与 particles 的拆画布延迟同源）。 */
 var PARTICLE_FADE_MS = 444;
-/** 氛围（描边/辉光）过渡时长（ZCode stable 态 1040ms；styles 里席位三态与 composer/预览共 7 处同源引用）。 */
+/** 氛围（描边/辉光）过渡时长（ZCode stable 态 1040ms；styles 里席位三态与输入框/预览共 5 处同源引用）。 */
 var AMBIENCE_MS = 1040;
-/** 氛围过渡的完整时序串（时长 + 缓动）：styles 共 7 处引用（描边过渡 ease / 辉光过渡
- *  cubic-bezier），调 easing 曲线只改这里（AMBIENCE_MS 仍是数值源）。 */
+/** 氛围过渡的完整时序串（时长 + 缓动）：席位描边/辉光三态走 ease，输入框描边与辉光走
+ *  cubic-bezier；调曲线只改这里（AMBIENCE_MS 仍是数值源）。 */
 var AMBIENCE_EASE = AMBIENCE_MS + "ms ease";
 var AMBIENCE_BEZIER = AMBIENCE_MS + "ms cubic-bezier(0.45,0,0.55,1)";
 /** 宿主暗色标记属性（body 上的布尔属性）：styles 的 CSS 暗块、algorithms 的

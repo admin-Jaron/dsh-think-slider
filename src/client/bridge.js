@@ -123,6 +123,17 @@ function warnRowAnchorLost(menu, seenLabels) {
   } catch (error) { /* 控制台不可用就算了 */ }
 }
 
+/** scan 抛错时每个错误文案告警一次：宿主结构变动引发的异常不能静默成「滑杆消失」。 */
+var warnedScanErrors = Object.create(null);
+function warnScanFailed(error) {
+  var message = String(error && error.message ? error.message : error);
+  if (warnedScanErrors[message]) return;
+  warnedScanErrors[message] = true;
+  try {
+    console.warn("[" + PACKAGE_ID + "] 菜单扫描失败，本轮不注入滑杆（官方结构可能变化）：" + message);
+  } catch (e) { /* 控制台不可用就算了 */ }
+}
+
 /** 在当前输入框对应的菜单里，使用官方词典定位推理等级行。 */
 function findEffortRow(doc, composer, knownSeat, effortLabel) {
   if (!doc || !composer || typeof composer.querySelectorAll !== "function") return null;
@@ -564,6 +575,7 @@ function createMenuBridge(options) {
       onChange(current);
       // 不派发 resize：官方菜单在 resize 上有 dismiss 监听，会让菜单刚开就关。
     } catch (error) {
+      warnScanFailed(error);
       try { detach(); } catch (inner) { /* 兜到底 */ }
     }
   }

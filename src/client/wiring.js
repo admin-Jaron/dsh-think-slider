@@ -23,8 +23,6 @@ import { SettingsEditor } from "./settings-editor.js";
 var inject = ["slots", "sessions", "modelDirectories", "remote", "remote.session", "locale"];
 
 function apply(ctx) {
-  installStyles();
-  applyThemeVars(visualDefaults());   // 幂等首刷：元素已在工厂期建好并被加载器认领
   // 官方规范：词典注册进 DSH locale 服务；语言选择/回退/插值归宿主管理。
   setLocaleService(ctx.locale || null);
   setBoundTranslation(null);
@@ -35,8 +33,13 @@ function apply(ctx) {
     }
     if (ctx.locale && typeof ctx.locale.bind === "function") setBoundTranslation(ctx.locale.bind(LOCALE_NS));
   } catch (error) {
+    try { console.error("[" + PACKAGE_ID + "] 词典注册失败，界面文案回落内置词典：", error); } catch (e) { /* 忽略 */ }
     setBoundTranslation(null);
   }
+  // 样式与变量层在 apply 内挂载并随 ctx.effect 清理：DSH 只管理模块元数据声明的样式表
+  // （DocumentStyles），不会认领插件自建的 <style>，工厂期注入的样式禁用后会留在页面里。
+  if (typeof ctx.effect === "function") ctx.effect(installPluginStyles, "think-slider.styles");
+  else installPluginStyles();
   // 插件详情页的设置卡片（plugins.bundle.config 插槽；key = 包名）。
   try {
     ctx.slots.inject("plugins.bundle.config", function () {
@@ -69,12 +72,16 @@ function apply(ctx) {
   }
 }
 
-installStyles();
-// 变量覆盖层也必须在**工厂执行期**首建：加载器只认领工厂期内注入的未标记
-// <style>（claimStyles），apply()/effect 期创建的不会进清册——卸载/禁用后就
-// 会留在页面里（死 CSS 变量，刷新才消失）。这里先建好元素，后续 applyThemeVars
-// 原地更新同一元素，卸载时随认领清册一并移除。
-applyThemeVars(visualDefaults());
+/** 挂载 CSS 与变量层首刷；返回清理函数供 ctx.effect 在禁用/卸载时移除两个元素。
+ *  会话与设置卡之后仍按 applyThemeVars 原地更新同一个变量元素。 */
+function installPluginStyles() {
+  var css = installStyles();
+  var vars = applyThemeVars(visualDefaults());
+  return function () {
+    if (css && css.parentNode) css.parentNode.removeChild(css);
+    if (vars && vars.parentNode) vars.parentNode.removeChild(vars);
+  };
+}
 
 // 离线测试用的接缝（纯函数 + 桥 + 组件本身）。运行时无副作用。
 // 只导出测试真正访问的键（bundle.test 走产物文本抽取，不经这里）；

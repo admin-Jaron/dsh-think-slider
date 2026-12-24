@@ -62,7 +62,7 @@ function HighSpeedPanelInner(props) {
   var drag = useDragSession({ access: access, levels: levels, levelsRef: levelsRef, liveLevelKey: liveLevelKey, effectiveId: effectiveId,
     disabledRef: disabledRef, bridgeRef: bridgeRef, interactionRef: interactionRef, commitIndex: committed.commitIndex });
   cancelRef.current = drag.cancelDragAndPending;
-  var fallbackIndex = useFallbackIndex(sessionId, indexOfLevel(levels, effectiveId), levelCount);
+  var fallbackIndex = useFallbackIndex(indexOfLevel(levels, effectiveId), levelCount);
 
   // 提交中只禁止交互，维持当前视觉与气泡，避免松手后短暂变暗和重启动画。
   var menuSliderRef = React.useRef(null);

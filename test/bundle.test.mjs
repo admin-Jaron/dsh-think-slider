@@ -634,7 +634,7 @@ section("CSS");
     SOURCE.includes("bridge.setComposerAmbience(ambienceDataRef.current);") &&
     SOURCE.includes("[enabled, io.scopeKey, paletteKey, io.hostKey]") &&
     SOURCE.includes("[options.levelCount, options.vc.sliderOn, options.isPrimary]") &&
-    SOURCE.includes("if (lastSidRef.current !== sessionId) {"));
+    SOURCE.includes("if (committedIndex >= 0) lastValidIndexRef.current = committedIndex;"));
   check("旧版全局辉光与底色字段不再消费；组件使用独立颜色且底色跟宿主",
     !SOURCE.includes("vc.glowOn") && !SOURCE.includes("vc.glowLight") && !SOURCE.includes("vc.glowDark") &&
     !SOURCE.includes("vc.surfaceLight") && !SOURCE.includes("vc.surfaceDark") &&

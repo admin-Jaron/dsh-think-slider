@@ -222,7 +222,7 @@ function ensureStyleEl(find, css, prepare) {
   return style;
 }
 
-/** 把样式挂进文档。加载器会把它认领为「本插件产出的 style」（HMR 卸载时一并清理）。 */
+/** 把样式挂进文档并返回元素；DSH 不认领插件自建的 <style>，清理由 wiring 的 ctx.effect 完成。 */
 function installStyles() {
   try {
     if (typeof document === "undefined" || !document.head) return null;

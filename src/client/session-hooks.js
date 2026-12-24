@@ -110,21 +110,17 @@ function useSessionVisual() {
   return { baseVc: baseVc, vc: vc };
 }
 
-/** 无法定位的档位沿用上次有效位置，换会话不带；新目录未载入时回落档数正中。 */
-function useFallbackIndex(sessionId, committedIndex, levelCount) {
-  var lastSidRef = React.useRef(null);
+/** 无法定位的档位沿用上次有效位置，新目录未载入时回落档数正中。换会话由 HighSpeedPanel
+ *  以 sessionId 为 key 重挂整个内层组件，这里的 ref 随之归零，不需要按会话重置。 */
+function useFallbackIndex(committedIndex, levelCount) {
   var lastValidIndexRef = React.useRef(-1);
-  if (lastSidRef.current !== sessionId) {
-    lastSidRef.current = sessionId;
-    lastValidIndexRef.current = -1;
-  }
   if (committedIndex >= 0) lastValidIndexRef.current = committedIndex;
   var midIndex = Math.max(0, Math.floor((levelCount - 1) / 2));
   var lastIdx = lastValidIndexRef.current;
   return lastIdx >= 0 && lastIdx < levelCount ? lastIdx : midIndex;
 }
 
-/** 菜单桥：找到官方菜单行并挂入滑杆容器。换会话重建后桥内数据归零，创建期从渲染期写好的 ref 补发——
+/** 菜单桥：找到官方菜单行并挂入滑杆容器。每次挂载（换会话由 key 重挂）桥内数据归零，创建期从渲染期写好的 ref 补发——
  *  「桥诞生 = 自动重放」，下发 effect 的 deps 只跟数据本身，不补会话/升主键（升主开门由桥 scan 的 composer 变化重放）。
  *  宿主行消失时经 handlers ref 调用当期拖动取消，不提前绑定 surface 闭包。 */
 function useMenuBridge(options) {

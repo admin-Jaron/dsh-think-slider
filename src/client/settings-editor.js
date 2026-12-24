@@ -216,7 +216,7 @@ function SettingsEditor(props) {
   var vc = effectiveVisual(draft);   // 草稿的扁平投影（开关 + 主题）供预览与行条件
   var th = draft.theme;
 
-  /* ── 数据绑定：行组件只收 value/onChange——结构开关写扁平键，主题字段写段级补丁。
+  /* ── 数据绑定：行的数据只经 value/onChange 流动——结构开关写扁平键，主题字段写段级补丁。
      绑定层的 label 是文案键、aria 是 ariaOf 拼好的译文；行组件只收最终文案 ── */
   var speedText = function (v) { return v.toFixed(2).replace(/(\.\d)0$/, "$1") + "×"; };
   var followOptions = [{ value: "follow", label: t("跟随档位") }, { value: "solid", label: t("固定") }];

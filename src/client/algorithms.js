@@ -372,10 +372,10 @@ function scopedThemeVarsCss(decls, scope, darkSelector) {
 
 /** 样式变量覆盖层：扁平配置 → CSS 变量；原地更新 textContent（HMR 教训，
  *  upsert 语义与 installStyles 共用 ensureStyleEl）。
- *  亮 :root + 暗 body[data-ds-dark-theme]；变量清单见 themeVarDecls。 */
+ *  亮 :root + 暗 body[data-ds-dark-theme]；变量清单见 themeVarDecls。返回元素供卸载清理。 */
 function applyThemeVars(vc) {
   if (typeof document === "undefined" || !document) return;
-  ensureStyleEl(
+  return ensureStyleEl(
     function () { return typeof document.getElementById === "function" ? document.getElementById("dts-theme-vars") : null; },
     scopedThemeVarsCss(themeVarDecls(vc), ":root"),
     function (style) { style.id = "dts-theme-vars"; },
