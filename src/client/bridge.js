@@ -639,7 +639,7 @@ function createMenuBridge(options) {
       applyComposerAmbience(lastComposerAmbience);
     },
     composerRect: function () {
-      // 复用 scan 已解析的 composer（粒子帧循环 30fps 进这里，别每帧重走祖先链）；
+      // 复用 scan 已解析的 composer（粒子无观察器的退路会逐帧进这里，别每帧重走祖先链）；
       // null（尚未扫到）才现走一次 composerOf。
       var composer = lastComposer !== null ? lastComposer : composerOf();
       if (!composer || typeof composer.getBoundingClientRect !== "function") return null;

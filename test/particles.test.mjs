@@ -25,7 +25,7 @@ function scene({ originalIsolation = '', failContext = false } = {}) {
   } };
   const palettes = { light: { color: 'light', highlight: 'light-highlight', glow: 'light-glow' },
     dark: { color: 'dark', highlight: 'dark-highlight', glow: 'dark-glow' } };
-  return { host, fills, tasks, transforms, win, canvas() { return canvases[0]; }, setDark(value) { dark = value; },
+  return { host, fills, tasks, transforms, win, frames, doc, palettes, canvas() { return canvases[0]; }, setDark(value) { dark = value; },
     runFrame(time) { const pending = [...frames.values()]; frames.clear(); for (const fn of pending) fn(time); },
     start(getDark) { return lib.playFloatingParticles(doc, win, () => ({ width: 300, height: 120, left: 0, top: 0 }), host, palettes, getDark); } };
 }
@@ -85,4 +85,39 @@ section('粒子主题和资源归属');
   s.tasks.shift()();
   check('清理时保留宿主后来修改的样式', s.host.style.isolation === 'initial');
 }
+{
+  const s = scene();
+  let rectCalls = 0, hostRect = { width: 300, height: 120, left: 0, top: 0 };
+  s.host.getBoundingClientRect = () => hostRect;
+  const size = {}, view = {};
+  s.win.ResizeObserver = class { constructor(cb) { this.cb = cb; size.observer = this; } observe() {} disconnect() { this.disconnected = true; } };
+  s.win.IntersectionObserver = class { constructor(cb) { this.cb = cb; view.observer = this; } observe() {} disconnect() { this.disconnected = true; } };
+  const stop = lib.playFloatingParticles(s.doc, s.win, () => { rectCalls += 1; return hostRect; }, s.host, s.palettes, undefined);
+  s.runFrame(100);
+  check('观察器就位前不读布局、不定尺寸', rectCalls === 0 && s.canvas().width === undefined && s.fills.length === 0);
+  size.observer.cb();
+  s.runFrame(200);
+  check('尺寸来自 ResizeObserver 缓存，帧循环不调 getRect', rectCalls === 0 && s.canvas().width === 300 && s.fills.length > 0);
+  hostRect = { width: 150, height: 60, left: 0, top: 0 };
+  size.observer.cb();
+  s.runFrame(300);
+  check('宿主尺寸变化经观察器缓存后下一帧生效', s.canvas().width === 150 && s.canvas().height === 60);
+  view.observer.cb([{ isIntersecting: false }]);
+  s.runFrame(400);
+  check('不在视口：当前帧后停表，不再排帧', s.frames.size === 0);
+  view.observer.cb([{ isIntersecting: true }]);
+  hostRect = { width: 0, height: 0, left: 0, top: 0 };
+  size.observer.cb();
+  s.runFrame(450);
+  check('宿主隐藏：停表不空转，尺寸恢复后由观察器续上', s.frames.size === 0 &&
+    (hostRect = { width: 300, height: 120, left: 0, top: 0 }, size.observer.cb(), s.frames.size === 1));
+  view.observer.cb([{ isIntersecting: false }]);
+  s.runFrame(500);
+  view.observer.cb([{ isIntersecting: true }]);
+  check('回到视口：重新排帧', s.frames.size === 1);
+  stop();
+  check('停止时断开两个观察器', size.observer.disconnected === true && view.observer.disconnected === true);
+  s.tasks.shift()();
+}
 finish();
+

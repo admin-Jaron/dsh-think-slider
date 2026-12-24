@@ -7,7 +7,7 @@ import { particlePaletteFrom } from "./algorithms.js";
    五关键点分段轨迹（升浮 72–136px + 横漂 ±18px + 摆动 ±8px）、
    不透明度/缩放都走同一套通道插值；辉光离屏 sprite 只画一次。 */
 
-var PARTICLE_FRAME_INTERVAL_MS = 1000 / 30;
+var PARTICLE_FRAME_INTERVAL_MS = 1000 / 24;
 // PARTICLE_FADE_MS（444ms）定义在 prologue：与 styles 的 .dts-canvas--particles
 // 过渡时长同一常量（CSS 拼接引用），改一处亮暗两侧同步。
 var PARTICLE_TEAR_MS = PARTICLE_FADE_MS + 16;   // 淡出完 + 一拍余量，之后才拆画布/释放宿主
@@ -37,7 +37,7 @@ var PARTICLES = Array.from({ length: PARTICLE_COUNT }, function (_, index) {
     cycleDuration: 6.4 + seededUnit(index, 7) * 4.8,
     phaseOffset: seededUnit(index, 8) * 2.6,
     highlight: highlight,
-    // 五关键点通道值在构造期一次算好（帧循环零分配，30fps × 96 颗不再造短命数组）
+    // 五关键点通道值在构造期一次算好（帧循环零分配，不再造短命数组）
     xKeys: [0, sway * 0.35, -sway * 0.25, drift * 0.65 + sway * 0.2, drift],
     yKeys: [0, -rise * 0.38, -rise * 0.64, -rise * 0.82, -rise],
     opacityKeys: [0, opacity, opacity * 0.92, opacity * 0.7, 0],
@@ -154,10 +154,36 @@ function playFloatingParticles(doc, win, getRect, host, palettes, getDark) {
   var highlightSprite = null;
   var spriteDark = null;   // sprite 的烘制明暗（null = 未烘）
   var spriteScale = 0;     // sprite 的烘制 DPR
+  // 宿主模式：尺寸由 ResizeObserver 缓存、可见性由 IntersectionObserver 把关，帧循环不读布局；
+  // 不在视口就停表，回到视口再续。缺观察器（老内核）退回逐帧 getRect。
+  var observed = inHost && typeof win.ResizeObserver === "function" && typeof win.IntersectionObserver === "function";
+  var box = { width: 0, height: 0 };
+  var visible = true;
+  var sizeObserver = null;
+  var viewObserver = null;
+  if (observed) {
+    try {
+      sizeObserver = new win.ResizeObserver(function () {
+        // 观察回调在布局之后、绘制之前触发，此时读布局不会强制同步重排
+        var rect = host.getBoundingClientRect();
+        box.width = rect.width;
+        box.height = rect.height;
+        if (box.width > 0 && box.height > 0 && visible && !stopped && raf === null) raf = win.requestAnimationFrame(frame);
+      });
+      sizeObserver.observe(host);
+      viewObserver = new win.IntersectionObserver(function (entries) {
+        visible = entries.length === 0 || entries[entries.length - 1].isIntersecting;
+        if (visible && !stopped && raf === null) raf = win.requestAnimationFrame(frame);
+      });
+      viewObserver.observe(host);
+    } catch (error) { observed = false; }
+  }
 
   function cleanup() {
     if (stopped) return;
     stopped = true;
+    if (sizeObserver) sizeObserver.disconnect();
+    if (viewObserver) viewObserver.disconnect();
     if (raf !== null) {
       try { win.cancelAnimationFrame(raf); } catch (error) { /* 忽略 */ }
       raf = null;
@@ -180,9 +206,9 @@ function playFloatingParticles(doc, win, getRect, host, palettes, getDark) {
     });
   } catch (error) { /* 忽略 */ }
 
-  function resize(rect) {
-    var nextWidth = Math.max(1, Math.round(rect.width));
-    var nextHeight = Math.max(1, Math.round(rect.height));
+  function resize(nextWidth, nextHeight) {
+    nextWidth = Math.max(1, Math.round(nextWidth));
+    nextHeight = Math.max(1, Math.round(nextHeight));
     var dark = false;
     try { dark = typeof getDark === "function" ? getDark() === true : readBodyDark(doc); } catch (error) { /* 默认亮色 */ }
     var scale = Math.min((typeof win.devicePixelRatio === "number" && win.devicePixelRatio) || 1, 2);
@@ -215,15 +241,26 @@ function playFloatingParticles(doc, win, getRect, host, palettes, getDark) {
   function frame(ts) {
     if (stopped) return;
     raf = null;
+    if (!visible) return;   // 不在视口：停表，观察器回来再续
     // 节流先于布局读：被丢弃的帧不付 getBoundingClientRect 的钱；lastFrame 在
-    // rect 判定前更新——composer 隐藏（rect 恒 null）期间同样受 30fps 预算约束，
+    // rect 判定前更新——composer 隐藏（rect 恒 null）期间同样受帧率预算约束，
     // 不退化为满帧率自旋。
     if (ts - lastFrame < PARTICLE_FRAME_INTERVAL_MS) { raf = win.requestAnimationFrame(frame); return; }
     lastFrame = ts;
-    var rect = getRect();
-    if (rect === null) { raf = win.requestAnimationFrame(frame); return; }
+    var rect = null;
+    if (!observed) {
+      rect = getRect();
+      if (rect === null) { raf = win.requestAnimationFrame(frame); return; }
+      box.width = rect.width;
+      box.height = rect.height;
+    }
+    if (!(box.width > 0 && box.height > 0)) {
+      // 宿主隐藏：观察器模式下停表（尺寸回来由观察器续上），退路模式照旧轮询
+      if (!observed) raf = win.requestAnimationFrame(frame);
+      return;
+    }
     if (!startAt) startAt = ts;
-    resize(rect);
+    resize(box.width, box.height);
     if (!sprite || !highlightSprite) { raf = win.requestAnimationFrame(frame); return; }
     ctx.clearRect(0, 0, width, height);
     var elapsedSeconds = Math.max(0, (ts - startAt) / 1000);
