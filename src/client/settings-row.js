@@ -116,4 +116,4 @@ function Group(props) { return React.createElement("div", { className: "dts-card
 function InlineGrid(props) { return React.createElement("div", { className: "dts-card__inlineGrid", key: props.k }, props.children); }
 function Grid(props) { return React.createElement("div", { className: "dts-card__grid", key: props.k }, props.children); }
 
-export { ColorGrid, ColorInput, ColorPairRow, ColorRow, Grid, Group, InlineGrid, RangeRow, Section, SegmentRow, SwitchRow };
+export { ColorGrid, ColorPairRow, ColorRow, Grid, Group, InlineGrid, RangeRow, Section, SegmentRow, SwitchRow };

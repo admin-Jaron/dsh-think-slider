@@ -48,7 +48,7 @@ function isOurSeatNode(el) { return !!(el && el.getAttribute && el.getAttribute(
 
 /** 样式覆盖记录：CSSOM 会把 #RRGGBB 读回 rgb(...)，按写入后的规范值比较，宿主期间改了值就不覆盖。
  *  sync 记原值并写入（同值不重写）；restore 只在当前值仍是我们写的时还原原值；换元素时先还原旧元素。
- *  菜单文字色、席位文字色与竖条背景三处共用（竖条是插件自己的节点，还原等于清空）。 */
+ *  菜单文字色、席位文字色与竖条背景三处共用。 */
 function makeStyleRecord() {
   var record = null;
   function restore() {
@@ -511,7 +511,6 @@ function createMenuBridge(options) {
       if (seatDragFraction !== null) setMeterDragFraction(fill, seatDragFraction);
       // 高度/颜色都走「值没变不写」（scan 每帧重进，免付 CSSOM 解析）
       setStyleIfChanged(fill.style, "height", clampNumber(data.pct, 0, 100) + "%");
-      // CSSOM 可能重排渐变简写；记录由 makeStyleRecord 按写入后的规范值比较
       seatMeterBgRecord.sync(fill.style, "background", typeof data.color === "string" ? data.color : "");
     }
     if (seatMeter.textEl.style) {

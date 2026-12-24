@@ -222,7 +222,7 @@ function ensureStyleEl(find, css, prepare) {
   return style;
 }
 
-/** 把样式挂进文档并返回元素；DSH 不认领插件自建的 <style>，清理由 wiring 的 ctx.effect 完成。 */
+/** 把样式挂进文档并返回元素（清理由 wiring 的 ctx.effect 负责）。 */
 function installStyles() {
   try {
     if (typeof document === "undefined" || !document.head) return null;

@@ -4,7 +4,7 @@ import { setLocaleService, LOCALE_NS, DICTS, setBoundTranslation, t } from "./i1
 import { installStyles } from "./styles.js";
 import { visualDefaults, readSettings, resetSettings, writeSettings } from "./settings.js";
 import { effectiveEffortId, levelsOf } from "./model-data.js";
-import { applyThemeVars, effortPresentation, maxPairOf, meterBackgroundFor } from "./algorithms.js";
+import { applyThemeVars, effortPresentation, meterBackgroundFor } from "./algorithms.js";
 import { createDirectoryAccess } from "./directory.js";
 import { createCommitController } from "./commit.js";
 import { playFloatingParticles } from "./particles.js";
@@ -36,8 +36,6 @@ function apply(ctx) {
     try { console.error("[" + PACKAGE_ID + "] 词典注册失败，界面文案回落内置词典：", error); } catch (e) { /* 忽略 */ }
     setBoundTranslation(null);
   }
-  // 样式与变量层在 apply 内挂载并随 ctx.effect 清理：DSH 只管理模块元数据声明的样式表
-  // （DocumentStyles），不会认领插件自建的 <style>，工厂期注入的样式禁用后会留在页面里。
   if (typeof ctx.effect === "function") ctx.effect(installPluginStyles, "think-slider.styles");
   else installPluginStyles();
   // 插件详情页的设置卡片（plugins.bundle.config 插槽；key = 包名）。
@@ -72,7 +70,8 @@ function apply(ctx) {
   }
 }
 
-/** 挂载 CSS 与变量层首刷；返回清理函数供 ctx.effect 在禁用/卸载时移除两个元素。
+/** 挂载 CSS 与变量层首刷，返回清理函数供 ctx.effect 在禁用/卸载时移除两个元素
+ *  （DSH 只管理模块元数据声明的样式表，不认领插件自建的 <style>，清理事必自办）。
  *  会话与设置卡之后仍按 applyThemeVars 原地更新同一个变量元素。 */
 function installPluginStyles() {
   var css = installStyles();
@@ -98,7 +97,6 @@ var internals = {
   levelsOf: levelsOf,
   makePreviewLevels: makePreviewLevels,
   officialPreviewTokens: officialPreviewTokens,
-  maxPairOf: maxPairOf,
   meterBackgroundFor: meterBackgroundFor,
   playFloatingParticles: playFloatingParticles,
   readSettings: readSettings,

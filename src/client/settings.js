@@ -118,8 +118,8 @@ var THEME_FIELDS = [
 
 /* 校验器（kind → 「校验通过才写」；不写 = 保持默认主题同名字段）：
  *  hex = #rrggbb 色串；bool = 布尔；pct = 百分比钳 0..100；space/mode = 枚举（非法值回落默认）；
- *  count/speed/fps = 气泡数量/速度/粒子帧率钳（validation 与渲染侧同一把尺）：越界钳入域；
- *  非数回落默认，count/speed 的非正数回落域下限，fps 的非正数回落默认值。 */
+ *  count/speed/fps = 数值钳（与渲染侧同一把尺）：越界钳入域，非数回落默认；
+ *  非正数时 count/speed 回落域下限、fps 回落默认值。 */
 var THEME_VALIDATORS = {
   hex: function (value, theme, section, field) { if (isValidHex(value)) theme[section][field] = value; },
   bool: function (value, theme, section, field) { if (typeof value === "boolean") theme[section][field] = value; },
