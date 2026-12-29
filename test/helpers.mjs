@@ -24,6 +24,10 @@ export const UI_PRIMITIVES = {
   Input: ({ className, icon, ...props }) => React.createElement("span", { className }, icon && React.createElement("span", null, icon), React.createElement("input", props)),
 };
 
+/** cordis 桩两形态：0.4.x 带 normalizeServiceName、0.3.x 不带；缺省 0.4.x（规范优先）。 */
+export const CORDIS_V4 = { normalizeServiceName: (name) => (typeof name === "string" && name.includes(".") ? name.replaceAll(".", ":") : name) };
+export const CORDIS_V3 = {};
+
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
 // Node 22 的 navigator.language 会把离线回退词典推到 en；钉成无语言，
@@ -49,10 +53,10 @@ export async function loadSourceModule(entry, ui = UI_PRIMITIVES) {
   const input = typeof entry === 'string' ? { entryPoints: [entry] }
     : { stdin: { contents: entry.contents, resolveDir: process.cwd(), sourcefile: 'source-entry.js' } };
   const output = await build({ ...input, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent',
-    external: ['react', 'react-dom', '@deepseek-ai/dsh-client-ui-primitives'] });
+    external: ['react', 'react-dom', '@deepseek-ai/dsh-client-ui-primitives', '@deepseek-ai/cordis'] });
   const require = createRequire(import.meta.url), module = { exports: {} };
   new Function('require', 'module', 'exports', output.outputFiles[0].text)(
-    name => name === '@deepseek-ai/dsh-client-ui-primitives' ? ui : require(name), module, module.exports);
+    name => name === '@deepseek-ai/dsh-client-ui-primitives' ? ui : name === '@deepseek-ai/cordis' ? CORDIS_V4 : require(name), module, module.exports);
   return module.exports;
 }
 
@@ -125,13 +129,13 @@ export function makeEl(tag, selectors = {}) {
 /** 客户端产物原文（发布面：测试跑的就是 lib/client.js 本身）。 */
 export const BUNDLE = readFileSync(join(ROOT, "lib", "client.js"), "utf8");
 
-/** 工厂 require 的两分支桩（UI primitives 已由 evaluateBundle 拦截，不经这里）：
- *  react 恒真 React；reactDom 由调用方给——render 套传真模块，interaction 套传
- *  { createPortal } 桩。加载契约变了只改这一处。 */
-export function makeRequireShim(reactDom) {
+/** 工厂 require 的分支桩（UI primitives 已由 evaluateBundle 拦截，不经这里）：
+ *  react 恒真 React；reactDom 由调用方给；cordis 缺省 0.4.x。加载契约变了只改这一处。 */
+export function makeRequireShim(reactDom, cordis = CORDIS_V4) {
   return (id) => {
     if (id === "react") return React;
     if (id === "react-dom") return reactDom;
+    if (id === "@deepseek-ai/cordis") return cordis;
     throw new Error("unexpected require: " + id);
   };
 }
@@ -161,8 +165,8 @@ export function makeDirectory(snapshot, { load, select, subscribe } = {}) {
   };
 }
 
-/** 求值产物：注入 __ModuleLoader__.load 捕获定义并跑工厂，返回工厂的 exports。
- *  win 不得自带 __ModuleLoader__（由这里注入）；requireShim 提供 react/react-dom。 */
+/** 求值产物：捕获 __ModuleLoader__.load 定义并跑工厂。requireShim 提供 react/react-dom；
+ *  cordis 由这里拦截，形态经 win.__cordis 选择（缺省 0.4.x）。 */
 export function evaluateBundle(source, win, requireShim) {
   let definition;
   const windowStub = Object.assign(
@@ -172,7 +176,10 @@ export function evaluateBundle(source, win, requireShim) {
   const values = new Map();
   const storage = win?.localStorage ?? { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, String(value)) };
   new Function("require", "window", "localStorage", source)(requireShim, windowStub, storage);
-  return definition.factory((name) => name === "@deepseek-ai/dsh-client-ui-primitives" ? UI_PRIMITIVES : requireShim(name));
+  return definition.factory((name) =>
+    name === "@deepseek-ai/dsh-client-ui-primitives" ? UI_PRIMITIVES
+      : name === "@deepseek-ai/cordis" ? (win?.__cordis ?? CORDIS_V4)
+      : requireShim(name));
 }
 
 let passed = 0;

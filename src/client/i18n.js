@@ -387,6 +387,11 @@ function interpolate(template, params) {
     return params && params[k] !== undefined ? String(params[k]) : "";
   });
 }
+/** 官方词典 ns 查找候选：dsh-compat(0.4.x) 冒号优先，点号兜底承接 0.3.x 与官方实况。 */
+function nsCandidates(ns) {
+  if (ns.indexOf(".") < 0) return [ns];
+  return [ns.split(".").join(":"), ns];
+}
 function fallbackT(key, params) {
   var lang = detectLang();
   var dict = DICTS[lang];
@@ -399,8 +404,12 @@ function t(key, params) {
   if (term) {
     try {
       if (localeService && typeof localeService.bind === "function") {
-        var official = localeService.bind(term[0])(term[1], params);
-        if (typeof official === "string" && official.length > 0) return official;
+        var forms = nsCandidates(term[0]);
+        for (var i = 0; i < forms.length; i += 1) {
+          var official = localeService.bind(forms[i])(term[1], params);
+          // 官方未命中返回键名本身；排除它，否则冒号形态会假命中。
+          if (typeof official === "string" && official.length > 0 && official !== term[1]) return official;
+        }
       }
     } catch (error) { /* 官方词典不可用时显示词典键 */ }
     return term[1];

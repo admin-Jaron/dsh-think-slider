@@ -40,6 +40,12 @@ In DSH Desktop, you can also choose **Plugins → Add plugin → Install third-p
 
 The slider requires at least two valid levels from the current model, an enabled plugin, and a recognizable reasoning-effort row in the host menu. The slider is hidden for a single valid level; model selector styling is controlled independently.
 
+## Compatibility
+
+- Supports DSH 0.3.x and 0.4.x side by side. Two forks: the session-service inject name probes cordis for `normalizeServiceName` (0.4.x uses the P19 colon form `remote:session`, 0.3.x falls back to the dot form); official dictionary namespaces are looked up colon-first with a dot fallback (the colon form wins automatically once the official side migrates). Every other surface keeps the same names across versions. `test/compat.test.mjs` pins each form.
+- `engines.dsh` declares only a floor (`>=0.3.0-rc.3`), no upper bound, so unchanged releases are never refused.
+- Future cleanup: once the P19 dot-name compatibility layer is removed (or dictionary namespaces migrate to colons), drop the inject-name fallback in `src/client/wiring.js` and the `nsCandidates` fallback in `src/client/i18n.js`, keeping only the colon forms (grep `dsh-compat(` in the source).
+
 ## Development
 
 The following commands and the `src/`, `scripts/`, `test/`, and `docs/` directories are available in the source repository; the npm package does not include these development files.

@@ -1,6 +1,6 @@
 {
   "name": "dsh-think-slider",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "ZCode-style reasoning controls for DeepSeek Harness: model-menu slider and customizable model selector and composer styles",
   "author": "tryhub",
   "homepage": "https://gitee.com/tryhub/dsh-think-slider",
@@ -33,10 +33,11 @@
     "build": "node scripts/build.mjs",
     "test:browser": "node test/browser.test.mjs",
     "perf:browser": "node test/browser.test.mjs --profile",
-    "test": "node scripts/build.mjs --check && node test/loading.test.mjs && node test/bundle.test.mjs && node test/render.test.mjs && node test/settings.test.mjs && node test/settings-concurrency.test.mjs && node test/commit.test.mjs && node test/interaction.test.mjs && node test/runtime.test.mjs && node test/preview-concurrent.test.mjs && node test/style-observer.test.mjs && node test/regressions.test.mjs && node test/particles.test.mjs && node test/locale-lifecycle.test.mjs"
+    "test": "node scripts/build.mjs --check && node test/loading.test.mjs && node test/bundle.test.mjs && node test/compat.test.mjs && node test/render.test.mjs && node test/settings.test.mjs && node test/settings-concurrency.test.mjs && node test/commit.test.mjs && node test/interaction.test.mjs && node test/runtime.test.mjs && node test/preview-concurrent.test.mjs && node test/style-observer.test.mjs && node test/regressions.test.mjs && node test/particles.test.mjs && node test/locale-lifecycle.test.mjs"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22",
+    "dsh": ">=0.3.0-rc.3"
   },
   "keywords": [
     "dsh",

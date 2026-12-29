@@ -32,7 +32,8 @@ section("包形状");
 {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   check("package.json: name = dsh-think-slider", pkg.name === "dsh-think-slider");
-  check("package.json: version 0.5.1", pkg.version === "0.5.1");
+  check("package.json: version 0.6.0", pkg.version === "0.6.0");
+  check("package.json: engines.dsh 只声明下限（无上限）", pkg.engines?.dsh === ">=0.3.0-rc.3");
   check("package.json: 声明了 dsh.bundle.patch", pkg.dsh?.bundle?.patch === "./cordis.patch.yml");
   check("package.json: 声明了 web 客户端", pkg.dsh?.client?.platform === "web");
   check("package.json: inject 声明 locale 服务（官方 i18n 规范）",
@@ -78,8 +79,8 @@ section("包形状");
   for (const marker of BUNDLE_MARKERS) {
     check(`bundle: 契约标志 ${JSON.stringify(marker)}`, BUNDLE.includes(marker));
   }
-  check("bundle: 导出 inject（六服务：slots/sessions/modelDirectories/remote/remote.session/locale）",
-    JSON.stringify(plugin.inject) === JSON.stringify(["slots", "sessions", "modelDirectories", "remote", "remote.session", "locale"]));
+  check("bundle: 导出 inject（六服务：slots/sessions/modelDirectories/remote/remote:session/locale）",
+    JSON.stringify(plugin.inject) === JSON.stringify(["slots", "sessions", "modelDirectories", "remote", "remote:session", "locale"]));
   check("bundle: 词典注册进 DSH locale 服务（register + bind）",
     SOURCE.includes("ctx.locale.register(LOCALE_NS, DICTS)") && SOURCE.includes("ctx.locale.bind(LOCALE_NS)"));
   check("bundle: 语种与官方对齐（zh/en/ja/es/fr/de/ru/pt）",

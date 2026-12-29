@@ -19,9 +19,15 @@
 | `src/client/react-commit.js` | 已提交的交互与动效回调引用 |
 | `src/client/prologue.js`、`i18n.js`、`styles.js`、`particles.js` | 共享常量、翻译、样式和粒子 |
 | `lib/client.js` | 已提交的生成产物，DSH 本地目录安装直接读取 |
-| `test/` | 离线测试：产物契约、加载、渲染、设置与并发编辑、提交、交互、运行时、预览并发、样式观察、粒子、回归、locale 生命周期；`helpers.mjs` 为共享脚手架（含源码模块直加载），`browser.test.mjs` + `browser-fixture.js` 跑真实 Chromium DOM 交互 |
+| `test/` | 离线测试：产物契约、加载、注入名双形态探测、渲染、设置与并发编辑、提交、交互、运行时、预览并发、样式观察、粒子、回归、locale 生命周期；`helpers.mjs` 为共享脚手架（含源码模块直加载），`browser.test.mjs` + `browser-fixture.js` 跑真实 Chromium DOM 交互 |
 | `locale/` | 八语种插件元信息；官方概念使用 DSH 词典，插件专属文案及其翻译在 `src/client/i18n.js` |
 | `docs/` | 当前设计、结构、配置说明和 ZCode 对照 |
+
+## 双版本兼容层
+
+两处分叉：注入名（`wiring.js` 的 `SESSION_SERVICE`，探测 cordis 的 `normalizeServiceName`）——0.4.x 冒号规范、0.3.x 回落点号；官方词典 ns（`i18n.js` 的 `nsCandidates`）——冒号优先、点号兜底。其余 API 面两版同名。
+
+清理指引：P19 公告移除后删 `wiring.js` 点号分支；词典 ns 迁移的确认方法是查官方 master `packages/client/*/src/client/index.ts` 的 `NS` 常量是否改冒号（2026-12 查证仍点号），确认后把 `OFFICIAL_TERMS` 主表翻冒号、删 `nsCandidates` 点号候选。同步收缩 `test/compat.test.mjs` 与 `test/helpers.mjs` 的 cordis 桩（搜索 `dsh-compat(` 定位）。
 
 ## 修改与验证
 

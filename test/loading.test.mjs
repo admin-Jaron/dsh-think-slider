@@ -16,8 +16,8 @@ check("注册阶段不加载宿主依赖，工厂保持惰性", registration?.id
 function factoryRequire(name) { requested.push(name); return name === "@deepseek-ai/dsh-client-ui-primitives" ? UI_PRIMITIVES : hostRequire(name); }
 const first = registration.factory(factoryRequire);
 const second = registration.factory(factoryRequire);
-check("工厂导出插件入口与服务依赖", typeof first.apply === "function" && JSON.stringify(first.inject) === JSON.stringify(["slots", "sessions", "modelDirectories", "remote", "remote.session", "locale"]));
-check("宿主依赖仅从工厂注入的 require 加载", requested.length > 0 && requested.every(name => ["react", "react-dom", "@deepseek-ai/dsh-client-ui-primitives"].includes(name)));
+check("工厂导出插件入口与服务依赖", typeof first.apply === "function" && JSON.stringify(first.inject) === JSON.stringify(["slots", "sessions", "modelDirectories", "remote", "remote:session", "locale"]));
+check("宿主依赖仅从工厂注入的 require 加载", requested.length > 0 && requested.every(name => ["react", "react-dom", "@deepseek-ai/dsh-client-ui-primitives", "@deepseek-ai/cordis"].includes(name)));
 check("独立工厂实例不共享模块状态", first.__internals.readSettings !== second.__internals.readSettings);
 
 section("样式随 apply 挂载、随 ctx.effect 清理");

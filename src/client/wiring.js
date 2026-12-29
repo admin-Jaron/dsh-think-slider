@@ -1,3 +1,4 @@
+import * as Cordis from "@deepseek-ai/cordis";
 import * as React from "react";
 import { PACKAGE_ID, SLOT_NAME, ENTRY_ID, ENTRY_ORDER } from "./prologue.js";
 import { setLocaleService, LOCALE_NS, DICTS, setBoundTranslation, t } from "./i18n.js";
@@ -15,12 +16,11 @@ import { SettingsEditor } from "./settings-editor.js";
 
 /* ════════════════════════════ 插件接线 ════════════════════════════ */
 
-/**
- * 六个服务都是官方客户端插件已经在用的（参考实现的事故教训：`remote` /
- * `remote.session` 少声明会让 directoryFor 在会话作用域就绪前长期失败 →
- * 档位列表恒为空）。ModuleLoader 靠 exports.inject 知道该给 ctx 装哪些服务。
- */
-var inject = ["slots", "sessions", "modelDirectories", "remote", "remote.session", "locale"];
+/** dsh-compat(0.4.x)：注入名用官方 P19 冒号规范；dsh-compat(0.3.x)：无 normalizeServiceName 回落点号。 */
+var SESSION_SERVICE = typeof Cordis.normalizeServiceName === "function" ? "remote:session" : "remote.session";
+
+/** 官方客户端插件同款六服务；少声明会让 directoryFor 长期失败、档位列表恒为空。 */
+var inject = ["slots", "sessions", "modelDirectories", "remote", SESSION_SERVICE, "locale"];
 
 function apply(ctx) {
   // 官方规范：词典注册进 DSH locale 服务；语言选择/回退/插值归宿主管理。

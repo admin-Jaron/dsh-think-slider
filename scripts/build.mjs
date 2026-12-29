@@ -15,7 +15,7 @@ const result = await build({
   format: "cjs",
   platform: "neutral",
   target: "es2020",
-  external: ["react", "react-dom", "@deepseek-ai/dsh-client-ui-primitives"],
+  external: ["react", "react-dom", "@deepseek-ai/dsh-client-ui-primitives", "@deepseek-ai/cordis"],
   legalComments: "none",
   logLevel: "silent",
 });
