@@ -16,7 +16,8 @@ import { SettingsEditor } from "./settings-editor.js";
 
 /* ════════════════════════════ 插件接线 ════════════════════════════ */
 
-/** dsh-compat(0.4.x)：注入名用官方 P19 冒号规范；dsh-compat(0.3.x)：无 normalizeServiceName 回落点号。 */
+/** dsh-compat(0.4.x)：注入名用官方冒号规范（关联服务键 remote:session）；
+ *  dsh-compat(0.3.x)：无 normalizeServiceName 回落点号。 */
 var SESSION_SERVICE = typeof Cordis.normalizeServiceName === "function" ? "remote:session" : "remote.session";
 
 /** 官方客户端插件同款六服务；少声明会让 directoryFor 长期失败、档位列表恒为空。 */

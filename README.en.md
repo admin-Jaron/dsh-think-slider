@@ -42,9 +42,9 @@ The slider requires at least two valid levels from the current model, an enabled
 
 ## Compatibility
 
-- Supports DSH 0.3.x and 0.4.x side by side. Two forks: the session-service inject name probes cordis for `normalizeServiceName` (0.4.x uses the P19 colon form `remote:session`, 0.3.x falls back to the dot form); official dictionary namespaces are looked up colon-first with a dot fallback (the colon form wins automatically once the official side migrates). Every other surface keeps the same names across versions. `test/compat.test.mjs` pins each form.
+- Supports DSH 0.3.x and 0.4.x side by side. Two forks: the session-service inject name probes cordis for `normalizeServiceName` (0.4.x uses the official colon form `remote:session`, 0.3.x falls back to the dot form); official dictionary namespaces are looked up colon-first with a dot fallback (the colon form wins automatically once the official side migrates). Every other surface keeps the same names across versions. `test/compat.test.mjs` pins each form.
 - `engines.dsh` declares only a floor (`>=0.3.0-rc.3`), no upper bound, so unchanged releases are never refused.
-- Future cleanup: once the P19 dot-name compatibility layer is removed (or dictionary namespaces migrate to colons), drop the inject-name fallback in `src/client/wiring.js` and the `nsCandidates` fallback in `src/client/i18n.js`, keeping only the colon forms (grep `dsh-compat(` in the source).
+- Future cleanup: once the dot-name compatibility layer is removed (see the cordis-associate-colon upgrade guide; or dictionary namespaces migrate to colons), drop the inject-name fallback in `src/client/wiring.js` and the `nsCandidates` fallback in `src/client/i18n.js`, keeping only the colon forms (grep `dsh-compat(` in the source).
 
 ## Development
 

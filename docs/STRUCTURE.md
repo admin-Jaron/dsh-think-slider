@@ -27,7 +27,7 @@
 
 两处分叉：注入名（`wiring.js` 的 `SESSION_SERVICE`，探测 cordis 的 `normalizeServiceName`）——0.4.x 冒号规范、0.3.x 回落点号；官方词典 ns（`i18n.js` 的 `nsCandidates`）——冒号优先、点号兜底。其余 API 面两版同名。
 
-清理指引：P19 公告移除后删 `wiring.js` 点号分支；词典 ns 迁移的确认方法是查官方 master `packages/client/*/src/client/index.ts` 的 `NS` 常量是否改冒号（2026-12 查证仍点号），确认后把 `OFFICIAL_TERMS` 主表翻冒号、删 `nsCandidates` 点号候选。同步收缩 `test/compat.test.mjs` 与 `test/helpers.mjs` 的 cordis 桩（搜索 `dsh-compat(` 定位）。
+清理指引：官方移除点号规范化层后（见官方升级指南 cordis-associate-colon 条目，`.`→`:` 过渡兼容）删 `wiring.js` 点号分支；词典 ns 迁移的确认方法是查官方 master `packages/client/*/src/client/index.ts` 的 `NS` 常量是否改冒号（2026-12 查证仍点号），确认后把 `OFFICIAL_TERMS` 主表翻冒号、删 `nsCandidates` 点号候选。同步收缩 `test/compat.test.mjs` 与 `test/helpers.mjs` 的 cordis 桩（搜索 `dsh-compat(` 定位）。
 
 ## 修改与验证
 

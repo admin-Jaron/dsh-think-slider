@@ -1,4 +1,4 @@
-/** 双版本兼容层：注入名与官方词典 ns 都是 0.4.x 冒号规范优先（P19 方向）、
+/** 双版本兼容层：注入名与官方词典 ns 都是 0.4.x 冒号规范优先（官方迁移方向）、
  *  点号兜底——官方规范正向、旧版与当前点号 provide 反向兼容。 */
 import { createRequire } from "node:module";
 import { BUNDLE, CORDIS_V3, CORDIS_V4, check, evaluateBundle, finish, loadSourceModule, makeRequireShim, section } from "./helpers.mjs";

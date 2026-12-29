@@ -40,9 +40,9 @@ dsh plugin --profile web add dsh-think-slider
 
 ## 兼容性
 
-- 同时支持 DSH 0.3.x 与 0.4.x。两处分叉：会话服务注入名探测 cordis 的 `normalizeServiceName`（0.4.x 用 P19 冒号规范 `remote:session`，0.3.x 回落点号）；官方词典命名空间查找冒号优先、点号兜底（官方迁移后自动命中）。其余 API 面两版同名。`test/compat.test.mjs` 钉住各形态。
+- 同时支持 DSH 0.3.x 与 0.4.x。两处分叉：会话服务注入名探测 cordis 的 `normalizeServiceName`（0.4.x 用官方冒号规范 `remote:session`，0.3.x 回落点号）；官方词典命名空间查找冒号优先、点号兜底（官方迁移后自动命中）。其余 API 面两版同名。`test/compat.test.mjs` 钉住各形态。
 - `engines.dsh` 只声明下限（`>=0.3.0-rc.3`），不设上限，避免无变更版本被新版拒绝。
-- 未来清理：官方公告移除 P19 点号兼容层（或词典 ns 迁移冒号）后，删除 `src/client/wiring.js` 的注入名回落与 `src/client/i18n.js` 的 `nsCandidates` 兜底，只保留冒号（在源码中搜索 `dsh-compat(` 定位）。
+- 未来清理：官方移除点号兼容层（`.`→`:` 过渡规范化，见升级指南 cordis-associate-colon 条目；或词典 ns 迁移冒号）后，删除 `src/client/wiring.js` 的注入名回落与 `src/client/i18n.js` 的 `nsCandidates` 兜底，只保留冒号（在源码中搜索 `dsh-compat(` 定位）。
 
 ## 开发
 
