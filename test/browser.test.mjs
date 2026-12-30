@@ -927,6 +927,46 @@ try {
     `出现放弃按钮后拖动条宽度不应变化: ${JSON.stringify(footerDirty)}`);
   await evaluate(`document.querySelector('.dts-card__discard').click()`);
 
+  // ── 粘顶偏移（sticky-top.js）：模拟 0.4 钉住顶栏与 0.3 无栏两形态 ──
+  // 视口临时放大到 800px 高：默认 600px 视口会命中矮屏兜底（预览转 relative 不粘顶）
+  await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  await evaluate(`(() => { document.querySelector('#preview').style.cssText = 'height:420px;overflow-y:auto'; })()`);
+  await evaluate('window.fixture.reloadPreview()');
+  await new Promise(resolve => setTimeout(resolve, 120));
+  // 顶栏在挂载后插入（createRoot 会清空容器既有子节点；真实宿主里官方顶栏先于卡片存在）
+  await evaluate(`(() => {
+    const host = document.querySelector('#preview');
+    const bar = document.createElement('div');
+    bar.id = 'sticky-bar'; bar.style.cssText = 'position:sticky;top:0;z-index:5;height:42px;background:#dce';
+    host.insertBefore(bar, host.firstChild);
+  })()`);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  await evaluate(`document.querySelector('#preview').scrollTop = 300`);
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.dts-card')).getPropertyValue('--dts-sticky-top')`), '42px',
+    '顶栏钉住时应测得 42px 粘顶偏移');
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.dts-preview')).top`), '42px',
+    '预览的 sticky top 应使用测得的偏移');
+  assert.ok(await evaluate(`(() => { const host = document.querySelector('#preview');
+    const preview = document.querySelector('.dts-preview').getBoundingClientRect();
+    const wrap = host.getBoundingClientRect();
+    return Math.abs(preview.top - (wrap.top + 42)) <= 2; })()`),
+    '滚动后预览应钉在顶栏之下（滚动口顶 + 42px）');
+  await evaluate(`document.querySelector('#sticky-bar').remove()`);
+  await evaluate(`document.querySelector('#preview').scrollTop = 400`);
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.dts-card')).getPropertyValue('--dts-sticky-top')`), '0px',
+    '移除顶栏后偏移应回到 0（0.3 无栏形态）');
+  assert.ok(await evaluate(`(() => { const host = document.querySelector('#preview');
+    const preview = document.querySelector('.dts-preview').getBoundingClientRect();
+    const wrap = host.getBoundingClientRect();
+    return Math.abs(preview.top - wrap.top) <= 2; })()`),
+    '无栏时预览应钉在滚动口顶部（整页参照的旧行为）');
+  await evaluate(`document.querySelector('#preview').style.cssText = ''`);
+  await evaluate('window.fixture.reloadPreview()');
+  await new Promise(resolve => setTimeout(resolve, 100));
+  await call('Emulation.clearDeviceMetricsOverride');
+
   if (process.argv.includes('--profile')) {
     await call('Performance.enable');
     const metrics = async () => Object.fromEntries((await call('Performance.getMetrics')).metrics.map(item => [item.name, item.value]));

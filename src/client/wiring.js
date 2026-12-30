@@ -13,6 +13,7 @@ import { HighSpeedPanel } from "./components.js";
 import { PluginSettingsCard } from "./settings-card.js";
 import { makePreviewLevels, officialPreviewTokens } from "./preview.js";
 import { SettingsEditor } from "./settings-editor.js";
+import { stickyOffsetFromCandidates } from "./sticky-top.js";
 
 /* ════════════════════════════ 插件接线 ════════════════════════════ */
 
@@ -104,6 +105,7 @@ var internals = {
   resetSettings: resetSettings,
   visualDefaults: visualDefaults,
   writeSettings: writeSettings,
+  stickyOffsetFromCandidates: stickyOffsetFromCandidates,
 };
 
 export { apply, inject, internals };

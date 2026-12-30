@@ -174,7 +174,8 @@ var CSS = [
   ".dts-card__range::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:var(--dsw-alias-brand-primary,#4d93f8);cursor:pointer}",
   ".dts-themeBtns{display:flex;flex-wrap:wrap;gap:8px}",
   ".dts-themeBtns>button{flex:1 1 120px;min-width:0}",
-  ".dts-preview{position:sticky;top:0;z-index:6;display:flex;flex-direction:column;gap:10px;min-width:0;padding:14px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,0.22));border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-card-fill,var(--dsw-alias-bg-base,#fff));color:var(--dsw-alias-label-primary,#1b1c20)}",
+  /* top = 运行时父级粘顶偏移（sticky-top.js 写入卡根；0.3.x 无顶栏得 0，旧行为）。 */
+  ".dts-preview{position:sticky;top:var(--dts-sticky-top,0px);z-index:6;display:flex;flex-direction:column;gap:10px;min-width:0;padding:14px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,0.22));border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-card-fill,var(--dsw-alias-bg-base,#fff));color:var(--dsw-alias-label-primary,#1b1c20)}",
   "@media (max-height:600px){.dts-preview{position:relative}}",
   /* 预览底栏：档位拖动条占一半、按钮靠右，放弃按钮出现与否不改变拖动条宽度；放不下时换行 */
   ".dts-preview__footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;min-width:0}",

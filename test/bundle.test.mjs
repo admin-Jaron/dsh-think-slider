@@ -558,6 +558,9 @@ section("CSS");
   const fourLayerGlow = Function(`"use strict";\n${extractFunction(SOURCE, "fourLayerGlow")}\nreturn fourLayerGlow;`)();
   const css = Function(`"use strict";\n${cssConsts}\n${cssFns}\nreturn ${SOURCE.slice(start + "var CSS = ".length, end + '].join("\\n")'.length)};`)();
   check("CSS 求值成功且无拼接残留", typeof css === "string" && css.length > 3000 && !css.includes('" +'));
+  check("预览粘顶偏移走运行时父级测定（--dts-sticky-top，缺省 0px），矮屏兜底保留",
+    css.includes(".dts-preview{position:sticky;top:var(--dts-sticky-top,0px)") &&
+    css.includes("@media (max-height:600px){.dts-preview{position:relative}}"));
   check("辉光组合变量在使用元素计算，跟随暗色和预览局部颜色（宿主清单经 :is() 收口为单一来源）",
     !/:root\{[^}]*--dts-(?:z|seat)-glow-shadow:/.test(css) &&
     css.includes(":is(button,.dts-preview__seat)[data-dts-seat-glow='1']{--dts-seat-glow-shadow:") &&

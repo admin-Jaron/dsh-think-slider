@@ -5,6 +5,7 @@ import { ariaOf, t } from "./i18n.js";
 import { mergeThemePatch, effectiveVisual, SETTINGS_SCHEMA, PRESET_ZCODE_ID, PRESET_HS_ID, presetTheme } from "./settings.js";
 import { modelOrderClasses } from "./preview-host-styles.js";
 import { observeHostStyles } from "./host-style-observer.js";
+import { installStickyTopTracking } from "./sticky-top.js";
 import { useSource } from "./observable.js";
 import { ColorGrid, ColorPairRow, ColorRow, Grid, Group, InlineGrid, RangeRow, Section, SegmentRow, SwitchRow } from "./settings-row.js";
 
@@ -180,6 +181,13 @@ function updateDraftPatch(current, patch, saved, force) {
  *  getSettings 可选：提供时以它读到的最新存储判定草稿是否算新改动。 */
 function SettingsEditor(props) {
   useSource(props && props.__ctx && props.__ctx.locale, null);
+  /* 卡根 ref：挂载后安装粘顶偏移追踪（sticky-top.js；无 DOM/滚动祖先时无操作）。 */
+  var cardRef = React.useRef(null);
+  React.useEffect(function () {
+    var node = cardRef.current;
+    if (!node) return undefined;
+    return installStickyTopTracking(node);
+  }, []);
   var saved = props.settings;
   var draftState = React.useState(null);
   var pending = draftState[0];
@@ -431,7 +439,7 @@ function SettingsEditor(props) {
     );
   return React.createElement(
     "div",
-    { className: "dts-card", "data-dts-part": "settings-card" },
+    { className: "dts-card", "data-dts-part": "settings-card", ref: cardRef },
     props.preview ? React.createElement(props.preview, { vc: vc, actions: actions, ctx: props && props.__ctx }) : actions,
     presetSection,
     colorSection,

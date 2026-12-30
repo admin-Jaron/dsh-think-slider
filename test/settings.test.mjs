@@ -109,4 +109,33 @@ TestRenderer.act(() => a.writeSettings({ theme: { effort: { mode: 'level' }, max
 const levelSaved = JSON.parse(values.get(key));
 check('基础和动效逐档模式写入当前配置', levelSaved.theme.effort.mode === 'level' && levelSaved.theme.maxGradient.mode === 'level');
 check('新的工厂实例重新读取后仍保留两种逐档模式', b.readSettings().theme.effort.mode === 'level' && b.readSettings().theme.maxGradient.mode === 'level');
+
+section('详情卡粘顶偏移（sticky-top 纯函数，矩形取自两版真机实测）');
+const scRect = { top: 0, height: 963 };
+const cardRect = { left: 614, right: 1250 };
+check('0.4 工作区头（钉住+盖列+在卡前）→ 偏移 = 头高 53',
+  a.stickyOffsetFromCandidates([{ topPx: 0, height: 53, beforeCard: true, rect: { left: 280, right: 1680, top: 0, bottom: 53 } }], scRect, cardRect) === 53);
+check('0.4 侧栏（钉住但不盖卡片列）→ 不计',
+  a.stickyOffsetFromCandidates([{ topPx: 53, height: 910, beforeCard: true, rect: { left: 280, right: 508, top: 53, bottom: 963 } }], scRect, cardRect) === 0);
+check('代码块工具条未钉住（rect.top 与 topPx 不符）→ 不计（0.3 详情文档实况）',
+  a.stickyOffsetFromCandidates([{ topPx: 0, height: 42, beforeCard: true, rect: { left: 500, right: 1455, top: 477, bottom: 519 } }], scRect, { left: 500, right: 1460 }) === 0);
+check('DOM 序在卡后 → 不计',
+  a.stickyOffsetFromCandidates([{ topPx: 0, height: 42, beforeCard: false, rect: { left: 614, right: 1250, top: 0, bottom: 42 } }], scRect, cardRect) === 0);
+check('高度 0（隐藏/零高元素）→ 不计',
+  a.stickyOffsetFromCandidates([{ topPx: 0, height: 0, beforeCard: true, rect: { left: 0, right: 0, top: 0, bottom: 0 } }], scRect, cardRect) === 0);
+check('荒谬高度（超过滚动口一半）→ 不计，不把整页侧栏当偏移',
+  a.stickyOffsetFromCandidates([{ topPx: 0, height: 910, beforeCard: true, rect: { left: 280, right: 1680, top: 0, bottom: 910 } }], scRect, cardRect) === 0);
+check('多块同时钉住取最大',
+  a.stickyOffsetFromCandidates([
+    { topPx: 0, height: 20, beforeCard: true, rect: { left: 280, right: 1680, top: 0, bottom: 20 } },
+    { topPx: 20, height: 33, beforeCard: true, rect: { left: 280, right: 1680, top: 20, bottom: 53 } },
+  ], scRect, cardRect) === 53);
+check('0.3 无钉住候选 → 0（回到整页参照的原生行为）',
+  a.stickyOffsetFromCandidates([], scRect, { left: 500, right: 1460 }) === 0);
+check('滚动口/卡片矩形缺失 → 0（fail-open）',
+  a.stickyOffsetFromCandidates([{ topPx: 0, height: 53, beforeCard: true, rect: { left: 280, right: 1680, top: 0, bottom: 53 } }], null, cardRect) === 0 &&
+  a.stickyOffsetFromCandidates([{ topPx: 0, height: 53, beforeCard: true, rect: { left: 280, right: 1680, top: 0, bottom: 53 } }], scRect, null) === 0);
+check('候选列表缺失/畸形条目 → 0，不抛',
+  a.stickyOffsetFromCandidates(null, scRect, cardRect) === 0 &&
+  a.stickyOffsetFromCandidates([null, { topPx: 0 }, { topPx: 0, height: 10, beforeCard: true, rect: null }], scRect, cardRect) === 0);
 finish();
