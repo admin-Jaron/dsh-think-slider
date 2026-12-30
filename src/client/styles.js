@@ -43,7 +43,7 @@ var CSS = [
   "body[" + HOST_DARK_ATTR + "]{--dts-seat-border:#b392ff;--dts-composer-border:#b392ff;--dts-fg-26:" + fgTint("#e8e9ec", FG_TINT_DARK_PCT) + "}",
   // 在实际使用元素组合辉光：CSS 变量在声明元素计算，根节点组合会锁定亮色。
   SEAT_HOSTS + "[data-dts-seat-glow='1']{--dts-seat-glow-shadow:" + fourLayerGlow("var(--dts-seat-glow,#6041ff)") + "}",
-  AMBIENCE_HOSTS + "[data-dts-glow='1']{--dts-z-glow-shadow:" + fourLayerGlow("var(--dts-composer-glow,#6041ff)") + "}",
+  AMBIENCE_HOSTS + "[data-dts-glow='1']{--dts-z-glow-shadow:" + fourLayerGlow("var(--dts-composer-glow,#6041ff)") + "," + innerGlow("var(--dts-composer-glow,#6041ff)") + "}",
   /* ── 模型选择器：档位指示条以及可选的描边和辉光 ── */
   ".dts-seat{display:inline-flex;align-items:center;gap:4px}",
   "[data-dts-seat-order]>*{order:4}",
@@ -103,12 +103,13 @@ var CSS = [
   ".dts-seat__meter{position:relative;display:inline-block;width:4px;height:16px;overflow:hidden;border-radius:9999px;background:color-mix(in srgb,currentColor 10%,transparent);container-type:size;flex-shrink:0;margin:0;vertical-align:middle}",
   ".dts-seat__meterFill[data-dts-following]{height:var(--dts-meter-drag-height) !important;transition:background-color 200ms ease-out}",
   ".dts-seat__meterFill{position:absolute;bottom:0;left:0;width:100%;border-radius:9999px;height:var(--dts-meter-height,0%);background:var(--dts-meter-background,var(--dts-success));transition:height 120ms ease-out,background-color 200ms ease-out}",
-  /* ── HS 输入框氛围（紫描边 + 四层辉光 + AMBIENCE_MS 的 cubic-bezier(0.45,0,0.55,1)；
-      描边和辉光独立配色；底色跟宿主输入框自身背景，不覆盖）。
-      会话输入框与预览舞台经 AMBIENCE_HOSTS 同一组规则（!important 只为盖宿主对
-      composer 的自带样式，预览舞台是自家元素不受影响）── */
-  AMBIENCE_HOSTS + "[data-dts-backdrop='1']{border:1px solid var(--dts-composer-border,#6041ff) !important;transition:border-color " + AMBIENCE_BEZIER + "}",
-  AMBIENCE_HOSTS + "[data-dts-glow='1']{box-shadow:var(--dts-z-glow-shadow)," + innerGlow("var(--dts-composer-glow,#6041ff)") + " !important;transition:box-shadow " + AMBIENCE_BEZIER + "}",
+  /* ── HS 输入框氛围（紫描边 + 四层辉光 + AMBIENCE_MS 的 cubic-bezier(0.45,0,0.55,1)）：
+      描边与席位同款 inset 环（零布局），发丝线置 transparent（官方 cardWorkspaceTrigger
+      同法），border-only 保留官方软阴影、辉光态整套替换；底色不覆盖。 ── */
+  AMBIENCE_HOSTS + "[data-dts-backdrop='1']{--dsw-elevation-stroke-color:transparent !important}",
+  AMBIENCE_HOSTS + "[data-dts-backdrop='1']:not([data-dts-glow='1']){box-shadow:var(--dsw-elevation-soft),inset 0 0 0 1px var(--dts-composer-border,#6041ff) !important;transition:box-shadow " + AMBIENCE_BEZIER + "}",
+  AMBIENCE_HOSTS + "[data-dts-glow='1']:not([data-dts-backdrop='1']){box-shadow:var(--dts-z-glow-shadow) !important;transition:box-shadow " + AMBIENCE_BEZIER + "}",
+  AMBIENCE_HOSTS + "[data-dts-backdrop='1'][data-dts-glow='1']{box-shadow:inset 0 0 0 1px var(--dts-composer-border,#6041ff),var(--dts-z-glow-shadow) !important;transition:box-shadow " + AMBIENCE_BEZIER + "}",
   /* ── 漂浮粒子层：ZCode 用 444ms 淡入淡出（highspeed-particle-layer；时长与 particles 的拆画布延迟同源共享 PARTICLE_FADE_MS）── */
   ".dts-canvas--particles{opacity:0;transition:opacity " + PARTICLE_FADE_MS + "ms cubic-bezier(0.45,0,0.55,1)}",
   /* ── 漂浮粒子画布：非宿主模式回退为固定定位；宿主模式见 --layer（内容之下）── */

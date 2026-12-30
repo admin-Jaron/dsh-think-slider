@@ -32,7 +32,7 @@ section("包形状");
 {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   check("package.json: name = dsh-think-slider", pkg.name === "dsh-think-slider");
-  check("package.json: version 0.6.0", pkg.version === "0.6.0");
+  check("package.json: version 0.6.1", pkg.version === "0.6.1");
   check("package.json: engines.dsh 只声明下限（无上限）", pkg.engines?.dsh === ">=0.3.0-rc.3");
   check("package.json: 声明了 dsh.bundle.patch", pkg.dsh?.bundle?.patch === "./cordis.patch.yml");
   check("package.json: 声明了 web 客户端", pkg.dsh?.client?.platform === "web");

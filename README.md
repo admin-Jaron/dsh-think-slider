@@ -42,6 +42,7 @@ dsh plugin --profile web add dsh-think-slider
 
 - 同时支持 DSH 0.3.x 与 0.4.x。两处分叉：会话服务注入名探测 cordis 的 `normalizeServiceName`（0.4.x 用官方冒号规范 `remote:session`，0.3.x 回落点号）；官方词典命名空间查找冒号优先、点号兜底（官方迁移后自动命中）。其余 API 面两版同名。`test/compat.test.mjs` 钉住各形态。
 - 预览粘顶偏移按父级容器运行时测定（`src/client/sticky-top.js`）：0.3.x 无顶栏得 0（整页参照的原行为），0.4.x 得粘顶工作区头高度。不读官方变量，官方改版自动跟随；认不出回落 0（fail-open）。
+- 氛围描边（席位与输入框）均为 inset 盒影环，零布局：官方输入卡 `border:0`、发丝线走 elevation 阴影，真 border 会撑高 2px；描边开启时发丝线置 transparent（官方 cardWorkspaceTrigger 同法）。
 - `engines.dsh` 只声明下限（`>=0.3.0-rc.3`），不设上限，避免无变更版本被新版拒绝。
 - 未来清理：官方移除点号兼容层（`.`→`:` 过渡规范化，见升级指南 cordis-associate-colon 条目；或词典 ns 迁移冒号）后，删除 `src/client/wiring.js` 的注入名回落与 `src/client/i18n.js` 的 `nsCandidates` 兜底，只保留冒号（在源码中搜索 `dsh-compat(` 定位）。
 
